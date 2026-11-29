@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.91 — liens des tutos vidéo dans l'administration
+
+- **Super admin › Tutos vidéo** : la liste des 94 tutos avec, pour chacun, le lien de sa vidéo YouTube. Collez le lien tel quel (youtube.com/watch, youtu.be, Shorts ou YouTube Studio) : l'identifiant est reconnu automatiquement, un lien qui n'est pas une vidéo YouTube est signalé.
+- Compteur des tutos reliés, filtre « Sans vidéo seulement », recherche, et bouton pour revoir la vidéo dans le lecteur de l'ERP. Vider un champ retire la vidéo de l'écran.
+
 ## 0.99.90 — tutos vidéo dans l'ERP (web et logiciel)
 
 - **Tutos vidéo proposés écran par écran** (version web et logiciel Windows / Mac / Linux ; pas dans les applications mobiles) : à la première visite d'un écran dont le tuto est publié sur la chaîne YouTube Yomara Technologies, une suggestion discrète propose « Voir comment ça se passe ? » avec **Regarder**, **Plus tard** ou **Ne plus proposer**.

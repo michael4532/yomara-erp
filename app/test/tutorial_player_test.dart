@@ -2,10 +2,27 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yomara_erp/core/tutorials.dart';
+import 'package:yomara_erp/ui/screens/admin/admin_tutorials_screen.dart';
 import 'package:yomara_erp/ui/screens/screen_guide.dart';
 import 'package:yomara_erp/ui/widgets/tutorial_player.dart';
 
 void main() {
+  test('lien YouTube collé : identifiant reconnu', () {
+    for (final l in [
+      'https://www.youtube.com/watch?v=yRVLmIn9IS8&list=PLx',
+      'https://youtu.be/yRVLmIn9IS8?si=abc',
+      'youtube.com/shorts/yRVLmIn9IS8',
+      'https://www.youtube.com/embed/yRVLmIn9IS8',
+      'https://studio.youtube.com/video/yRVLmIn9IS8/edit',
+      ' yRVLmIn9IS8 ',
+    ]) {
+      expect(youtubeIdFrom(l), 'yRVLmIn9IS8', reason: l);
+    }
+    expect(youtubeIdFrom(''), '');
+    expect(youtubeIdFrom('https://vimeo.com/123'), isNull);
+    expect(youtubeIdFrom('https://www.youtube.com/@yomaratechnologies'), isNull);
+  });
+
   test('chaque écran a au plus un tuto, numéros 1 à 94 dans l\'ordre', () {
     expect(tutorials.length, 94);
     for (final (i, t) in tutorials.indexed) {

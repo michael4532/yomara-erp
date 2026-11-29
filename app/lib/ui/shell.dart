@@ -18,6 +18,7 @@ import 'screens/activity_log_screen.dart';
 import 'screens/admin/admin_companies_screen.dart';
 import 'screens/event_extras.dart' show AdminEventsScreen;
 import 'screens/admin/admin_modules_screen.dart';
+import 'screens/admin/admin_tutorials_screen.dart';
 import 'screens/admin/admin_storage_screen.dart';
 import 'screens/admin/admin_online_screen.dart';
 import 'screens/admin/admin_adoption_screen.dart';
@@ -499,6 +500,7 @@ class _AppShellState extends State<AppShell> {
       NavItem('admin_adoption', tr('Adoption clients'), Icons.insights_outlined, (_) => const AdminAdoptionScreen(), section: 'Super admin'),
       NavItem('admin_sites', tr('Sites vitrines'), Icons.language, (_) => const AdminSitesScreen(), section: 'Super admin'),
       NavItem('admin_events', tr('Événements (plateforme)'), Icons.event_available_outlined, (_) => const AdminEventsScreen(), section: 'Super admin'),
+      if (!selfHosted) NavItem('admin_tutorials', tr('Tutos vidéo'), Icons.smart_display_outlined, (_) => const AdminTutorialsScreen(), section: 'Super admin'),
       if (!selfHosted) NavItem('admin_store', tr('Ventes de modules'), Icons.shopping_bag_outlined, (_) => const AdminStoreScreen(), section: 'Super admin'),
       if (!selfHosted) NavItem('admin_modules', tr('Modules & tarifs'), Icons.extension_outlined, (_) => const AdminModulesScreen(), section: 'Super admin'),
       if (s.mode == 'saas') NavItem('admin_storage', tr('Stockage des documents'), Icons.cloud_sync_outlined, (_) => const AdminStorageScreen(), section: 'Super admin'),
@@ -605,7 +607,7 @@ class _AppShellState extends State<AppShell> {
     'crm': 'CRM', 'interventions': 'Interventions', 'helpdesk': 'Service client', 'whatsapp': 'WhatsApp', 'stock': 'Stock', 'contacts': 'Clients',
     'admin_console': 'Console', 'admin_livechat': 'Live chat', 'admin_support': 'Support', 'admin_companies': 'Sociétés', 'admin_comms': 'Marketing',
     'admin_store': 'Ventes', 'admin_modules': 'Modules', 'admin_plans': 'Formules', 'admin_setup': 'Réglages', 'admin_site': 'Site', 'admin_promo': 'Promotions',
-    'admin_licenses': 'Installations', 'admin_sites': 'Sites', 'admin_events': 'Événements', 'admin_updates': 'Mises à jour', 'admin_env': 'Serveur', 'admin_backups': 'Sauvegardes',
+    'admin_licenses': 'Installations', 'admin_sites': 'Sites', 'admin_events': 'Événements', 'admin_tutorials': 'Tutos vidéo', 'admin_updates': 'Mises à jour', 'admin_env': 'Serveur', 'admin_backups': 'Sauvegardes',
   };
 
   /// Libellé court (barre du bas, barre de titre du téléphone) : jamais sur deux lignes.
