@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/tutorials.dart';
 import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../widgets/tutorial_player.dart';
 
 /// Guide de prise en main d'un écran : à quoi il sert, par où commencer, bon à savoir, écrans liés.
 class ScreenGuide {
@@ -263,7 +265,7 @@ Future<void> showScreenGuide(BuildContext context, {required String id, required
   final labels = {for (final i in nav?.available ?? <String>{}) i: i};
   await showDialog(
     context: context,
-    builder: (ctx) => _GuideDialog(guide: g, label: label, icon: icon, labels: labels, go: nav?.go),
+    builder: (ctx) => _GuideDialog(guide: g, label: label, icon: icon, labels: labels, go: nav?.go, screenId: id),
   );
   await markGuideSeen(id);
 }
@@ -275,8 +277,27 @@ Future<void> markGuideSeen(String id) async {
 
 bool guideSeen(String id) => UiPrefs.list('guides_seen').contains(id);
 
+/// Vidéo du tuto de cet écran disponible (ordinateur et version web seulement).
+bool hasTutorialVideo(String id) => TutorialVideos.supported && TutorialVideos.videoFor(id) != null;
+
+/// Le tuto vidéo de l'écran reste à proposer : publié, jamais regardé ni écarté.
+bool _videoToSuggest(String id) {
+  if (!hasTutorialVideo(id) || UiPrefs.flag('tutos_off')) return false;
+  final n = tutorialForScreen(id)?.n;
+  return n != null && !UiPrefs.list('tutos_seen').contains('$n');
+}
+
+Future<void> _markVideoSeen(String id) async {
+  final n = tutorialForScreen(id)?.n;
+  if (n == null) return;
+  final seen = UiPrefs.list('tutos_seen');
+  if (!seen.contains('$n')) await UiPrefs.save('tutos_seen', [...seen, '$n']);
+}
+
 class _GuideDialog extends StatelessWidget {
-  const _GuideDialog({required this.guide, required this.label, required this.icon, required this.labels, this.go});
+  const _GuideDialog({required this.guide, required this.label, required this.icon, required this.labels, this.go, this.screenId});
+
+  final String? screenId;
 
   final ScreenGuide guide;
   final String label;
@@ -378,6 +399,18 @@ class _GuideDialog extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(22, 4, 22, 16),
             child: Row(children: [
               Expanded(child: Text(tr('Revoyez ce guide à tout moment avec le bouton ? en haut.'), style: TextStyle(color: hint, fontSize: 12))),
+              if (screenId != null && hasTutorialVideo(screenId!)) ...[
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    showTutorialPlayer(nav.context, screen: screenId!);
+                  },
+                  icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+                  label: Text(tr('Vidéo')),
+                ),
+                const SizedBox(width: 8),
+              ],
               FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('C\'est compris'))),
             ]),
           ),
@@ -406,12 +439,19 @@ class ScreenGuideNudge extends StatefulWidget {
 
 class _ScreenGuideNudgeState extends State<ScreenGuideNudge> {
   bool _show = false;
+  bool _video = false;
   Timer? _in, _out;
 
   @override
   void initState() {
     super.initState();
+    TutorialVideos.videos.addListener(_videosChanged);
     _arm();
+  }
+
+  // Liste des vidéos arrivée après l'ouverture de l'écran : la suggestion peut maintenant être faite
+  void _videosChanged() {
+    if (mounted && !_show && _video != _videoToSuggest(widget.id)) _arm();
   }
 
   @override
@@ -424,11 +464,12 @@ class _ScreenGuideNudgeState extends State<ScreenGuideNudge> {
     _in?.cancel();
     _out?.cancel();
     _show = false;
-    if (guideSeen(widget.id) || UiPrefs.flag('guides_off')) return;
+    _video = _videoToSuggest(widget.id);
+    if (!_video && (guideSeen(widget.id) || UiPrefs.flag('guides_off'))) return;
     _in = Timer(const Duration(milliseconds: 1400), () {
       if (!mounted) return;
       setState(() => _show = true);
-      _out = Timer(const Duration(seconds: 14), () {
+      _out = Timer(Duration(seconds: _video ? 25 : 14), () {
         if (mounted) setState(() => _show = false);
       });
     });
@@ -436,6 +477,7 @@ class _ScreenGuideNudgeState extends State<ScreenGuideNudge> {
 
   @override
   void dispose() {
+    TutorialVideos.videos.removeListener(_videosChanged);
     _in?.cancel();
     _out?.cancel();
     super.dispose();
@@ -443,7 +485,12 @@ class _ScreenGuideNudgeState extends State<ScreenGuideNudge> {
 
   void _hide({bool seen = true}) {
     setState(() => _show = false);
-    if (seen) markGuideSeen(widget.id);
+    if (!seen) return;
+    if (_video) {
+      _markVideoSeen(widget.id);
+    } else {
+      markGuideSeen(widget.id);
+    }
   }
 
   @override
@@ -471,16 +518,44 @@ class _ScreenGuideNudgeState extends State<ScreenGuideNudge> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    const Icon(Icons.explore_outlined, color: Color(0xFFFFC531), size: 20),
+                    Icon(_video ? Icons.play_circle_fill_rounded : Icons.explore_outlined, color: const Color(0xFFFFC531), size: 20),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(tr('Première fois sur « ${widget.label} » ?'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+                    Expanded(child: Text(tr(_video ? 'Voir comment ça se passe ?' : 'Première fois sur « ${widget.label} » ?'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
                     IconButton(visualDensity: VisualDensity.compact, onPressed: _hide, icon: const Icon(Icons.close, size: 18, color: Colors.white70), tooltip: tr('Fermer')),
                   ]),
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: Text(tr('Découvrez en 30 secondes à quoi sert cet écran et par où commencer.'), style: TextStyle(color: Colors.white.withValues(alpha: .8), fontSize: 13)),
+                    child: Text(
+                        tr(_video
+                            ? 'Un tuto vidéo de quelques minutes montre « ${widget.label} » en action, suivi des autres vidéos de l\'espace.'
+                            : 'Découvrez en 30 secondes à quoi sert cet écran et par où commencer.'),
+                        style: TextStyle(color: Colors.white.withValues(alpha: .8), fontSize: 13)),
                   ),
                   const SizedBox(height: 8),
+                  if (_video)
+                    Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC531), foregroundColor: const Color(0xFF0A1633)),
+                        onPressed: () {
+                          _hide();
+                          showTutorialPlayer(context, screen: widget.id);
+                        },
+                        icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                        label: Text(tr('Regarder')),
+                      ),
+                      TextButton(
+                        onPressed: () => _hide(seen: false),
+                        child: Text(tr('Plus tard'), style: const TextStyle(color: Colors.white70)),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          _hide();
+                          await UiPrefs.setFlag('tutos_off', true);
+                        },
+                        child: Text(tr('Ne plus proposer'), style: const TextStyle(color: Colors.white54)),
+                      ),
+                    ])
+                  else
                   Row(children: [
                     FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC531), foregroundColor: const Color(0xFF0A1633)),
@@ -518,9 +593,20 @@ class ScreenGuideButton extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: tr('Guide de cet écran'),
-        onPressed: () => showScreenGuide(context, id: id, label: label, icon: icon),
-        icon: const Icon(Icons.help_outline_rounded),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: TutorialVideos.videos,
+        builder: (context, _, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+          if (hasTutorialVideo(id))
+            IconButton(
+              tooltip: tr('Tuto vidéo de cet écran'),
+              onPressed: () => showTutorialPlayer(context, screen: id),
+              icon: const Icon(Icons.smart_display_outlined),
+            ),
+          IconButton(
+            tooltip: tr('Guide de cet écran'),
+            onPressed: () => showScreenGuide(context, id: id, label: label, icon: icon),
+            icon: const Icon(Icons.help_outline_rounded),
+          ),
+        ]),
       );
 }

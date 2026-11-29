@@ -1,5 +1,13 @@
 # Notes de version
 
+## 0.99.90 — tutos vidéo dans l'ERP (web et logiciel)
+
+- **Tutos vidéo proposés écran par écran** (version web et logiciel Windows / Mac / Linux ; pas dans les applications mobiles) : à la première visite d'un écran dont le tuto est publié sur la chaîne YouTube Yomara Technologies, une suggestion discrète propose « Voir comment ça se passe ? » avec **Regarder**, **Plus tard** ou **Ne plus proposer**.
+- **Lecteur intégré avec la playlist de l'espace** : la vidéo de l'écran se lance dans l'ERP, puis enchaîne les autres tutos du même espace (Ventes & clients, Finance…), listés à côté pour passer directement à l'un d'eux. Sous Linux, la vidéo s'ouvre dans le navigateur.
+- Nouveau bouton **Tuto vidéo** à côté du « ? » en haut de chaque écran, et bouton **Vidéo** dans le guide de l'écran.
+- Les vidéos regardées ou écartées sont mémorisées par utilisateur, sur tous ses appareils.
+- Les vidéos apparaissent au fil de leur mise en ligne : l'éditeur enregistre leurs identifiants (Plateforme, `PUT /api/admin/tutorials`), sans mise à jour du serveur ni de l'application.
+
 ## 0.99.89 — e-mails de l'entreprise : copie et plusieurs pièces jointes
 
 - **Envoi d'e-mail avec l'adresse de l'entreprise** (Messagerie, même compte que le Marketing) : les destinataires en copie (Cc) sont maintenant bien ajoutés ; ils étaient ignorés quand l'e-mail ne partait pas d'une boîte YoMail.

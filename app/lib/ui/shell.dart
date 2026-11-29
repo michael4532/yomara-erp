@@ -11,6 +11,7 @@ import '../core/deep_links.dart' show DeepLinks;
 import 'package:provider/provider.dart';
 
 import '../core/sync_engine.dart';
+import '../core/tutorials.dart';
 import '../files/web_link.dart';
 import '../state/session.dart';
 import 'screens/activity_log_screen.dart';
@@ -183,6 +184,8 @@ class _AppShellState extends State<AppShell> {
       if (mounted) _go(id);
     });
     DeepLinks.screen.addListener(_onDeepScreen);
+    // Tutos vidéo YouTube publiés (proposés écran par écran, sur ordinateur et en version web)
+    TutorialVideos.refresh(_session.api);
     // Téléphone : notification push reçue (appli ouverte) ou touchée (ouvre l'écran concerné)
     FirebaseSetup.listen(
       onForeground: (m) {

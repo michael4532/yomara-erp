@@ -258,6 +258,9 @@ Route::middleware('installed')->group(function () {
                 Route::get('messaging/log', [MessagingController::class, 'log']);
             });
 
+            // Tutoriels vidéo (identifiants YouTube des tutos et playlists par espace)
+            Route::get('tutorials', [\App\Http\Controllers\Api\TutorialsController::class, 'index']);
+
             // ---------- Support client (gratuit) ----------
             Route::prefix('support')->controller(\App\Http\Controllers\Api\SupportController::class)->group(function () {
                 Route::get('status', 'status');
@@ -348,6 +351,7 @@ Route::middleware('installed')->group(function () {
 
         // ---------- Super administration ----------
         Route::prefix('admin')->middleware('superadmin')->group(function () {
+            Route::put('tutorials', [\App\Http\Controllers\Api\TutorialsController::class, 'update']);
             // Offre d'essai gratuit (durée standard, offre spéciale datée)
             Route::get('trial-offer', fn () => \App\Platform\SubscriptionLifecycle::offer());
             Route::put('trial-offer', fn (\Illuminate\Http\Request $r) => \App\Platform\SubscriptionLifecycle::saveOffer($r->validate([
