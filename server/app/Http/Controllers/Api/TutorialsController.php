@@ -19,10 +19,14 @@ class TutorialsController extends Controller
         $base = is_file($file) ? (json_decode((string) file_get_contents($file), true) ?: []) : [];
         $over = (array) PlatformSetting::get('tutorials.youtube', []);
 
+        // Une valeur effacée par l'éditeur revient à celle livrée avec le serveur
+        $ok = fn ($v) => is_string($v) && $v !== '';
+        $merge = fn (string $k) => array_filter(array_replace(array_filter((array) ($base[$k] ?? []), $ok), array_filter((array) ($over[$k] ?? []), $ok)), $ok);
+
         return [
             'channel' => $over['channel'] ?? $base['channel'] ?? null,
-            'videos' => array_filter(array_replace((array) ($base['videos'] ?? []), (array) ($over['videos'] ?? [])), fn ($v) => is_string($v) && $v !== ''),
-            'playlists' => array_filter(array_replace((array) ($base['playlists'] ?? []), (array) ($over['playlists'] ?? [])), fn ($v) => is_string($v) && $v !== ''),
+            'videos' => $merge('videos'),
+            'playlists' => $merge('playlists'),
         ];
     }
 
@@ -31,7 +35,7 @@ class TutorialsController extends Controller
         return ['data' => self::data()];
     }
 
-    /** Éditeur : complète ou corrige les identifiants (une valeur vide retire l'entrée). */
+    /** Éditeur : complète ou corrige les identifiants (une valeur vide revient à celle livrée avec le serveur). */
     public function update(Request $r)
     {
         $d = $r->validate([

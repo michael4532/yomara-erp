@@ -23,7 +23,8 @@ class TutorialsTest extends TestCase
         $this->api($admin)->putJson('/api/admin/tutorials', ['videos' => ['19' => '']])->assertOk();
 
         $d = $this->api($client)->getJson('/api/tutorials')->assertOk()->json('data');
-        $this->assertSame(['26' => 'dQw4w9WgXcQ'], $d['videos']);
+        $this->assertSame('dQw4w9WgXcQ', $d['videos']['26']); // corrigé par l'éditeur
+        $this->assertSame('kOYvgwJvESc', $d['videos']['19']); // valeur effacée : celle livrée avec le serveur
         $this->assertSame('PLabcdefghij1234567890', $d['playlists']['achats']);
     }
 }

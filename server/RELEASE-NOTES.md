@@ -6,7 +6,7 @@
 - **Lecteur intégré avec la playlist de l'espace** : la vidéo de l'écran se lance dans l'ERP, puis enchaîne les autres tutos du même espace (Ventes & clients, Finance…), listés à côté pour passer directement à l'un d'eux. Sous Linux, la vidéo s'ouvre dans le navigateur.
 - Nouveau bouton **Tuto vidéo** à côté du « ? » en haut de chaque écran, et bouton **Vidéo** dans le guide de l'écran.
 - Les vidéos regardées ou écartées sont mémorisées par utilisateur, sur tous ses appareils.
-- Les vidéos apparaissent au fil de leur mise en ligne : l'éditeur enregistre leurs identifiants (Plateforme, `PUT /api/admin/tutorials`), sans mise à jour du serveur ni de l'application.
+- Les 60 premiers tutos (Pilotage à Marketing) sont déjà reliés à leurs écrans. Les vidéos apparaissent au fil de leur mise en ligne : l'éditeur enregistre leurs identifiants (Plateforme, `PUT /api/admin/tutorials`), sans mise à jour du serveur ni de l'application.
 
 ## 0.99.89 — e-mails de l'entreprise : copie et plusieurs pièces jointes
 
