@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.92 — YoMail : pièces jointes en haut et glisser-déposer
+
+- **Pièces jointes sous l'objet** : dans un nouveau message, les fichiers joints s'affichent juste sous la ligne Objet, comme dans Outlook, et non plus tout en bas après la signature.
+- **Glisser-déposer** : faites glisser un ou plusieurs fichiers depuis votre ordinateur sur le message pour les joindre ; une zone « Déposez vos fichiers pour les joindre » apparaît pendant le survol. Fonctionne dans la version web ; le logiciel Windows / Mac / Linux en profitera à sa prochaine version.
+
 ## 0.99.91 — liens des tutos vidéo dans l'administration
 
 - **Super admin › Tutos vidéo** : la liste des 94 tutos avec, pour chacun, le lien de sa vidéo YouTube. Collez le lien tel quel (youtube.com/watch, youtu.be, Shorts ou YouTube Studio) : l'identifiant est reconnu automatiquement, un lien qui n'est pas une vidéo YouTube est signalé.

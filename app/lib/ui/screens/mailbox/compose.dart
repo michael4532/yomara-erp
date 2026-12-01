@@ -1,5 +1,8 @@
 import 'package:yomara_erp/ui/widgets/auto_update.dart';
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:desktop_drop/desktop_drop.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -72,7 +75,7 @@ class _ComposeViewState extends State<ComposeView> {
   late final _subject = TextEditingController(text: _initialSubject());
   final List<Map<String, String>> _to = [], _cc = [], _bcc = [];
   final List<Map<String, dynamic>> _atts = [];
-  bool _showCc = false, _receipt = false, _high = false, _busy = false, _showQuote = false;
+  bool _showCc = false, _receipt = false, _high = false, _busy = false, _showQuote = false, _dragging = false;
   late bool _track = s.trackClicksDefault;
   int? _accountId;
   int? _signatureId;
@@ -292,18 +295,30 @@ class _ComposeViewState extends State<ComposeView> {
   Future<void> _addFiles() async {
     final files = await FilePicker.pickFiles();
     if (files.isEmpty) return;
+    await _attach([for (final f in files) (f.name, f.readAsBytes)]);
+  }
+
+  /// Fichiers glissés-déposés dans le message (les dossiers sont ignorés).
+  Future<void> _dropFiles(DropDoneDetails d) async {
+    setState(() => _dragging = false);
+    final files = [for (final f in d.files) if (f is! DropItemDirectory) f];
+    if (files.isEmpty) return;
+    await _attach([for (final f in files) (f.name, f.readAsBytes)]);
+  }
+
+  Future<void> _attach(List<(String, Future<Uint8List> Function())> files) async {
     var total = 0;
     for (final a in _atts) {
       total += (a['size'] as num?)?.toInt() ?? 0;
     }
-    for (final f in files) {
-      final bytes = await f.readAsBytes();
+    for (final (name, read) in files) {
+      final bytes = await read();
       total += bytes.length;
       if (total > 25 * 1024 * 1024) {
         if (mounted) toast(context, tr('Les pièces jointes dépassent 25 Mo : partagez plutôt un lien depuis les Documents.'), error: true);
         break;
       }
-      _atts.add({'type': 'upload', 'name': f.name, 'mime': _mime(f.name), 'data': base64Encode(bytes), 'size': bytes.length});
+      _atts.add({'type': 'upload', 'name': name, 'mime': _mime(name), 'data': base64Encode(bytes), 'size': bytes.length});
     }
     if (mounted) setState(() {});
   }
@@ -515,9 +530,14 @@ class _ComposeViewState extends State<ComposeView> {
             ),
           ]),
         ),
-        // Feuille de rédaction
+        // Feuille de rédaction (on peut y glisser-déposer des fichiers à joindre)
         Expanded(
-          child: Container(
+          child: DropTarget(
+            onDragEntered: (_) => setState(() => _dragging = true),
+            onDragExited: (_) => setState(() => _dragging = false),
+            onDragDone: _dropFiles,
+            child: Stack(children: [
+              Positioned.fill(child: Container(
             margin: EdgeInsets.fromLTRB(narrow ? 0 : 12, 0, narrow ? 0 : 12, narrow ? 0 : 12),
             decoration: BoxDecoration(
               color: dark ? const Color(0xFF111A2E) : Colors.white,
@@ -589,6 +609,29 @@ class _ComposeViewState extends State<ComposeView> {
                   ),
                 ),
               ),
+              // Pièces jointes sous l'objet, comme dans Outlook
+              if (_atts.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final a in _atts)
+                    Container(
+                      width: 240,
+                      padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                      decoration: BoxDecoration(border: Border.all(color: dark ? Colors.white12 : const Color(0xFFE3E8F0)), borderRadius: BorderRadius.circular(10)),
+                      child: Row(children: [
+                        DialogIconBadge(icon: Icon(a['type'] == 'document' ? Icons.folder_outlined : Icons.insert_drive_file_outlined), size: 34),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(tr('${a['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                            if (a['size'] != null) Text(tr(fileSize(a['size'])), style: TextStyle(color: hint, fontSize: 12)),
+                          ]),
+                        ),
+                        IconButton(visualDensity: VisualDensity.compact, onPressed: () => setState(() => _atts.remove(a)), icon: const Icon(Icons.close_rounded, size: 18)),
+                      ]),
+                    ),
+                ]),
+              ],
               const SizedBox(height: 12),
               // Barre de mise en forme
               Container(
@@ -676,28 +719,6 @@ class _ComposeViewState extends State<ComposeView> {
                   ),
                 ),
               if (o != null && _showQuote) SizedBox(height: 260, child: MailHtml(html: _quoteHtml())),
-              if (_atts.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Wrap(spacing: 10, runSpacing: 10, children: [
-                  for (final a in _atts)
-                    Container(
-                      width: 240,
-                      padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-                      decoration: BoxDecoration(border: Border.all(color: dark ? Colors.white12 : const Color(0xFFE3E8F0)), borderRadius: BorderRadius.circular(10)),
-                      child: Row(children: [
-                        DialogIconBadge(icon: Icon(a['type'] == 'document' ? Icons.folder_outlined : Icons.insert_drive_file_outlined), size: 34),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(tr('${a['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                            if (a['size'] != null) Text(tr(fileSize(a['size'])), style: TextStyle(color: hint, fontSize: 12)),
-                          ]),
-                        ),
-                        IconButton(visualDensity: VisualDensity.compact, onPressed: () => setState(() => _atts.remove(a)), icon: const Icon(Icons.close_rounded, size: 18)),
-                      ]),
-                    ),
-                ]),
-              ],
               if (_sendAt != null || _receipt || _track)
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
@@ -706,6 +727,28 @@ class _ComposeViewState extends State<ComposeView> {
                     if (_receipt) InputChip(avatar: const Icon(Icons.mark_email_read_outlined, size: 16), label: Text(tr('Accusé de lecture')), onDeleted: () => setState(() => _receipt = false)),
                     if (_track) InputChip(avatar: const Icon(Icons.ads_click, size: 16), label: Text(tr('Clics suivis')), onDeleted: () => setState(() => _track = false)),
                   ]),
+                ),
+            ]),
+              )),
+              // Fichiers survolés : zone de dépôt
+              if (_dragging)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Container(
+                      margin: EdgeInsets.fromLTRB(narrow ? 0 : 12, 0, narrow ? 0 : 12, narrow ? 0 : 12),
+                      decoration: BoxDecoration(
+                        color: YColors.blue.withValues(alpha: .08),
+                        borderRadius: BorderRadius.circular(narrow ? 0 : 16),
+                        border: Border.all(color: YColors.blue, width: 2),
+                      ),
+                      alignment: Alignment.center,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.file_download_outlined, size: 44, color: YColors.blue),
+                        const SizedBox(height: 8),
+                        Text(tr('Déposez vos fichiers pour les joindre'), style: const TextStyle(color: YColors.blue, fontWeight: FontWeight.w700, fontSize: 16)),
+                      ]),
+                    ),
+                  ),
                 ),
             ]),
           ),
