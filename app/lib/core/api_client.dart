@@ -112,6 +112,19 @@ class ApiClient {
     throw ApiException('Téléchargement impossible (${res.statusCode}).', status: res.statusCode);
   }
 
+  /// Fichier produit par le serveur à partir d'une demande JSON (export filtré…).
+  Future<List<int>> downloadPost(String path, Object body) async {
+    final res = await _net(() => http.post(_uri(path), headers: {..._headers, 'Accept': '*/*'}, body: jsonEncode(body)), const Duration(minutes: 3));
+    if (res.statusCode >= 200 && res.statusCode < 300) return res.bodyBytes;
+    if (res.statusCode == 401) onUnauthorized?.call();
+    String msg = 'Téléchargement impossible (${res.statusCode}).';
+    try {
+      final b = jsonDecode(utf8.decode(res.bodyBytes));
+      if (b is Map && b['message'] != null) msg = '${b['message']}';
+    } catch (_) {}
+    throw ApiException(msg, status: res.statusCode);
+  }
+
   /// Formulaire multipart dont la réponse est un fichier (PDF, zip…) : octets bruts et nom proposé par le serveur.
   Future<(List<int>, String?)> uploadForFile(String path, Map<String, dynamic> fields, List<(String, List<int>, String)> files) async {
     final req = http.MultipartRequest('POST', _uri(path))

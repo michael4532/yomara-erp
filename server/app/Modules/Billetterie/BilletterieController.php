@@ -48,6 +48,110 @@ class BilletterieController extends Controller
     }
 
     /** Rapport Excel de fréquentation : par jour, par borne, provenance, liste des inscrits avec leurs coordonnées. */
+    /** Billets et badges choisis dans la liste (ids) ou tous : fichier Excel complet ou liste PDF imprimable. */
+    public function ticketsExport(Request $r, string $id)
+    {
+        $d = $r->validate(['format' => 'required|in:xlsx,pdf', 'ids' => 'nullable|array|max:20000', 'ids.*' => 'uuid', 'filters' => 'nullable|string|max:300']);
+        $e = Event::findOrFail($id);
+        [$head, $rows, $flat] = app(RegistrationService::class)->ticketRows($e, $d['ids'] ?? null);
+        $name = trim(preg_replace('/[\\\\\/:*?"<>|]+/', '-', (string) $e->name)) ?: 'evenement';
+        $label = $d['filters'] ?? null;
+
+        if ($d['format'] === 'xlsx') {
+            $x = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+            $sh = $x->getActiveSheet();
+            $sh->setTitle('Inscrits');
+            $sh->fromArray($head, null, 'A1');
+            $last = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($head));
+            $sh->getStyle('A1:'.$last.'1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
+            $sh->getStyle('A1:'.$last.'1')->getFill()->setFillType('solid')->getStartColor()->setARGB('FF0B1B3A');
+            $i = 2;
+            foreach ($rows as $row) {
+                $sh->fromArray(\App\Support\SafeCell::csvRow($row), null, 'A'.$i++, true);
+            }
+            foreach ($head as $k => $h) {
+                $sh->getColumnDimensionByColumn($k + 1)->setWidth(match ($h) { 'Nom', 'E-mail' => 28, 'Société' => 24, 'Numéro', 'Téléphone', 'Tarif' => 16, 'Statut', 'Heure', 'Entrées' => 9, default => 16 });
+            }
+            $sh->freezePane('A2');
+            $sh->setAutoFilter('A1:'.$last.max(1, $i - 1));
+            $file = tempnam(sys_get_temp_dir(), 'tk');
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($x))->save($file);
+
+            return response()->download($file, "Inscrits $name.xlsx", ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
+        }
+
+        // PDF paysage : colonnes principales, puis une ligne grise avec le reste (fonction, pays, réponses…)
+        $cols = [['Numéro', 22], ['Nom', 44], ['Société', 38], ['Téléphone', 26], ['E-mail', 50], ['Ville', 28], ['Tarif', 27], ['Inscrit le', 19], ['Entrées', 23]];
+        $extra = array_values(array_filter($head, fn ($h) => ! in_array($h, ['Numéro', 'Nom', 'Société', 'Téléphone', 'E-mail', 'Ville', 'Tarif', 'Inscrit le', 'Entrées', 'Heure', 'Jours de présence', 'Catégorie'], true)));
+        $c = app('tenant');
+        $pdf = new \TCPDF('L', 'mm', 'A4', true, 'UTF-8');
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->SetMargins(10, 10, 10);
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetTitle('Inscrits – '.$e->name);
+        $pdf->SetAuthor($c->name);
+        $tableHead = function () use ($pdf, $cols) {
+            $pdf->SetFont('dejavusans', 'B', 7.5);
+            $pdf->SetFillColor(11, 27, 58);
+            $pdf->SetTextColor(255, 255, 255);
+            foreach ($cols as [$h, $w]) {
+                $pdf->Cell($w, 6.5, $h, 0, 0, 'L', true);
+            }
+            $pdf->Ln();
+            $pdf->SetTextColor(20, 30, 50);
+        };
+        $pdf->AddPage();
+        $pdf->SetFont('dejavusans', 'B', 14);
+        $pdf->Cell(0, 7, 'Liste des inscrits – '.$e->name, 0, 1);
+        $pdf->SetFont('dejavusans', '', 8.5);
+        $pdf->SetTextColor(91, 107, 133);
+        $pdf->Cell(0, 5, $c->name.' · '.count($rows).' billet(s) et badge(s)'.($label ? ' · Filtres : '.$label : '').' · Édité le '.now()->timezone(config('app.timezone'))->format('d/m/Y à H:i'), 0, 1);
+        $pdf->Ln(2);
+        $tableHead();
+        $alt = false;
+        foreach ($flat as $f) {
+            $more = [];
+            foreach ($extra as $h) {
+                if (($f[$h] ?? '') !== '' && ! ($h === 'Statut' && $f[$h] === 'Valide')) {
+                    $more[] = $h.' : '.$f[$h];
+                }
+            }
+            $moreText = implode('   ·   ', $more);
+            $pdf->SetFont('dejavusans', '', 6.5);
+            $moreH = $moreText === '' ? 0 : max(4, $pdf->getStringHeight(277, $moreText));
+            if ($pdf->GetY() + 6 + $moreH > 200) {
+                $pdf->AddPage();
+                $tableHead();
+            }
+            $alt = ! $alt;
+            $pdf->SetFillColor(...($alt ? [244, 246, 250] : [255, 255, 255]));
+            $pdf->SetFont('dejavusans', '', 7.5);
+            $entry = $f['Entrées'] === '0' || $f['Entrées'] === '' ? 'non entré' : $f['Entrées'].' ('.$f['Jours de présence'].')';
+            $vals = [$f['Numéro'], $f['Nom'], $f['Société'], $f['Téléphone'], $f['E-mail'], $f['Ville'], $f['Tarif'] ?: $f['Catégorie'], $f['Inscrit le'], $entry];
+            foreach ($cols as $k => [, $w]) {
+                $pdf->Cell($w, 6, (string) $vals[$k], 0, 0, 'L', true, '', 1);
+            }
+            $pdf->Ln();
+            if ($moreText !== '') {
+                $pdf->SetFont('dejavusans', '', 6.5);
+                $pdf->SetTextColor(91, 107, 133);
+                $pdf->MultiCell(277, $moreH, $moreText, 0, 'L', true, 1);
+                $pdf->SetTextColor(20, 30, 50);
+            }
+        }
+        $pages = $pdf->getNumPages();
+        for ($p = 1; $p <= $pages; $p++) {
+            $pdf->setPage($p);
+            $pdf->SetFont('dejavusans', '', 7);
+            $pdf->SetTextColor(140, 150, 165);
+            $pdf->SetXY(10, 202);
+            $pdf->Cell(277, 4, $e->name.' · page '.$p.' / '.$pages, 0, 0, 'R');
+        }
+
+        return response($pdf->Output('', 'S'), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="Inscrits '.addslashes($name).'.pdf"']);
+    }
+
     public function attendanceExport(string $id)
     {
         $e = Event::findOrFail($id);

@@ -18,6 +18,8 @@ Route::middleware('perm:billetterie.sell,billetterie.manage')->group(function ()
 // Liste des inscrits avec leurs coordonnées : réservée aux gestionnaires (pas aux opérateurs des bornes)
 Route::middleware('perm:billetterie.manage,evenements.manage')->group(function () {
     Route::get('events/{id}/attendance/export', [BilletterieController::class, 'attendanceExport'])->whereUuid('id');
+    // Liste des billets et badges (filtres de l'écran) en Excel ou PDF
+    Route::post('events/{id}/tickets/export', [BilletterieController::class, 'ticketsExport'])->whereUuid('id')->middleware('throttle:30,1');
 });
 Route::middleware('perm:billetterie.manage')->group(function () {
     Route::post('bookings/{id}/badges', [BilletterieController::class, 'badges'])->whereUuid('id');

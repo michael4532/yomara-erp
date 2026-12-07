@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.93 — Billetterie : exporter la liste des inscrits en Excel ou PDF
+
+- **Bouton « Exporter »** au-dessus de la liste « Billets et badges émis » : **Excel** avec toutes les informations de chaque inscrit (numéro, catégorie, tarif, statut, nom, société, téléphone, e-mail, fonction, ville, pays, « connu par », réponses au formulaire, date et heure d'inscription, canal, borne, accord pour les informations, nombre d'entrées et jours de présence) ou **PDF** paysage prêt à imprimer (une ligne par inscrit et ses autres informations en dessous, pages numérotées).
+- L'export suit les filtres de l'écran (recherche, catégorie, tarif, entrée, période, valides / annulés) ; les filtres appliqués sont rappelés en tête du PDF.
+- Réservé aux personnes qui gèrent la billetterie ou les événements (les opérateurs des bornes n'y ont pas accès).
+
 ## 0.99.92 — YoMail : pièces jointes en haut et glisser-déposer
 
 - **Pièces jointes sous l'objet** : dans un nouveau message, les fichiers joints s'affichent juste sous la ligne Objet, comme dans Outlook, et non plus tout en bas après la signature.

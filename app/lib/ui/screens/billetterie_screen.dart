@@ -22,6 +22,7 @@ import '../../core/json.dart';
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/pdf_viewer.dart';
 import 'kiosk_screen.dart' show kioskAllowed, startKiosk;
+import '../../files/save_file.dart';
 bool tkCanManage(Session s) => s.can('billetterie.manage');
 bool tkCanSell(Session s) => s.can('billetterie.sell') || s.can('billetterie.manage');
 bool tkCanScan(Session s) => s.can('billetterie.scan') || s.can('billetterie.manage');
@@ -78,6 +79,38 @@ class _TicketingTabState extends State<TicketingTab> {
   String _status = '';
   Map<String, String?> _f = {};
   FilterPeriod? _period;
+  bool _exporting = false;
+
+  /// Exporte les billets affichés (après filtres) : Excel avec toutes les informations, ou PDF à imprimer.
+  Future<void> _exportList(BuildContext context, Map<String, dynamic> e, List<Map<String, dynamic>> rows, String format, {required bool all}) async {
+    final kinds = {for (final k in tkKinds.entries) k.key: k.value};
+    final labels = [
+      if (_q.isNotEmpty) 'recherche « $_q »',
+      if (_status == 'valid') 'valides',
+      if (_status == 'cancelled') 'annulés',
+      if (_f['kind'] != null) 'catégorie ${kinds[_f['kind']] ?? _f['kind']}',
+      if (_f['type'] != null) 'tarif ${LocalDb.get('ev_ticket_types', _f['type'])?['name'] ?? ''}',
+      if (_f['entry'] == 'yes') 'déjà entrés',
+      if (_f['entry'] == 'no') 'pas encore entrés',
+      if (_period != null) _period!.label,
+    ];
+    setState(() => _exporting = true);
+    try {
+      final bytes = await context.read<Session>().api.downloadPost('billetterie/events/${e['id']}/tickets/export', {
+        'format': format,
+        if (!all) 'ids': [for (final t in rows) t['id']],
+        if (labels.isNotEmpty) 'filters': labels.join(', '),
+      });
+      final name = '${e['name'] ?? 'evenement'}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-');
+      final where = await saveFile('Inscrits $name.$format', bytes,
+          mime: format == 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (context.mounted) toast(context, tr('${rows.length} inscrit(s) exporté(s) : $where'));
+    } catch (err) {
+      if (context.mounted) toast(context, errorText(err), error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +232,32 @@ class _TicketingTabState extends State<TicketingTab> {
             const SizedBox(height: 12),
             SectionCard(
               title: tr('Billets et badges émis (${tickets.length})'),
-              trailing: valid.isEmpty ? null : TextButton.icon(onPressed: () => printTickets(context, e, valid.where(rowSet.contains).toList()), icon: const Icon(Icons.print_outlined), label: Text(tr('Imprimer'))),
+              trailing: tickets.isEmpty
+                  ? null
+                  : Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      // Liste des inscrits (avec leurs coordonnées) : gestionnaires seulement
+                      if (session.can('billetterie.manage') || session.can('evenements.manage'))
+                        PopupMenuButton<String>(
+                          tooltip: tr('Exporter la liste affichée'),
+                          enabled: !_exporting && rows.isNotEmpty,
+                          onSelected: (f) => _exportList(context, e, rows, f, all: rows.length == tickets.length),
+                          itemBuilder: (_) => [
+                            PopupMenuItem(value: 'xlsx', child: ListTile(dense: true, leading: const Icon(Icons.table_view_outlined), title: Text(tr('Excel (toutes les informations)')))),
+                            PopupMenuItem(value: 'pdf', child: ListTile(dense: true, leading: const Icon(Icons.picture_as_pdf_outlined), title: Text(tr('PDF (liste à imprimer)')))),
+                          ],
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              _exporting
+                                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : Icon(Icons.download_outlined, size: 20, color: Theme.of(context).colorScheme.primary),
+                              const SizedBox(width: 6),
+                              Text(tr('Exporter (${rows.length})'), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
+                            ]),
+                          ),
+                        ),
+                      if (valid.isNotEmpty) TextButton.icon(onPressed: () => printTickets(context, e, valid.where(rowSet.contains).toList()), icon: const Icon(Icons.print_outlined), label: Text(tr('Imprimer'))),
+                    ]),
               child: Column(children: [
                 FilterBar(
                   key: ValueKey(_rk),

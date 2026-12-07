@@ -657,6 +657,49 @@ class RegistrationService
     }
 
     /** Liste des inscrits pour Excel : coordonnées, provenance, réponses, jours de présence. */
+    /**
+     * Une ligne par billet ou badge émis (avec les coordonnées de l'inscrit et ses réponses au formulaire).
+     * [$ids] limite aux billets choisis dans la liste (filtres de l'écran) ; null = tous.
+     *
+     * @return array{0: list<string>, 1: list<list<mixed>>, 2: list<array<string, mixed>>}
+     */
+    public function ticketRows(Event $e, ?array $ids = null): array
+    {
+        $tz = config('app.timezone');
+        $form = $this->form($e);
+        $tickets = Ticket::where('event_id', $e->id)->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->orderBy('code')->get();
+        $orders = TicketOrder::whereIn('id', $tickets->pluck('order_id')->filter()->unique())->get()->keyBy('id');
+        $types = TicketType::where('event_id', $e->id)->pluck('name', 'id');
+        $presence = Checkin::where('event_id', $e->id)->where('result', 'ok')->whereIn('ticket_id', $tickets->pluck('id'))->get(['ticket_id', 'scanned_at'])
+            ->groupBy('ticket_id')->map(fn ($g) => $g->map(fn ($c) => self::day($c->scanned_at))->unique()->sort()->values());
+        $head = ['Numéro', 'Catégorie', 'Tarif', 'Statut', 'Nom', 'Société', 'Téléphone', 'E-mail', 'Fonction', 'Ville', 'Pays', 'Connu par'];
+        foreach ($form['questions'] as $q) {
+            $head[] = $q['label'];
+        }
+        array_push($head, 'Inscrit le', 'Heure', 'Canal', 'Borne', 'Accepte les informations', 'Entrées', 'Jours de présence');
+        $rows = $flat = [];
+        foreach ($tickets as $t) {
+            $o = $t->order_id ? $orders[$t->order_id] ?? null : null;
+            $at = ($o?->registered_at ?? $o?->created_at ?? $t->created_at)?->copy()->timezone($tz);
+            $days = $presence[$t->id] ?? collect();
+            $row = [$t->code, TicketType::KINDS[$t->kind] ?? $t->kind, $types[$t->type_id] ?? '', $t->status === 'cancelled' ? 'Annulé' : 'Valide',
+                $t->holder_name ?: $o?->buyer_name, $t->company_name ?: $o?->buyer_company, $t->holder_phone ?: $o?->buyer_phone, $t->holder_email ?: $o?->buyer_email,
+                $o?->buyer_job, self::place($o?->buyer_city), self::place($o?->buyer_country), $o?->source];
+            $ans = collect($o?->answers ?? [])->keyBy('id');
+            foreach ($form['questions'] as $q) {
+                $v = $ans[$q['id']]['value'] ?? null;
+                $row[] = is_array($v) ? implode(', ', $v) : $v;
+            }
+            array_push($row, $at?->format('d/m/Y'), $at?->format('H:i'), $o ? (['kiosk' => 'Borne', 'online' => 'En ligne', 'box_office' => 'Guichet'][$o->channel] ?? $o->channel) : '',
+                $o?->kiosk, $o ? ($o->consent ? 'Oui' : 'Non') : '', (int) $t->checkins_count,
+                $days->map(fn ($d) => Carbon::parse($d)->format('d/m'))->implode(', '));
+            $rows[] = $row;
+            $flat[] = array_combine($head, array_map(fn ($v) => $v === null ? '' : (string) $v, $row));
+        }
+
+        return [$head, $rows, $flat];
+    }
+
     public function attendanceRows(Event $e): array
     {
         $tz = config('app.timezone');

@@ -133,11 +133,30 @@ class KioskAttendanceTest extends TestCase
         $parJour = $book->getSheetByName('Par jour')->toArray();
         $this->assertSame('TOTAL', end($parJour)[0]);
 
+        // Liste des billets (écran Billetterie) : Excel complet ou PDF, limité aux billets filtrés
+        $res = $api()->post("/api/billetterie/events/$ev/tickets/export", ['format' => 'xlsx'])->assertOk();
+        $path = tempnam(sys_get_temp_dir(), 'x').'.xlsx';
+        file_put_contents($path, $res->streamedContent());
+        $list = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet()->toArray();
+        $this->assertSame(['Numéro', 'Catégorie', 'Tarif', 'Statut', 'Nom'], array_slice($list[0], 0, 5));
+        $this->assertContains('Vous êtes', $list[0]);
+        $this->assertCount(Ticket::where('event_id', $ev)->count() + 1, $list);
+        $awaRow = collect($list)->first(fn ($r) => $r[0] === $c1);
+        $this->assertSame('Awa Koné', $awaRow[4]);
+        $this->assertSame('01/12, 02/12', $awaRow[array_search('Jours de présence', $list[0])]);
+        $only = $api()->post("/api/billetterie/events/$ev/tickets/export", ['format' => 'xlsx', 'ids' => [Ticket::where('code', $c1)->value('id')]])->assertOk();
+        file_put_contents($path, $only->streamedContent());
+        $this->assertCount(2, \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet()->toArray());
+        $pdf = $api()->post("/api/billetterie/events/$ev/tickets/export", ['format' => 'pdf', 'filters' => 'Tarif : Pass 1 jour'])->assertOk();
+        $this->assertSame('application/pdf', $pdf->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
         // Opérateur de borne (contrôle d'entrée seulement) : statistiques oui, liste des coordonnées non
         $role = \App\Models\Role::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Opérateur borne', 'permissions' => ['billetterie.scan']]);
         $opToken = \App\Models\User::create(['company_id' => $company->id, 'name' => 'Borne', 'email' => 'borne@salon.ci', 'password' => 'secret123', 'role_id' => $role->id])->createToken('t')->plainTextToken;
         $this->api($opToken)->getJson("/api/billetterie/events/$ev/attendance")->assertOk();
         $this->api($opToken)->get("/api/billetterie/events/$ev/attendance/export")->assertForbidden();
+        $this->api($opToken)->post("/api/billetterie/events/$ev/tickets/export", ['format' => 'pdf'])->assertForbidden();
     }
 
     public function test_same_kiosk_number_on_two_kiosks_never_loses_a_registration(): void
