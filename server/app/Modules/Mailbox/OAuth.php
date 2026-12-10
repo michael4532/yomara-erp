@@ -111,7 +111,7 @@ class OAuth
         $acc->next_sync_at = now();
         if (! $acc->exists) {
             $acc->calendar_sync = (bool) ($meta['calendar'] ?? true);
-            $acc->sync_days = (int) ($meta['sync_days'] ?? 30);
+            $acc->sync_days = (int) ($meta['sync_days'] ?? 0);
             $acc->color = $provider === 'microsoft' ? '#0F6CBD' : '#EA4335';
         }
         $acc->setSecret(['access_token' => $tok['access_token'], 'refresh_token' => $tok['refresh_token'] ?? ($acc->exists ? ($acc->secret()['refresh_token'] ?? null) : null),

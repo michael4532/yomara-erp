@@ -24,6 +24,9 @@ class ImapDriver implements Driver
 
     protected array $conn = [];
 
+    /** Dossiers qui viennent de recevoir des messages déplacés : relus avant de fermer la connexion (la corbeille se remplit tout de suite). */
+    protected array $touched = [];
+
     public static function server(Account $a, string $proto): array
     {
         if ($a->provider === 'google') {
@@ -52,6 +55,17 @@ class ImapDriver implements Driver
 
     public function close(): void
     {
+        foreach ($this->touched as [$a, $f]) {
+            try {
+                if (isset($this->conn[$a->id])) {
+                    $this->syncFolder($a, $this->conn[$a->id], $f->fresh() ?? $f);
+                    Store::counts($f);
+                }
+            } catch (\Throwable) {
+                // la synchronisation suivante rattrapera
+            }
+        }
+        $this->touched = [];
         foreach ($this->conn as $c) {
             $c->logout();
         }
@@ -117,17 +131,17 @@ class ImapDriver implements Driver
             Message::withoutGlobalScopes()->where('folder_id', $f->id)->forceDelete();
             $st = ['uidvalidity' => $sel['uidvalidity'], 'last_uid' => 0, 'min_uid' => null, 'backfill' => true];
         }
-        $since = now()->subDays(max(1, $a->sync_days))->locale('en')->format('d-M-Y');
+        $since = $a->since()?->locale('en')->format('d-M-Y'); // null : tout l'historique
         $last = (int) ($st['last_uid'] ?? 0);
         $toFetch = [];
         if ($sel['exists'] > 0) {
             if ($last > 0) {
                 $toFetch = array_values(array_filter($c->uidSearch('UID '.($last + 1).':*'), fn ($u) => $u > $last));
             } else {
-                $toFetch = $c->uidSearch('SINCE '.$since);
+                $toFetch = $c->uidSearch($since ? 'SINCE '.$since : 'ALL');
             }
             if (! empty($st['backfill']) && ! empty($st['min_uid']) && $st['min_uid'] > 1) {
-                $older = $c->uidSearch('UID 1:'.($st['min_uid'] - 1).' SINCE '.$since);
+                $older = $c->uidSearch('UID 1:'.($st['min_uid'] - 1).($since ? ' SINCE '.$since : ''));
                 if (! $older) {
                     $st['backfill'] = false;
                 }
@@ -243,8 +257,9 @@ class ImapDriver implements Driver
         $c = $this->client($a);
         $c->select($m->folder->remote_id);
         $c->uidMove($m->remote_id, $target->remote_id);
-        // le message réapparaîtra dans le dossier cible à la prochaine synchronisation (nouvel UID)
+        // le message arrive dans le dossier cible avec un nouvel UID : ce dossier est relu à la fermeture
         $m->delete();
+        $this->touched[$target->id] = [$a, $target];
     }
 
     /** Chemin IMAP d'un nouveau dossier : sous le parent, ou sous « INBOX. » si le serveur l'impose (cPanel, Courier). */

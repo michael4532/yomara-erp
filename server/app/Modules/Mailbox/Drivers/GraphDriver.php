@@ -131,7 +131,7 @@ class GraphDriver implements Driver
         $stats = ['new' => 0, 'updated' => 0, 'deleted' => 0];
         $st = $f->state ?? [];
         $url = $st['next'] ?? $st['delta'] ?? '/mailFolders/'.$f->remote_id.'/messages/delta?$select='.self::FIELDS
-            .'&$filter='.rawurlencode('receivedDateTime ge '.now()->subDays(max(1, $a->sync_days))->utc()->format('Y-m-d\TH:i:s\Z'));
+            .($a->since() ? '&$filter='.rawurlencode('receivedDateTime ge '.$a->since()->utc()->format('Y-m-d\TH:i:s\Z')) : '');
         $headers = ['Prefer' => 'outlook.body-content-type="html", odata.maxpagesize=50'];
         $pages = 0;
         while ($url && $pages < 12) {

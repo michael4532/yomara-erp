@@ -168,8 +168,9 @@ class Store
 
     public static function retention(Account $a, Folder $f): void
     {
-        $days = max($a->sync_days, (int) (DB::table('mb_settings')->where('company_id', $a->company_id)->value('retention_days') ?? 90));
-        Message::withoutGlobalScopes()->where('folder_id', $f->id)->whereNull('deleted_at')->where('date', '<', now()->subDays($days))->where('flagged', false)->update(['deleted_at' => now(), 'updated_at' => now()]);
+        // « Indéfini » (0) : les messages restent sur les postes tant qu'ils existent sur le serveur
+        $days = $a->sync_days > 0 ? max($a->sync_days, (int) (DB::table('mb_settings')->where('company_id', $a->company_id)->value('retention_days') ?? 90)) : 0;
+        $days > 0 && Message::withoutGlobalScopes()->where('folder_id', $f->id)->whereNull('deleted_at')->where('date', '<', now()->subDays($days))->where('flagged', false)->update(['deleted_at' => now(), 'updated_at' => now()]);
         Message::withoutGlobalScopes()->where('folder_id', $f->id)->whereNotNull('deleted_at')->where('deleted_at', '<', now()->subDays(14))->forceDelete();
     }
 }

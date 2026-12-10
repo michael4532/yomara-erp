@@ -20,6 +20,12 @@ class Account extends Model
 
     public const PROVIDERS = ['imap' => 'IMAP / SMTP', 'pop3' => 'POP3 / SMTP', 'microsoft' => 'Microsoft 365 / Outlook', 'google' => 'Gmail / Google Workspace'];
 
+    /** Date à partir de laquelle les messages sont gardés ; null = tous (« Indéfini », réglage par défaut). */
+    public function since(): ?\Illuminate\Support\Carbon
+    {
+        return $this->sync_days > 0 ? now()->subDays($this->sync_days) : null;
+    }
+
     protected function casts(): array
     {
         return ['settings' => 'array', 'state' => 'array', 'shared_with' => 'array', 'user_id' => 'integer', 'sync_days' => 'integer', 'calendar_sync' => 'boolean',

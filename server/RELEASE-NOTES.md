@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.94 — YoMail : corbeille immédiate, sélection par l'icône, messages gardés « Indéfini »
+
+- **Corbeille** : un mail supprimé (ou déplacé) apparaît tout de suite dans la Corbeille (ou le dossier choisi), sans attendre la synchronisation suivante.
+- **Sélection en touchant l'icône** d'un mail, comme dans Gmail : l'icône devient une coche et la barre d'actions s'affiche — Supprimer, Archiver, Épingler (suivre) / Désépingler, Lu / Non lu, et dans « ⋯ » : Tout sélectionner, Déplacer vers un dossier.
+- **Messages gardés sur les postes : « Indéfini (tous les messages) »**, nouveau réglage par défaut des comptes ajoutés. Choisir « Indéfini » (ou une période plus longue) sur un compte existant rapatrie les messages plus anciens au fil des synchronisations.
+
 ## 0.99.93 — Billetterie : exporter la liste des inscrits en Excel ou PDF
 
 - **Bouton « Exporter »** au-dessus de la liste « Billets et badges émis » : **Excel** avec toutes les informations de chaque inscrit (numéro, catégorie, tarif, statut, nom, société, téléphone, e-mail, fonction, ville, pays, « connu par », réponses au formulaire, date et heure d'inscription, canal, borne, accord pour les informations, nombre d'entrées et jours de présence) ou **PDF** paysage prêt à imprimer (une ligne par inscrit et ses autres informations en dessous, pages numérotées).

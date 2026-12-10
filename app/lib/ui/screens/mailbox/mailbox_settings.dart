@@ -381,7 +381,7 @@ class _EditAccount extends StatefulWidget {
 class _EditAccountState extends State<_EditAccount> {
   late final _name = TextEditingController(text: '${widget.account['display_name'] ?? ''}');
   final _password = TextEditingController();
-  late int _days = (widget.account['sync_days'] as num?)?.toInt() ?? 30;
+  late int _days = (widget.account['sync_days'] as num?)?.toInt() ?? 0;
   late bool _calendar = widget.account['calendar_sync'] == true;
   late bool _notify = !((widget.account['muted_by'] as List? ?? const []).map((x) => (x as num).toInt()).contains((context.read<Session>().user['id'] as num?)?.toInt()));
   late final Set<int> _sharedWith = {for (final x in (widget.account['shared_with'] as List? ?? const [])) (x as num).toInt()};
@@ -493,14 +493,15 @@ class _EditAccountState extends State<_EditAccount> {
           if (!oauth && a['hosted'] != true) TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Nouveau mot de passe (laisser vide pour garder l\'actuel)'))),
           const SizedBox(height: 10),
           DropdownButtonFormField<int>(
-            initialValue: [7, 14, 30, 60, 90, 180, 365].contains(_days) ? _days : 30,
+            initialValue: [0, 7, 14, 30, 60, 90, 180, 365].contains(_days) ? _days : 0,
             decoration: InputDecoration(labelText: tr('Messages gardés sur les postes')),
             items: [
+              DropdownMenuItem(value: 0, child: Text(tr('Indéfini (tous les messages)'))),
               DropdownMenuItem(value: 7, child: Text(tr('7 derniers jours'))), DropdownMenuItem(value: 14, child: Text(tr('14 derniers jours'))),
               DropdownMenuItem(value: 30, child: Text(tr('30 derniers jours'))), DropdownMenuItem(value: 60, child: Text(tr('2 derniers mois'))),
               DropdownMenuItem(value: 90, child: Text(tr('3 derniers mois'))), DropdownMenuItem(value: 180, child: Text(tr('6 derniers mois'))), DropdownMenuItem(value: 365, child: Text(tr('12 derniers mois'))),
             ],
-            onChanged: (v) => setState(() => _days = v ?? 30),
+            onChanged: (v) => setState(() => _days = v ?? 0),
           ),
           if (oauth)
             SwitchListTile(contentPadding: EdgeInsets.zero, value: _calendar, onChanged: (v) => setState(() => _calendar = v), title: Text(tr('Calendrier synchronisé avec l\'Agenda'))),

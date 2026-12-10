@@ -129,7 +129,7 @@ class MailboxTest extends TestCase
         $api()->deleteJson('/api/mailbox/messages/'.$list[0]['id'])->assertNoContent();
         $this->assertSame(0, $c->status('INBOX')['messages']);
         $this->assertSame(1, $c->status('Corbeille')['messages']);
-        $api()->postJson("/api/mailbox/accounts/{$acc['id']}/sync")->assertOk();
+        // visible tout de suite dans la Corbeille, sans attendre la synchronisation suivante
         $trash = DB::table('mb_folders')->where('account_id', $acc['id'])->where('role', 'trash')->first();
         $inTrash = Message::where('folder_id', $trash->id)->first();
         $this->assertNotNull($inTrash);

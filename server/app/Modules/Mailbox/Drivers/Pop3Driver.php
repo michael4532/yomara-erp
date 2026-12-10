@@ -74,7 +74,7 @@ class Pop3Driver implements Driver
             $raw = $c->retr($num);
             try {
                 $p = Mime::parse($raw);
-                if ($p['date'] && $p['date']->lt(now()->subDays(max($a->sync_days, 1)))) {
+                if ($p['date'] && $a->since() && $p['date']->lt($a->since())) {
                     $seen[$uid] = true;
 
                     continue;

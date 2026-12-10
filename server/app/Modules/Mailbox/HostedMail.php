@@ -84,7 +84,7 @@ class HostedMail
         $password = Str::password(20, symbols: false);
         self::uapi('add_pop', ['email' => $user, 'domain' => $domain, 'password' => $password, 'quota' => $s['quota_mb'], 'skip_update_db' => 0]);
         $cfg = self::config();
-        $a = new Account(['provider' => 'imap', 'email' => $email, 'display_name' => $name ?: $c->name, 'color' => '#0B1B3A', 'sync_days' => 30,
+        $a = new Account(['provider' => 'imap', 'email' => $email, 'display_name' => $name ?: $c->name, 'color' => '#0B1B3A', 'sync_days' => 0,
             'user_id' => $shared ? null : $userId, 'shared_with' => $shared ? array_values(array_unique(array_map('intval', $sharedWith))) : null,
             'settings' => ['hosted' => true, 'username' => $email, 'imap_host' => $cfg['imap_host'] ?? $cfg['cpanel_host'], 'imap_port' => 993, 'imap_security' => 'ssl',
                 'smtp_host' => $cfg['smtp_host'] ?? $cfg['cpanel_host'], 'smtp_port' => 465, 'smtp_security' => 'ssl', 'quota_mb' => $s['quota_mb']], 'next_sync_at' => now()]);

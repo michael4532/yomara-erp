@@ -1412,23 +1412,66 @@ class _MailboxScreenState extends State<MailboxScreen> {
       await _s.refresh();
     }
 
+    final picked = list.where((m) => _selected.contains(m['id'])).toList();
+    final allFlagged = picked.isNotEmpty && picked.every((m) => m['flagged'] == true);
+    final allSeen = picked.isNotEmpty && picked.every((m) => m['seen'] == true);
+    // Déplacer : dossiers du compte quand toute la sélection vient du même compte
+    final accIds = picked.map((m) => m['account_id']).toSet();
+    final folders = accIds.length == 1 ? _s.foldersOf(accIds.first as int).where((f) => !picked.any((m) => m['folder_id'] == f['id'])).toList() : const <Map<String, dynamic>>[];
+    final none = _selected.isEmpty;
+    Widget act(IconData icon, String tip, String action) =>
+        IconButton(visualDensity: VisualDensity.compact, tooltip: tr(tip), onPressed: none ? null : () => run(action), icon: Icon(icon, size: 21));
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       decoration: BoxDecoration(color: _p.selected, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
-          Checkbox(
-            value: _selected.length == list.length && list.isNotEmpty,
-            tristate: false,
-            onChanged: (v) => setState(() => v == true ? _selected.addAll(list.map((m) => m['id'] as int)) : _selected.clear()),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: tr('Annuler la sélection'),
+            onPressed: () => setState(() {
+              _selected.clear();
+              _selectMode = false;
+            }),
+            icon: const Icon(Icons.close_rounded, size: 20),
           ),
-          Text(tr('${_selected.length} sélectionné(s)'), style: const TextStyle(fontWeight: FontWeight.w600)),
-          const Spacer(),
-          IconButton(tooltip: tr('Marquer comme lu'), onPressed: _selected.isEmpty ? null : () => run('read'), icon: const Icon(Icons.mark_email_read_outlined, size: 20)),
-          IconButton(tooltip: tr('Marquer comme non lu'), onPressed: _selected.isEmpty ? null : () => run('unread'), icon: const Icon(Icons.mark_email_unread_outlined, size: 20)),
-          IconButton(tooltip: tr('Archiver'), onPressed: _selected.isEmpty ? null : () => run('archive'), icon: const Icon(Icons.archive_outlined, size: 20)),
-          IconButton(tooltip: tr('Supprimer'), onPressed: _selected.isEmpty ? null : () => run('delete'), icon: const Icon(Icons.delete_outline, size: 20)),
+          Expanded(child: Text(tr('${_selected.length}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16), overflow: TextOverflow.ellipsis)),
+          act(Icons.delete_outline, 'Supprimer', 'delete'),
+          act(Icons.archive_outlined, 'Archiver', 'archive'),
+          act(allFlagged ? Icons.push_pin : Icons.push_pin_outlined, allFlagged ? 'Désépingler' : 'Épingler (suivre)', allFlagged ? 'unflag' : 'flag'),
+          act(allSeen ? Icons.mark_email_unread_outlined : Icons.mark_email_read_outlined, allSeen ? 'Marquer comme non lu' : 'Marquer comme lu', allSeen ? 'unread' : 'read'),
+          PopupMenuButton<String>(
+            tooltip: tr('Plus d\'actions'),
+            enabled: !none,
+            icon: const Icon(Icons.more_vert_rounded, size: 21),
+            onSelected: (v) async {
+              if (v == 'all') return setState(() => _selected.addAll(list.map((m) => m['id'] as int)));
+              if (v.startsWith('move:')) {
+                final ids = _selected.toList();
+                try {
+                  final r = await _s.api.post('mailbox/messages/bulk', {'ids': ids, 'action': 'move', 'folder_id': int.parse(v.substring(5))});
+                  if ((r['errors'] as List?)?.isNotEmpty == true && mounted) toast(context, '${(r['errors'] as List).first}', error: true);
+                } catch (e) {
+                  if (mounted) toast(context, errorText(e), error: true);
+                }
+                setState(() {
+              _selected.clear();
+              _selectMode = false;
+            });
+                await _s.refresh();
+                return;
+              }
+              await run(v);
+            },
+            itemBuilder: (_) => [
+              if (_selected.length < list.length) PopupMenuItem(value: 'all', child: ListTile(dense: true, leading: const Icon(Icons.select_all_rounded), title: Text(tr('Tout sélectionner')))),
+              PopupMenuItem(value: allSeen ? 'read' : 'unread', child: ListTile(dense: true, leading: Icon(allSeen ? Icons.mark_email_read_outlined : Icons.mark_email_unread_outlined), title: Text(tr(allSeen ? 'Marquer comme lu' : 'Marquer comme non lu')))),
+              PopupMenuItem(value: allFlagged ? 'flag' : 'unflag', child: ListTile(dense: true, leading: Icon(allFlagged ? Icons.push_pin_outlined : Icons.push_pin), title: Text(tr(allFlagged ? 'Épingler (suivre)' : 'Désépingler')))),
+              if (folders.isNotEmpty) const PopupMenuDivider(),
+              for (final f in folders) PopupMenuItem(value: 'move:${f['id']}', child: ListTile(dense: true, leading: const Icon(Icons.drive_file_move_outline), title: Text(tr('Déplacer vers ${f['name']}')))),
+            ],
+          ),
         ],
       ),
     );
@@ -1628,13 +1671,32 @@ class _MailboxScreenState extends State<MailboxScreen> {
                         : null,
                   ),
                 ),
-                _selecting
-                    ? SizedBox(
-                        width: 38,
-                        height: 38,
-                        child: Checkbox(visualDensity: VisualDensity.compact, value: checked, onChanged: (v) => setState(() => v == true ? _selected.add(m['id'] as int) : _selected.remove(m['id']))),
-                      )
-                    : _Avatar(name: sent ? '${(m['to'] as List? ?? const []).firstOrNull?['email'] ?? '?'}' : who, color: _color(acc?['color']), size: 38),
+                // Toucher l'icône sélectionne le mail (comme Gmail) : la barre d'actions apparaît
+                Semantics(
+                  button: true,
+                  selected: checked,
+                  label: tr(checked ? 'Désélectionner' : 'Sélectionner'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => checked ? _selected.remove(m['id']) : _selected.add(m['id'] as int)),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 160),
+                      transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                      child: checked
+                          ? Container(
+                              key: const ValueKey('on'),
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                              child: const Icon(Icons.check_rounded, color: Colors.white, size: 22),
+                            )
+                          : KeyedSubtree(
+                              key: const ValueKey('off'),
+                              child: _Avatar(name: sent ? '${(m['to'] as List? ?? const []).firstOrNull?['email'] ?? '?'}' : who, color: _color(acc?['color']), size: 38),
+                            ),
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

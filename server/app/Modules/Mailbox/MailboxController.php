@@ -288,6 +288,8 @@ class MailboxController extends Controller
             $this->svc->move($m, $f);
         } catch (MailProtocolException $e) {
             return $this->fail($e);
+        } finally {
+            $this->svc->close();
         }
 
         return response()->noContent();
@@ -300,6 +302,8 @@ class MailboxController extends Controller
             $this->svc->delete($m);
         } catch (MailProtocolException $e) {
             return $this->fail($e);
+        } finally {
+            $this->svc->close();
         }
 
         return response()->noContent();
@@ -645,7 +649,7 @@ class MailboxController extends Controller
 
         return [
             'provider' => ($create ? 'required' : 'prohibited').'|in:imap,pop3', 'email' => ($create ? 'required' : 'nullable').'|email|max:190', 'display_name' => 'nullable|string|max:120',
-            'password' => 'nullable|string|max:300', 'smtp_password' => 'nullable|string|max:300', 'color' => 'nullable|string|max:9', 'sync_days' => 'nullable|integer|min:1|max:365',
+            'password' => 'nullable|string|max:300', 'smtp_password' => 'nullable|string|max:300', 'color' => 'nullable|string|max:9', 'sync_days' => 'nullable|integer|min:0|max:3650',
             'calendar_sync' => 'nullable|boolean', 'shared' => 'nullable|boolean', 'shared_with' => 'nullable|array', 'shared_with.*' => 'integer', 'settings' => 'nullable|array',
             'settings.imap_host' => 'nullable|string|max:190', 'settings.imap_port' => 'nullable|integer|min:1|max:65535', 'settings.imap_security' => 'nullable|in:ssl,starttls,none',
             'settings.smtp_host' => 'nullable|string|max:190', 'settings.smtp_port' => 'nullable|integer|min:1|max:65535', 'settings.smtp_security' => 'nullable|in:ssl,starttls,none',
@@ -662,7 +666,7 @@ class MailboxController extends Controller
         $email = mb_strtolower($d['email']);
         abort_if(Account::where('email', $email)->where('user_id', $shared ? null : $r->user()->id)->exists(), 422, 'Ce compte est déjà ajouté.');
         $a = new Account(['provider' => $d['provider'], 'email' => $email, 'display_name' => $d['display_name'] ?? null, 'color' => $d['color'] ?? '#2E6BE6',
-            'sync_days' => $d['sync_days'] ?? 30, 'settings' => $d['settings'] ?? [], 'user_id' => $shared ? null : $r->user()->id, 'shared_with' => $shared ? array_values(array_unique(array_map('intval', $d['shared_with'] ?? []))) : null]);
+            'sync_days' => $d['sync_days'] ?? 0, 'settings' => $d['settings'] ?? [], 'user_id' => $shared ? null : $r->user()->id, 'shared_with' => $shared ? array_values(array_unique(array_map('intval', $d['shared_with'] ?? []))) : null]);
         $a->setSecret(array_filter(['password' => $d['password'], 'smtp_password' => $d['smtp_password'] ?? null]));
         $a->company_id = app('tenant')->id;
         try {
@@ -706,6 +710,18 @@ class MailboxController extends Controller
         }
         if (isset($d['settings']) && ! $a->isOAuth()) {
             $a->settings = array_merge($a->settings ?? [], $d['settings']);
+        }
+        // Période allongée (ou « Indéfini ») : les messages plus anciens sont rapatriés aux synchronisations suivantes
+        $old = (int) $a->getOriginal('sync_days');
+        if ($a->isDirty('sync_days') && ($a->sync_days === 0 || ($old > 0 && $a->sync_days > $old))) {
+            foreach (Folder::where('account_id', $a->id)->get() as $f) {
+                $f->forceFill(['state' => array_merge($f->state ?? [], ['backfill' => true])])->save();
+            }
+            if ($a->provider === 'microsoft') { // Microsoft 365 : la requête delta est relancée sans le filtre de date
+                foreach (Folder::where('account_id', $a->id)->get() as $f) {
+                    $f->forceFill(['state' => array_diff_key($f->state ?? [], ['delta' => 1, 'next' => 1])])->save();
+                }
+            }
         }
         if ($a->user_id === null && array_key_exists('shared_with', $d) && $this->canManage($r)) {
             $a->shared_with = array_values(array_unique(array_map('intval', $d['shared_with'] ?? [])));
@@ -914,7 +930,7 @@ class MailboxController extends Controller
     {
         abort_unless(in_array($provider, ['microsoft', 'google'], true), 404);
         abort_unless(OAuth::enabled($provider), 403, 'La connexion '.($provider === 'google' ? 'Gmail' : 'Outlook').' est désactivée sur cette plateforme. Ajoutez la boîte en IMAP.');
-        $d = $r->validate(['calendar' => 'nullable|boolean', 'email' => 'nullable|email', 'sync_days' => 'nullable|integer|min:1|max:365']);
+        $d = $r->validate(['calendar' => 'nullable|boolean', 'email' => 'nullable|email', 'sync_days' => 'nullable|integer|min:0|max:3650']);
         try {
             return ['url' => OAuth::authorizeUrl(app('tenant'), $r->user()->id, $provider, $d + ['calendar' => $d['calendar'] ?? true])];
         } catch (\DomainException $e) {
