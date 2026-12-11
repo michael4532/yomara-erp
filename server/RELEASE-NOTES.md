@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.103 — Vocaux et vidéos dans les applications
+
+- **Messages vocaux enregistrés depuis les applications** Android, iPhone, Mac et Windows (plus seulement la version web) : le micro passe par la vue web intégrée déjà utilisée pour les réunions Yomeet ; l'autorisation du micro est demandée la première fois.
+- **Vidéos lues dans les applications** (lecteur intégré, plein écran) et **vocaux écoutés sur place** (lecteur en bas de l'écran), au lieu d'ouvrir le lecteur du téléphone ou de l'ordinateur.
+- Linux : pas de vue web intégrée, enregistrement depuis la version web et lecture dans le lecteur du système, comme avant.
+
 ## 0.99.102 — Mises à jour réservées aux licences valides
 
 - **Licence vérifiée avant chaque mise à jour** : le serveur de diffusion Yomara ne propose une nouvelle version qu'à une installation dont la licence est active et liée à cet appareil (clé et empreinte envoyées dans les en-têtes, jamais dans l'adresse). Sans licence, licence suspendue ou révoquée, ou utilisée sur un autre appareil : pas de mise à jour, avec la raison.

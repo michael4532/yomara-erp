@@ -25,3 +25,8 @@ Widget videoView(String url) {
   });
   return HtmlElementView(viewType: type);
 }
+
+/// Lecteur audio (version web : le lecteur intégré du chat suffit).
+bool get inlineAudio => false;
+
+Widget audioView(String url) => const SizedBox.shrink();

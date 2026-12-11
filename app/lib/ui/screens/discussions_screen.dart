@@ -16,6 +16,7 @@ import '../widgets/voice/voice.dart';
 import '../widgets/my_profile.dart' show PersonAvatar;
 import 'chat_wallpaper.dart';
 import 'chat_files.dart';
+import '../widgets/media/video_view.dart' show inlineAudio, audioView;
 import 'visio_screen.dart' show openVisioRoom;
 
 /// Discussions d'équipe : la messagerie interne de l'entreprise (conversations privées et groupes).
@@ -552,6 +553,7 @@ class _ConversationViewState extends State<_ConversationView> {
   List<Map<String, dynamic>>? _results;
   // Vocal
   VoiceRecorder? _rec;
+  VoiceRecorder? _recHost; // porte le micro (applications) jusqu'à la fin de l'enregistrement
   DateTime? _recStart;
   Timer? _recTick;
 
@@ -710,16 +712,23 @@ class _ConversationViewState extends State<_ConversationView> {
 
   Future<void> _recordToggle() async {
     if (_rec == null) {
-      final r = VoiceRecorder();
+      final r = VoiceRecorder(baseUrl: context.read<Session>().serverUrl);
+      // Applications : la vue qui porte le micro doit être à l'écran avant de démarrer
+      setState(() => _recHost = r);
       try {
         await r.start();
+        if (!mounted) return r.cancel();
         setState(() {
           _rec = r;
           _recStart = DateTime.now();
         });
         _recTick = Timer.periodic(const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
       } catch (e) {
-        if (mounted) toast(context, tr('Micro indisponible : autorisez l\'accès au micro dans le navigateur.'), error: true);
+        r.cancel();
+        if (mounted) {
+          setState(() => _recHost = null);
+          toast(context, tr('Micro indisponible : autorisez l\'accès au micro (réglages de l\'appareil ou du navigateur).'), error: true);
+        }
       }
       return;
     }
@@ -728,6 +737,7 @@ class _ConversationViewState extends State<_ConversationView> {
     _recTick?.cancel();
     setState(() => _rec = null);
     final out = await r.stop();
+    if (mounted) setState(() => _recHost = null);
     if (out == null || secs < 1) return;
     await _upload(out.$1, out.$2, kind: 'audio', duration: secs);
   }
@@ -735,7 +745,7 @@ class _ConversationViewState extends State<_ConversationView> {
   void _recCancel() {
     _recTick?.cancel();
     _rec?.cancel();
-    setState(() => _rec = null);
+    setState(() => (_rec = null, _recHost = null));
   }
 
   Future<void> _meet() async {
@@ -1029,6 +1039,8 @@ class _ConversationViewState extends State<_ConversationView> {
               ],
             ),
           ),
+        // Applications : la vue (1 pixel) qui porte le micro, du démarrage jusqu'à la fin de l'enregistrement
+        if (_recHost?.host != null) SizedBox(width: 1, height: 1, child: _recHost!.host),
         // Saisie
         SafeArea(
           top: false,
@@ -1291,7 +1303,16 @@ class _ChatVoiceTileState extends State<ChatVoiceTile> {
 
   Future<void> _toggle() async {
     if (!VoicePlayer.supported) {
-      await safeLaunchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
+      // Applications : lecteur de la vue web intégrée ; sinon lecteur du système
+      if (inlineAudio) {
+        await showModalBottomSheet(
+          context: context,
+          backgroundColor: Colors.black,
+          builder: (_) => SizedBox(height: 120, child: audioView(widget.url)),
+        );
+      } else {
+        await safeLaunchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
+      }
       return;
     }
     if (_p == null) {

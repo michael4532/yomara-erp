@@ -2,11 +2,16 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart' show Widget;
 import 'package:web/web.dart' as web;
 
 /// Enregistrement au micro du navigateur (MediaRecorder), en WebM/Opus ou MP4 selon le navigateur.
 class VoiceRecorder {
+  VoiceRecorder({String baseUrl = ''});
   static bool get supported => true;
+
+  /// Rien à placer dans l'écran : le navigateur porte le micro.
+  Widget? get host => null;
   web.MediaRecorder? _rec;
   web.MediaStream? _stream;
   final List<web.Blob> _chunks = [];
