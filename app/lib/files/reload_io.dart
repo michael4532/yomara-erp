@@ -5,6 +5,10 @@ bool reloadApp() => false;
 
 Future<bool> hardReloadApp(String version) async => false;
 
+Future<bool> prepareUpdate(String version) async => false;
+
+void softReload(String version) {}
+
 
 Uri pingUri(String server) => Uri();
 

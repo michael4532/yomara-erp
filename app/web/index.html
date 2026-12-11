@@ -103,6 +103,19 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('offline-sw.js').catch(() => {}));
     }
+    // Nouvelle version : le service worker la télécharge en arrière-plan ; true quand elle est prête (rechargement instantané)
+    window.yomaraPrepareUpdate = function (version) {
+      return new Promise(function (done) {
+        try {
+          var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+          if (!sw) return done(false);
+          var ch = new MessageChannel();
+          var timer = setTimeout(function () { done(false); }, 15 * 60 * 1000);
+          ch.port1.onmessage = function (e) { clearTimeout(timer); done(!!(e.data && e.data.ok)); };
+          sw.postMessage({ type: 'yomara-prepare', version: String(version) }, [ch.port2]);
+        } catch (e) { done(false); }
+      });
+    };
   </script>
 </body>
 </html>

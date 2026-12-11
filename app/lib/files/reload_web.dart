@@ -8,9 +8,32 @@ bool reloadApp() {
   return true;
 }
 
+@JS('yomaraPrepareUpdate')
+external JSPromise<JSBoolean>? _prepareUpdate(JSString version);
+
+/// Télécharge la nouvelle interface en arrière-plan (service worker) ; true quand elle est prête : le rechargement
+/// est alors instantané, sans écran de chargement.
+Future<bool> prepareUpdate(String version) async {
+  try {
+    final p = _prepareUpdate(version.toJS);
+    if (p == null) return false;
+    return (await p.toDart).toDart;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Recharge (nouvelle interface déjà téléchargée par prepareUpdate).
+void softReload(String version) => web.window.location.reload();
+
 /// Recharge en vidant tout ce que le navigateur garde de l'ancienne interface : caches du service worker
 /// et service workers eux-mêmes. Les données (IndexedDB, connexion, saisies hors ligne) ne sont pas touchées.
 Future<bool> hardReloadApp(String version) async {
+  // Le service worker télécharge d'abord la nouvelle version : rechargement immédiat ensuite
+  if (await prepareUpdate(version)) {
+    web.window.location.reload();
+    return true;
+  }
   try {
     final keys = (await web.window.caches.keys().toDart).toDart;
     for (final k in keys) {

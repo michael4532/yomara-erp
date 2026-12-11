@@ -42,7 +42,7 @@ Route::middleware('installed')->group(function () {
     Route::post('auth/google', [AuthController::class, 'google'])->middleware('throttle:login');
     // Serveur de mises à jour (plateforme) : interrogé par les installations clientes
     Route::get('updates/latest', [\App\Http\Controllers\Api\UpdateController::class, 'latest'])->middleware('throttle:60,1');
-    Route::get('updates/download/{id}/{sha}', [\App\Http\Controllers\Api\UpdateController::class, 'download'])->whereNumber('id')->middleware('throttle:20,1');
+    Route::get('updates/download/{id}/{sha}', [\App\Http\Controllers\Api\UpdateController::class, 'download'])->whereNumber('id')->middleware('throttle:20,1')->name('updates.download');
     Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
     // Double authentification : code demandé après le mot de passe (le défi tient lieu de session)
     Route::post('auth/2fa/send', [\App\Http\Controllers\Api\TwoFactorController::class, 'send'])->middleware('throttle:6,1');

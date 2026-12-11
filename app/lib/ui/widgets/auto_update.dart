@@ -41,7 +41,7 @@ class _AutoUpdateState extends State<AutoUpdate> {
   _Banner _banner = _Banner.none;
   String _version = '';
   int _left = 0;
-  bool _later = false, _busy = false;
+  bool _later = false, _busy = false, _prepared = false;
   // Créé seulement dans les applications installées (dans le navigateur, il écrit un message inutile dans la console)
   late final ShorebirdUpdater _updater = ShorebirdUpdater();
 
@@ -90,8 +90,14 @@ class _AutoUpdateState extends State<AutoUpdate> {
       // Cet onglet a déjà été rechargé pour cette version sans obtenir la nouvelle interface (serveur pas encore complet) : on n'insiste pas
       if (reloadMarker() == v) return;
       _version = v;
+      // Nouvelle interface téléchargée en arrière-plan pendant que l'on travaille (connexions lentes) :
+      // le rechargement qui suit est ensuite instantané
+      _busy = true;
+      _prepared = await prepareUpdate(v);
+      _busy = false;
+      if (!mounted) return;
       // À l'ouverture, rien n'est encore en cours : nouvelle version tout de suite
-      if (DateTime.now().difference(_started) < const Duration(seconds: 45)) {
+      if (DateTime.now().difference(_started) < (_prepared ? const Duration(minutes: 2) : const Duration(seconds: 45))) {
         _reload();
         return;
       }
@@ -122,7 +128,11 @@ class _AutoUpdateState extends State<AutoUpdate> {
     _busy = true;
     _tick?.cancel();
     setReloadMarker(_version);
-    await hardReloadApp(_version);
+    if (_prepared) {
+      softReload(_version);
+    } else {
+      await hardReloadApp(_version);
+    }
   }
 
   /// « Plus tard » : plus de rechargement automatique dans cet onglet (la nouvelle version arrive à la prochaine ouverture,

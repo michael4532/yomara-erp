@@ -1,5 +1,12 @@
 # Notes de version
 
+## 0.99.102 — Mises à jour réservées aux licences valides
+
+- **Licence vérifiée avant chaque mise à jour** : le serveur de diffusion Yomara ne propose une nouvelle version qu'à une installation dont la licence est active et liée à cet appareil (clé et empreinte envoyées dans les en-têtes, jamais dans l'adresse). Sans licence, licence suspendue ou révoquée, ou utilisée sur un autre appareil : pas de mise à jour, avec la raison.
+- **Lien de téléchargement personnel** : signé, valable 12 heures, lié à la licence ; refusé s'il est modifié, expiré ou si la licence a été suspendue entre-temps. Chaque téléchargement est inscrit dans l'historique de la licence.
+- Côté installation : bouton « Licence requise » en haut de l'écran pour l'administrateur quand les mises à jour sont bloquées, qui mène à « Compte Yomara & modules ».
+- **Ouverture rapide de la version web, même avec une connexion lente** : l'interface (≈ 15 Mo) s'ouvre depuis le cache du navigateur en quelques secondes au lieu d'attendre son téléchargement (écran bloqué à 30 %). Une nouvelle version se télécharge en arrière-plan pendant que l'on travaille, puis l'ERP se recharge instantanément. Corrige aussi un conflit : l'ancien « service worker » de Flutter remplaçait celui de Yomara à chaque ouverture et retéléchargeait toute l'application en même temps que la page.
+
 ## 0.99.101 — Discussions : médias, documents, liens et archive
 
 - **Médias, documents et liens** dans les détails de chaque conversation (bouton ⓘ), façon WhatsApp : onglets Photos et vidéos (vignettes), Documents (PDF, Word, Excel…), Audios (vocaux, à écouter sur place), Liens (extraits des messages), avec le nombre de chacun ; recherche par nom, filtre par personne et par période.

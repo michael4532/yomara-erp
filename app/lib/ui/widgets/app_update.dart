@@ -11,6 +11,7 @@ import '../../files/reload.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import 'common.dart';
+import '../navigation.dart' show ShellNav;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
@@ -104,6 +105,17 @@ class _UpdateButtonState extends State<UpdateButton> {
           await showDialog(context: context, barrierDismissible: false, builder: (_) => UpdateDialog(status: _status!));
           _check();
         },
+      );
+    }
+    // 4. Installation sans licence valide : les mises à jour ne sont pas proposées
+    if (_status?['license_required'] == true && _status?['publisher'] != true) {
+      return _Pill(
+        compact: widget.compact,
+        color: YColors.warning,
+        icon: Icons.key_off_outlined,
+        label: tr('Licence requise'),
+        tooltip: tr('${_status?['error'] ?? 'Reliez cette installation à votre licence Yomara pour recevoir les mises à jour.'}'),
+        onTap: () => ShellNav.of(context)?.go('license'),
       );
     }
     // 1. Interface web plus ancienne que le serveur : un simple rechargement suffit

@@ -81,6 +81,8 @@ class Updater
             'latest' => $latest,
             'checked_at' => $c['checked_at'] ?? null,
             'error' => $c['error'] ?? null,
+            // Pas de licence valide : le serveur de diffusion ne propose pas les mises à jour
+            'license_required' => (bool) ($c['license_required'] ?? false),
             'publisher' => $this->isPublisher(),
             'last' => DB::table('upd_history')->latest('id')->first(),
             'previously_failed' => $latest && DB::table('upd_history')->where('to_version', $latest['version'])->whereIn('status', ['failed', 'rolled_back'])->exists(),
@@ -92,12 +94,18 @@ class Updater
         $c = ['checked_at' => now()->toIso8601String(), 'latest' => null, 'error' => null];
         try {
             $company = DB::table('companies')->orderBy('id')->value('name');
-            $r = Http::timeout(6)->acceptJson()->get($this->server().'/api/updates/latest', [
+            // Licence de cette installation : le serveur de diffusion ne propose les mises à jour qu'aux licences valides
+            $headers = array_filter(['X-License-Key' => \App\Licensing\LicenseClient::key(), 'X-License-Fingerprint' => \App\Licensing\LicenseClient::key() ? \App\Licensing\LicenseClient::fingerprint() : null]);
+            $r = Http::timeout(6)->acceptJson()->withHeaders($headers)->get($this->server().'/api/updates/latest', [
                 'version' => config('erp.version'), 'channel' => config('erp.updates.channel', 'stable'), 'install_id' => self::installId(),
                 'name' => $company, 'url' => config('app.url'), 'php' => PHP_VERSION, 'db' => DB::connection()->getDriverName(), 'os' => PHP_OS_FAMILY,
             ]);
             if ($r->successful()) {
                 $c['latest'] = $r->json('latest');
+                if ($r->json('license.ok') === false) {
+                    $c['error'] = (string) $r->json('license.message');
+                    $c['license_required'] = true;
+                }
             } else {
                 $c['error'] = 'Serveur de mises à jour : réponse '.$r->status();
             }
