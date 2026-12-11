@@ -4,7 +4,7 @@
 
 - **Compte créé par un administrateur** (ou mot de passe réinitialisé par lui, ou responsable d'une société créée par la plateforme) : à sa première connexion, l'employé doit choisir son propre mot de passe avant d'accéder à l'ERP. Écran dédié : mot de passe reçu, nouveau mot de passe et confirmation, règles affichées (8 caractères, une lettre et un chiffre, différent de celui reçu).
 - Le serveur l'impose aussi : tant que le mot de passe n'est pas changé, seuls le compte, la déconnexion, le changement de mot de passe et la double authentification répondent (les clés d'API d'intégration ne sont pas concernées). Un mot de passe choisi par l'employé lui-même (lien « Mot de passe oublié », lien de bienvenue) lève l'obligation.
-- Fiche utilisateur : rappel sous le champ mot de passe ; la liste de l'équipe indique les comptes qui n'ont pas encore choisi leur mot de passe.
+- Fiche utilisateur : rappel sous le champ mot de passe.
 - Ensuite, si la société exige la double authentification, son activation suit.
 
 ## 0.99.104 — YoMail : serveurs et identifiants modifiables
