@@ -248,6 +248,8 @@ class _UserEditorState extends State<_UserEditor> {
           obscureText: !_showPwd,
           decoration: InputDecoration(
             labelText: tr(_isNew ? 'Mot de passe provisoire (8 caractères min.)' : 'Nouveau mot de passe (vide = inchangé)'),
+            helperText: tr('L\'employé devra choisir son propre mot de passe à sa première connexion.'),
+            helperMaxLines: 2,
             prefixIcon: const Icon(Icons.lock_outline),
             suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(tooltip: tr(_showPwd ? 'Masquer' : 'Afficher'), icon: Icon(_showPwd ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20), onPressed: () => setState(() => _showPwd = !_showPwd)),

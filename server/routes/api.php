@@ -125,7 +125,7 @@ Route::middleware('installed')->group(function () {
     // SMS de confirmation Mobile Money transférés depuis le téléphone marchand → encaissements rapprochés
     Route::post('hooks/momo/{token}', [\App\Modules\Tresorerie\Momo\MomoController::class, 'hook'])->middleware('throttle:inbound');
 
-    Route::middleware(['auth:sanctum', 'presence', 'twofactor'])->group(function () {
+    Route::middleware(['auth:sanctum', 'presence', 'pwchange', 'twofactor'])->group(function () {
         // Tâches personnelles (« Ma journée »)
         Route::get('me/todos', [\App\Http\Controllers\Api\TodoController::class, 'index']);
         Route::post('me/todos', [\App\Http\Controllers\Api\TodoController::class, 'store']);

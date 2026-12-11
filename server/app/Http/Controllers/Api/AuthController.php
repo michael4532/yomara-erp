@@ -200,14 +200,15 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'current_password' => 'required|string',
-            'password' => 'required|string|min:8|confirmed',
-        ]);
+            'password' => 'required|string|min:8|confirmed|different:current_password',
+        ], ['password.different' => 'Choisissez un mot de passe différent de celui qui vous a été donné.']);
         $user = $request->user();
         abort_if(\App\Platform\StoreDemo::isDemoUser($user), 422, 'Le mot de passe du compte de démonstration se change depuis l\'administration de la plateforme.');
         if (! Hash::check($data['current_password'], $user->password)) {
             throw ValidationException::withMessages(['current_password' => 'Mot de passe actuel incorrect.']);
         }
         $user->update(['password' => $data['password']]);
+        $user->forceFill(['must_change_password' => false])->save();
         // Les autres appareils sont déconnectés (mot de passe changé après une fuite, un téléphone perdu…)
         $user->tokens()->where('id', '!=', $user->currentAccessToken()?->id)->delete();
 
@@ -230,6 +231,8 @@ class AuthController extends Controller
             'two_factor' => \App\Support\TwoFactor::enabled($user),
             'two_factor_method' => \App\Support\TwoFactor::enabled($user) ? $user->two_factor_method : null,
             'two_factor_required' => \App\Support\TwoFactor::setupRequired($user),
+            // Mot de passe donné par un administrateur : à remplacer à la première connexion
+            'must_change_password' => (bool) $user->must_change_password,
         ];
     }
 }

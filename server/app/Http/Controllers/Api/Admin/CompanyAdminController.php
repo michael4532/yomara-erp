@@ -79,6 +79,8 @@ class CompanyAdminController extends Controller
             isset($data['plan_id']) ? Plan::find($data['plan_id']) : null,
             $data['status'] ?? 'active',
         );
+        // Mot de passe provisoire choisi par la plateforme : le responsable choisit le sien à sa première connexion
+        \App\Models\User::where('company_id', $company->id)->where('email', strtolower($data['owner_email']))->update(['must_change_password' => true]);
         ActivityLog::record('admin.company.created', $company);
 
         return response()->json(['data' => $company], 201);

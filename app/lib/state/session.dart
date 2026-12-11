@@ -45,6 +45,9 @@ class Session extends ChangeNotifier {
   /// Double authentification exigée mais pas encore activée : l'écran d'activation remplace l'application.
   bool twoFactorSetup = false;
 
+  /// Mot de passe donné par un administrateur : l'employé doit choisir le sien avant d'utiliser l'ERP.
+  bool passwordChange = false;
+
   /// Écran « Nous configurons votre interface » : affiché jusqu'à la fin du premier chargement des données.
   bool preparing = false;
   final bootStep = ValueNotifier<String>('Ouverture de votre espace');
@@ -245,6 +248,12 @@ class Session extends ChangeNotifier {
     await LocalDb.meta.put('server_url', api.baseUrl);
     await _saveToken();
     if (email.isNotEmpty) await LocalDb.meta.put('last_email', email);
+    // Mot de passe provisoire donné par un administrateur : l'employé choisit le sien d'abord
+    if (res['user']?['must_change_password'] == true) {
+      passwordChange = true;
+      notifyListeners();
+      return;
+    }
     // Double authentification obligatoire mais pas encore activée : on l'active d'abord
     if (res['user']?['two_factor_required'] == true) {
       twoFactorSetup = true;
@@ -252,6 +261,24 @@ class Session extends ChangeNotifier {
       return;
     }
     await refreshBootstrap(throwOnError: true);
+    await _openLocal();
+    _start();
+    unawaited(_prepare(firstTime: sync.neverSynced));
+  }
+
+  /// Mot de passe personnel choisi : double authentification si elle est exigée, sinon ouverture normale.
+  Future<void> passwordChangeDone() async {
+    passwordChange = false;
+    try {
+      await refreshBootstrap(throwOnError: true);
+    } on ApiException catch (e) {
+      if (e.code == 'two_factor_setup_required') {
+        twoFactorSetup = true;
+        notifyListeners();
+        return;
+      }
+      rethrow;
+    }
     await _openLocal();
     _start();
     unawaited(_prepare(firstTime: sync.neverSynced));
@@ -310,6 +337,11 @@ class Session extends ChangeNotifier {
       await LocalDb.meta.put(scopeKey, scope);
       notifyListeners();
     } on ApiException catch (e) {
+      if (e.code == 'password_change_required' && !throwOnError) {
+        passwordChange = true;
+        notifyListeners();
+        return;
+      }
       if (e.code == 'two_factor_setup_required' && !throwOnError) {
         twoFactorSetup = true;
         notifyListeners();
@@ -429,6 +461,7 @@ class Session extends ChangeNotifier {
     api.token = null;
     bootstrap = null;
     twoFactorSetup = false;
+    passwordChange = false;
     await _saveToken();
     await LocalDb.meta.delete('bootstrap');
     final tenant = LocalDb.tenant;

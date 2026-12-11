@@ -50,6 +50,8 @@ class UserController extends Controller
         $branches = $data['branch_ids'] ?? null;
         unset($data['branch_ids']);
         $user = User::create($data + ['company_id' => $company->id]);
+        // Mot de passe choisi par l'administrateur : l'employé en choisit un nouveau à sa première connexion
+        $user->forceFill(['must_change_password' => true])->save();
         $this->syncBranches($user, $branches);
         if ($modules !== null) {
             $this->applyModules($request, $user, $modules);
@@ -126,6 +128,9 @@ class UserController extends Controller
             return response()->json(['message' => "Votre formule est limitée à $max utilisateurs."], 422);
         }
         $user->update($data);
+        if (! empty($data['password']) && $user->id !== $request->user()->id) {
+            $user->forceFill(['must_change_password' => true])->save(); // réinitialisé par un administrateur
+        }
         if ($modules !== null && $user->id !== $request->user()->id) {
             $this->applyModules($request, $user->fresh(), $modules);
         }
@@ -272,6 +277,7 @@ class UserController extends Controller
             'online' => $u->isOnline(), 'last_seen_at' => $u->last_seen_at, 'last_platform' => $u->last_platform,
             'custom_access' => (bool) ($u->modules_denied || $u->permission_grants || $u->permission_denies),
             'two_factor' => \App\Support\TwoFactor::enabled($u),
+            'must_change_password' => (bool) $u->must_change_password,
         ];
     }
 

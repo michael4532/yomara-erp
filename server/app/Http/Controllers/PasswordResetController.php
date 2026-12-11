@@ -62,7 +62,7 @@ class PasswordResetController extends Controller
     {
         $u = $this->invited($r, $user);
         $d = $r->validate(['password' => 'required|string|min:8|confirmed']);
-        $u->forceFill(['password' => Hash::make($d['password'])])->save();
+        $u->forceFill(['password' => Hash::make($d['password']), 'must_change_password' => false])->save();
         ActivityLog::record('auth.password.invite_set', $u);
 
         return response()->view('auth.reset', ['token' => '', 'email' => $u->email, 'ok' => true, 'expired' => false]);
@@ -92,7 +92,7 @@ class PasswordResetController extends Controller
             return response()->view('auth.reset', ['token' => $token, 'email' => $d['email'], 'ok' => false, 'expired' => true], 422);
         }
         $user = User::withoutGlobalScopes()->whereRaw('LOWER(email) = ?', [mb_strtolower($d['email'])])->firstOrFail();
-        $user->forceFill(['password' => Hash::make($d['password'])])->save();
+        $user->forceFill(['password' => Hash::make($d['password']), 'must_change_password' => false])->save();
         $user->tokens()->delete(); // toutes les sessions déconnectées
         DB::table('password_reset_tokens')->where('email', mb_strtolower($d['email']))->delete();
         ActivityLog::record('auth.password.reset', $user);

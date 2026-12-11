@@ -26,6 +26,7 @@ class AgencesTest extends TestCase
         // Vendeuse rattachée à l'agence du Plateau seulement
         $roles = collect($api()->getJson('/api/roles')->json('data'))->keyBy('name');
         $u = $api()->postJson('/api/users', ['name' => 'Awa', 'email' => 'awa@kanga.ci', 'password' => 'caisse123', 'role_id' => $roles['Caissier']['id'], 'branch_ids' => [$plateau['id']]])->assertCreated()->json('data');
+        \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
         $this->assertSame([$plateau['id']], $u['branch_ids']);
         $awa = User::find($u['id'])->createToken('t')->plainTextToken;
         $boot = $this->api($awa)->getJson('/api/bootstrap')->json();

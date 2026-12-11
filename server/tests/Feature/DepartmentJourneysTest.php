@@ -56,8 +56,11 @@ class DepartmentJourneysTest extends TestCase
 
         // Formule Starter limitée à 3 utilisateurs : l'éditeur passe la société en formule Entreprise
         $this->api($this->owner)->postJson('/api/users', ['name' => 'A', 'email' => 'a1@nouvelle.ci', 'password' => 'secret1234']);
+        \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
         $this->api($this->owner)->postJson('/api/users', ['name' => 'B', 'email' => 'a2@nouvelle.ci', 'password' => 'secret1234']);
+        \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
         $this->api($this->owner)->postJson('/api/users', ['name' => 'C', 'email' => 'a3@nouvelle.ci', 'password' => 'secret1234'])->assertStatus(422);
+        \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
         $plan = \App\Models\Plan::where('code', 'entreprise')->value('id');
         $this->api($root)->putJson("/api/admin/companies/{$company->id}", ['plan_id' => $plan, 'status' => 'active'])->assertOk();
 
@@ -72,6 +75,7 @@ class DepartmentJourneysTest extends TestCase
             $this->assertTrue($roles->has($role), "Rôle manquant : $role");
             $this->api($this->owner)->postJson('/api/users', ['name' => ucfirst($k).' Test', 'email' => "$k@nouvelle.ci", 'password' => 'secret1234', 'role_id' => $roles[$role]['id']])
                 ->assertCreated()->assertJsonPath('data.is_active', true);
+            \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
             $this->tok[$k] = $this->postJson('/api/auth/login', ['email' => "$k@nouvelle.ci", 'password' => 'secret1234', 'device_name' => 'test'])->assertOk()->json('token');
             // Chaque personne ouvre l'ERP : tableau de bord et données de démarrage
             $this->api($this->tok[$k])->getJson('/api/bootstrap')->assertOk();
@@ -155,6 +159,7 @@ class DepartmentJourneysTest extends TestCase
         $this->api($this->tok['salarie'])->getJson('/api/compta/dashboard')->assertForbidden();
         $this->api($this->tok['marketing'])->postJson('/api/projets/projects', ['name' => 'Interdit'])->assertForbidden();
         $this->api($this->tok['ventes'])->postJson('/api/users', ['name' => 'X', 'email' => 'x@nouvelle.ci', 'password' => 'secret1234'])->assertForbidden();
+        \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
         $r = $this->api($this->tok['caisse'])->postJson('/api/sync/push', ['mutations' => [['id' => $this->uuid(), 'op' => 'upsert', 'entity' => 'purchase_documents', 'record_id' => $this->uuid(),
             'data' => ['type' => 'supplier_invoice', 'partner_id' => $sup, 'date' => now()->toDateString(), 'lines' => [['description' => 'X', 'quantity' => 1, 'unit_price' => 1]]]]]])->json('results.0.status');
         $this->assertNotSame('applied', $r);

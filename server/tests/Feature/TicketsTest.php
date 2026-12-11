@@ -29,6 +29,7 @@ class TicketsTest extends TestCase
         foreach (['Koffi', 'Awa', 'Yao', 'Mariam', 'Jean', 'Fatou', 'Paul'] as $name) {
             $email = strtolower($name).'@groupe.ci';
             $this->api($this->admin)->postJson('/api/users', ['name' => $name, 'email' => $email, 'password' => 'secret123', 'role_id' => $role])->assertCreated();
+            \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
             $u = User::where('email', $email)->first();
             $this->uid[$name] = $u->id;
             $this->t[$name] = $u->createToken('t')->plainTextToken;

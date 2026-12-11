@@ -30,6 +30,7 @@ class PosTest extends TestCase
         $this->api($this->admin)->postJson('/api/users', [
             'name' => 'Awa', 'email' => 'awa@superette.ci', 'password' => 'caisse123', 'role_id' => $roles['Caissier']['id'],
         ])->assertCreated();
+        \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
         $this->cashier = User::where('email', 'awa@superette.ci')->first()->createToken('caisse')->plainTextToken;
 
         $this->productId = $this->api($this->admin)->postJson('/api/core/products', ['name' => 'Coca-Cola 33cl', 'sale_price' => 423.73, 'tax_rate' => 18, 'purchase_price' => 300])->json('data.id');

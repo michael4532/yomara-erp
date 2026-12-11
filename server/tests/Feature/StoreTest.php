@@ -237,6 +237,7 @@ class StoreTest extends TestCase
         // Seul un administrateur de la société peut acheter
         $roles = collect($this->api($this->client)->getJson('/api/roles')->json('data'))->keyBy('name');
         $this->api($this->client)->postJson('/api/users', ['name' => 'Caisse', 'email' => 'caisse@awa.ci', 'password' => 'secret123', 'role_id' => $roles['Caissier']['id']])->assertCreated();
+        \App\Models\User::query()->update(['must_change_password' => false]); // compte prêt (le mot de passe initial est accepté pour le test)
         $t = \App\Models\User::where('email', 'caisse@awa.ci')->first()->createToken('t')->plainTextToken;
         $this->api($t)->getJson('/api/store')->assertOk()->assertJsonPath('can_buy', false);
         $this->api($t)->postJson('/api/store/orders', ['module' => 'crm', 'billing' => 'monthly', 'gateway_id' => $bank])->assertStatus(403);
