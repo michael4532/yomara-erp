@@ -14,9 +14,10 @@ class Pop3Client
     {
         $target = ImapClient::guardHost($host); // IP vérifiée en SaaS ; le nom reste le peer_name TLS
         $ctx = stream_context_create(['ssl' => ['verify_peer' => (bool) config('erp.mailbox.verify_tls', true), 'verify_peer_name' => (bool) config('erp.mailbox.verify_tls', true), 'SNI_enabled' => true, 'peer_name' => $host]]);
+        error_clear_last();
         $sock = @stream_socket_client(($security === 'ssl' ? 'ssl://' : 'tcp://').$target.':'.$port, $errno, $errstr, $this->timeout, STREAM_CLIENT_CONNECT, $ctx);
         if (! $sock) {
-            throw new MailProtocolException("Connexion impossible à $host:$port ($errstr).");
+            throw new MailProtocolException(ImapClient::explain($host, $port, (string) $errstr, (int) $errno, error_get_last()));
         }
         stream_set_timeout($sock, $this->timeout);
         $this->sock = $sock;

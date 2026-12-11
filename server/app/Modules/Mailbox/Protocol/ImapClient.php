@@ -42,14 +42,32 @@ class ImapClient
         return $host;
     }
 
+    /** Message clair quand la connexion échoue (le détail PHP est souvent vide pour les erreurs de certificat). */
+    public static function explain(string $host, int $port, string $err, int $no, ?array $last): string
+    {
+        $detail = trim($err) !== '' ? trim($err) : trim(preg_replace('/^stream_socket_client\(\):\s*/', '', (string) ($last['message'] ?? '')));
+        $low = mb_strtolower($detail);
+        $why = match (true) {
+            str_contains($low, 'certificate') || str_contains($low, 'ssl') || str_contains($low, 'crypto') || $detail === ''
+                => "le certificat de sécurité du serveur ne correspond pas à « $host » ou la connexion chiffrée a échoué. Essayez le nom du serveur mail donné par votre hébergeur (souvent mail.domaine ou le nom du serveur, ex. : xxx.o2switch.net) ou un autre port / mode de sécurité",
+            str_contains($low, 'timed out') || str_contains($low, 'timeout') => 'le serveur ne répond pas (port fermé ou bloqué) : vérifiez le port et le mode de sécurité',
+            str_contains($low, 'refused') => 'connexion refusée : ce port n\'est pas ouvert sur ce serveur',
+            str_contains($low, 'getaddrinfo') || str_contains($low, 'name or service') || str_contains($low, 'no such host') => "le nom « $host » n'existe pas : vérifiez l'adresse du serveur",
+            default => $detail,
+        };
+
+        return "Connexion impossible à $host:$port : $why.".($detail !== '' && $why !== $detail ? " (Détail : $detail)" : '');
+    }
+
     public function connect(string $host, int $port = 993, string $security = 'ssl'): static
     {
         $target = self::guardHost($host);
         $ctx = stream_context_create(['ssl' => ['verify_peer' => (bool) config('erp.mailbox.verify_tls', true), 'verify_peer_name' => (bool) config('erp.mailbox.verify_tls', true), 'SNI_enabled' => true, 'peer_name' => $host]]);
         $remote = ($security === 'ssl' ? 'ssl://' : 'tcp://').$target.':'.$port;
+        error_clear_last();
         $sock = @stream_socket_client($remote, $errno, $errstr, $this->timeout, STREAM_CLIENT_CONNECT, $ctx);
         if (! $sock) {
-            throw new MailProtocolException("Connexion impossible à $host:$port ($errstr).");
+            throw new MailProtocolException(ImapClient::explain($host, $port, (string) $errstr, (int) $errno, error_get_last()));
         }
         stream_set_timeout($sock, $this->timeout);
         $this->sock = $sock;

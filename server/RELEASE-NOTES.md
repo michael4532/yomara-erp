@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.104 — YoMail : serveurs et identifiants modifiables
+
+- **Réglages d'une boîte IMAP / POP3 : nouvelle section « Serveurs et identifiants »** (ouverte d'office quand la boîte est en erreur) : identifiant, mot de passe, serveur de réception (IMAP ou POP3) et d'envoi (SMTP) avec port et sécurité (SSL/TLS, STARTTLS, aucune), identifiant et mot de passe d'envoi s'ils diffèrent. La connexion est testée à l'enregistrement ; si elle réussit, la boîte repart aussitôt.
+- **Message d'erreur de connexion compréhensible** au lieu de « Connexion impossible à serveur:993 () » : certificat qui ne correspond pas au nom du serveur, port fermé, connexion refusée, nom inconnu, avec la marche à suivre.
+
 ## 0.99.103 — Vocaux et vidéos dans les applications
 
 - **Messages vocaux enregistrés depuis les applications** Android, iPhone, Mac et Windows (plus seulement la version web) : le micro passe par la vue web intégrée déjà utilisée pour les réunions Yomeet ; l'autorisation du micro est demandée la première fois.

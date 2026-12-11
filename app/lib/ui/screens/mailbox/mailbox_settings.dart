@@ -389,6 +389,98 @@ class _EditAccountState extends State<_EditAccount> {
   late String? _avatar = widget.account['avatar_url'] as String?;
   bool _busy = false, _publishPhoto = true;
 
+  // Serveurs et identifiants (boîtes IMAP / POP3 ajoutées à la main) : modifiables quand l'hébergeur change
+  late final Map<String, dynamic> _st = Map<String, dynamic>.from((widget.account['settings'] as Map?) ?? const {});
+  late final bool _pop = widget.account['provider'] == 'pop3';
+  late final Map<String, TextEditingController> _srv = {
+    for (final k in ['username', 'imap_host', 'imap_port', 'pop3_host', 'pop3_port', 'smtp_host', 'smtp_port', 'smtp_username'])
+      k: TextEditingController(text: '${_st[k] ?? ''}'),
+  };
+  late final Map<String, String> _secu = {
+    for (final k in ['imap_security', 'pop3_security', 'smtp_security']) k: '${_st[k] ?? 'ssl'}',
+  };
+  final _smtpPassword = TextEditingController();
+  late bool _showServer = widget.account['error'] != null;
+
+  Map<String, dynamic>? _serverChanges() {
+    final out = <String, dynamic>{};
+    void txt(String k) {
+      final v = _srv[k]!.text.trim();
+      if (v != '${_st[k] ?? ''}') out[k] = v.isEmpty ? null : v;
+    }
+    void num(String k) {
+      final v = int.tryParse(_srv[k]!.text.trim());
+      if (v != null && v != int.tryParse('${_st[k] ?? ''}')) out[k] = v;
+    }
+    txt('username');
+    txt('smtp_username');
+    txt(_pop ? 'pop3_host' : 'imap_host');
+    num(_pop ? 'pop3_port' : 'imap_port');
+    txt('smtp_host');
+    num('smtp_port');
+    for (final k in [_pop ? 'pop3_security' : 'imap_security', 'smtp_security']) {
+      if (_secu[k] != '${_st[k] ?? 'ssl'}') out[k] = _secu[k];
+    }
+    return out.isEmpty ? null : out;
+  }
+
+  Widget _secField(String k) => DropdownButtonFormField<String>(
+        initialValue: ['ssl', 'starttls', 'none'].contains(_secu[k]) ? _secu[k] : 'ssl',
+        decoration: InputDecoration(labelText: tr('Sécurité'), isDense: true),
+        items: [
+          DropdownMenuItem(value: 'ssl', child: Text(tr('SSL/TLS'))),
+          DropdownMenuItem(value: 'starttls', child: Text(tr('STARTTLS'))),
+          DropdownMenuItem(value: 'none', child: Text(tr('Aucune'))),
+        ],
+        onChanged: (v) => setState(() => _secu[k] = v ?? 'ssl'),
+      );
+
+  Widget _hostRow(String label, String host, String port, String sec) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: LayoutBuilder(builder: (context, c) {
+          final h = TextField(controller: _srv[host], decoration: InputDecoration(labelText: tr('Serveur $label'), hintText: 'mail.domaine.com', isDense: true));
+          final p = TextField(controller: _srv[port], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Port'), isDense: true));
+          if (c.maxWidth < 420) {
+            return Column(children: [h, const SizedBox(height: 8), Row(children: [Expanded(child: p), const SizedBox(width: 8), Expanded(child: _secField(sec))])]);
+          }
+          return Row(children: [Expanded(flex: 5, child: h), const SizedBox(width: 8), SizedBox(width: 90, child: p), const SizedBox(width: 8), SizedBox(width: 150, child: _secField(sec))]);
+        }),
+      );
+
+  Widget _serverSection() => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          InkWell(
+            onTap: () => setState(() => _showServer = !_showServer),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                const Icon(Icons.dns_outlined, size: 20, color: YColors.blue),
+                const SizedBox(width: 8),
+                Expanded(child: Text(tr('Serveurs et identifiants'), style: const TextStyle(fontWeight: FontWeight.w700))),
+                Icon(_showServer ? Icons.expand_less : Icons.expand_more),
+              ]),
+            ),
+          ),
+          if (_showServer) ...[
+            Text(tr('À modifier si votre hébergeur a changé (nouveau serveur, port, mot de passe). La connexion est testée à l\'enregistrement.'),
+                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+            const SizedBox(height: 6),
+            TextField(controller: _srv['username'], decoration: InputDecoration(labelText: tr('Identifiant (souvent l\'adresse e-mail complète)'), isDense: true)),
+            const SizedBox(height: 8),
+            TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe (laisser vide pour garder l\'actuel)'), isDense: true)),
+            _pop ? _hostRow('POP3 (réception)', 'pop3_host', 'pop3_port', 'pop3_security') : _hostRow('IMAP (réception)', 'imap_host', 'imap_port', 'imap_security'),
+            _hostRow('SMTP (envoi)', 'smtp_host', 'smtp_port', 'smtp_security'),
+            const SizedBox(height: 8),
+            TextField(controller: _srv['smtp_username'], decoration: InputDecoration(labelText: tr('Identifiant d\'envoi (si différent)'), isDense: true)),
+            const SizedBox(height: 8),
+            TextField(controller: _smtpPassword, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe d\'envoi (si différent)'), isDense: true)),
+            const SizedBox(height: 4),
+            Text(tr('Réglages courants : IMAP 993 SSL/TLS, POP3 995 SSL/TLS, SMTP 465 SSL/TLS ou 587 STARTTLS.'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+          ],
+        ]),
+      );
+
   Future<void> _pickAvatar() async {
     final files = await FilePicker.pickFiles(type: FileType.image);
     if (files.isEmpty || !mounted) return;
@@ -425,6 +517,8 @@ class _EditAccountState extends State<_EditAccount> {
       await context.read<Session>().api.put('mailbox/accounts/${a['id']}', {
         'display_name': _name.text.trim(), 'sync_days': _days, 'calendar_sync': _calendar, 'color': _color,
         if (_password.text.isNotEmpty) 'password': _password.text,
+        if (_smtpPassword.text.isNotEmpty) 'smtp_password': _smtpPassword.text,
+        'settings': ?_serverChanges(),
         if (a['shared'] == true) 'shared_with': _sharedWith.toList(),
       });
       if (!mounted) return;
@@ -490,7 +584,7 @@ class _EditAccountState extends State<_EditAccount> {
             ),
           const SizedBox(height: 8),
           TextField(controller: _name, decoration: InputDecoration(labelText: tr('Nom affiché (vu par vos destinataires)'), hintText: tr('Prénom Nom — Société'))),
-          if (!oauth && a['hosted'] != true) TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Nouveau mot de passe (laisser vide pour garder l\'actuel)'))),
+          if (!oauth && a['hosted'] != true) _serverSection(),
           const SizedBox(height: 10),
           DropdownButtonFormField<int>(
             initialValue: [0, 7, 14, 30, 60, 90, 180, 365].contains(_days) ? _days : 0,
