@@ -249,11 +249,13 @@ class ChatService
             $mime = (string) $file->getMimeType();
             $ext = strtolower($file->getClientOriginalExtension() ?: ($kind === 'audio' ? 'webm' : 'bin'));
             abort_if(in_array($ext, ['php', 'phtml', 'phar', 'exe', 'sh', 'bat', 'cmd', 'js', 'html', 'htm', 'svg'], true), 422, 'Type de fichier non accepté.');
+            // Contenu réellement détecté (pas seulement l'extension) : pas de page web ni d'image vectorielle déguisées
+            abort_if((bool) preg_match('#^(text/html|image/svg|application/xhtml|text/xml|application/xml|text/javascript|application/javascript|application/x-httpd-php|text/x-php|application/x-php)#i', $mime), 422, 'Type de fichier non accepté.');
             $path = 'chat/'.$this->companyId().'/'.$c->id.'/'.Str::random(24).'.'.$ext;
             Storage::disk('local')->put($path, (string) file_get_contents($file->getRealPath()));
             $row += ['file_path' => $path, 'file_name' => mb_substr($file->getClientOriginalName() ?: ('vocal.'.$ext), 0, 250), 'file_size' => $file->getSize(), 'mime' => mb_substr($mime, 0, 100)];
             if ($kind !== 'audio') {
-                $row['kind'] = str_starts_with($mime, 'image/') ? 'image' : 'file';
+                $row['kind'] = preg_match('#^image/(jpeg|png|gif|webp|bmp|heic|heif)$#', $mime) ? 'image' : 'file';
             }
             if ($kind === 'audio') {
                 $row['duration'] = min(3600, max(0, (int) ($d['duration'] ?? 0)));
@@ -285,6 +287,79 @@ class ChatService
         if (DB::table('chat_members')->where('conversation_id', $c->id)->where('user_id', $me->id)->where('last_read_id', '<', $max)->update(['last_read_id' => $max])) {
             $this->bump($this->memberIds($c->id)); // « Vu » chez les autres, non lus chez moi
         }
+    }
+
+    // ------------------------------------------------------------------ fichiers partagés
+
+    public const FILE_TYPES = ['media', 'doc', 'audio', 'link'];
+
+    /** Type d'un fichier partagé : photos et vidéos, documents, audios. */
+    public static function fileType(object $m): string
+    {
+        $mime = (string) $m->mime;
+
+        return match (true) {
+            $m->kind === 'image' || str_starts_with($mime, 'image/') || str_starts_with($mime, 'video/') => 'media',
+            $m->kind === 'audio' || str_starts_with($mime, 'audio/') => 'audio',
+            default => 'doc',
+        };
+    }
+
+    /**
+     * Fichiers et liens partagés : d'une conversation, ou de toutes celles de l'utilisateur (archive),
+     * par type, personne, période ou nom ; les plus récents d'abord.
+     */
+    public function files(User $u, array $o): array
+    {
+        $convIds = ! empty($o['conv']) ? [$this->conversation($o['conv'], $u)->id]
+            : DB::table('chat_members as m')->join('chat_conversations as c', 'c.id', '=', 'm.conversation_id')
+                ->where('c.company_id', $this->companyId())->where('m.user_id', $u->id)->whereNull('m.left_at')->pluck('c.id')->all();
+        $type = $o['type'] ?? 'media';
+        $base = fn () => DB::table('chat_messages as x')->whereIn('x.conversation_id', $convIds ?: ['-'])->whereNull('x.deleted_at')
+            ->when(! empty($o['user_id']), fn ($q) => $q->where('x.user_id', (int) $o['user_id']))
+            ->when(! empty($o['from']), fn ($q) => $q->where('x.created_at', '>=', $o['from'].' 00:00:00'))
+            ->when(! empty($o['to']), fn ($q) => $q->where('x.created_at', '<=', $o['to'].' 23:59:59'));
+        $ofType = function ($q, string $t) {
+            $media = fn ($w) => $w->where('x.kind', 'image')->orWhere(fn ($v) => $v->where('x.kind', 'file')->where(fn ($z) => $z->where('x.mime', 'like', 'image/%')->orWhere('x.mime', 'like', 'video/%')));
+            $audio = fn ($w) => $w->where('x.kind', 'audio')->orWhere(fn ($v) => $v->where('x.kind', 'file')->where('x.mime', 'like', 'audio/%'));
+
+            return match ($t) {
+                'media' => $q->where($media),
+                'audio' => $q->where($audio),
+                'link' => $q->where('x.kind', 'text')->where(fn ($w) => $w->where('x.body', 'like', '%http://%')->orWhere('x.body', 'like', '%https://%')),
+                default => $q->where('x.kind', 'file')->where(fn ($w) => $w->whereNull('x.mime')->orWhere(fn ($v) => $v->where('x.mime', 'not like', 'image/%')->where('x.mime', 'not like', 'video/%')->where('x.mime', 'not like', 'audio/%'))),
+            };
+        };
+        $q = $ofType($base(), $type)->leftJoin('users as u', 'u.id', '=', 'x.user_id')->leftJoin('chat_conversations as c', 'c.id', '=', 'x.conversation_id')
+            ->select('x.*', 'u.name as user_name', 'u.avatar_path as user_avatar', 'c.name as conv_name', 'c.type as conv_type')
+            ->when(! empty($o['q']), fn ($q) => $q->where(fn ($w) => $w->where('x.file_name', 'like', '%'.$o['q'].'%')->orWhere('x.body', 'like', '%'.$o['q'].'%')))
+            ->when(! empty($o['before']), fn ($q) => $q->where('x.id', '<', (int) $o['before']))
+            ->orderByDesc('x.id')->limit(min(200, (int) ($o['limit'] ?? 60)));
+        $rows = $q->get();
+        // Nom des conversations privées : l'autre personne
+        $others = DB::table('chat_members as m')->join('users as u', 'u.id', '=', 'm.user_id')->whereIn('m.conversation_id', $rows->where('conv_type', 'direct')->pluck('conversation_id')->unique()->all())
+            ->where('m.user_id', '!=', $u->id)->pluck('u.name', 'm.conversation_id');
+        $out = [];
+        foreach ($rows as $m) {
+            $item = $this->present($m) + ['type' => $type === 'link' ? 'link' : self::fileType($m),
+                'conversation' => $m->conv_type === 'direct' ? ($others[$m->conversation_id] ?? 'Conversation') : ($m->conv_name ?: 'Groupe')];
+            if ($type === 'link') {
+                preg_match_all('#https?://[^\s<>"\']+#i', (string) $m->body, $mm);
+                foreach (array_unique($mm[0]) as $url) {
+                    $out[] = $item + ['url' => rtrim($url, '.,;:!?)')];
+                }
+            } else {
+                $out[] = $item;
+            }
+        }
+        $counts = [];
+        if (! empty($o['counts'])) {
+            foreach (self::FILE_TYPES as $t) {
+                $counts[$t] = $ofType($base(), $t)->count();
+            }
+        }
+
+        return ['data' => $out, 'counts' => $counts, 'next' => $rows->count() >= min(200, (int) ($o['limit'] ?? 60)) ? $rows->last()?->id : null];
     }
 
     // ------------------------------------------------------------------ temps réel

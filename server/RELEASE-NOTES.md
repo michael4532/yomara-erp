@@ -1,5 +1,12 @@
 # Notes de version
 
+## 0.99.101 — Discussions : médias, documents, liens et archive
+
+- **Médias, documents et liens** dans les détails de chaque conversation (bouton ⓘ), façon WhatsApp : onglets Photos et vidéos (vignettes), Documents (PDF, Word, Excel…), Audios (vocaux, à écouter sur place), Liens (extraits des messages), avec le nombre de chacun ; recherche par nom, filtre par personne et par période.
+- **Archive « Fichiers partagés »** (icône dossier en haut de la liste des discussions) : les mêmes onglets pour toutes ses conversations, avec le nom de la conversation de chaque fichier.
+- **Vidéos lues dans le chat** (lecteur intégré, plein écran, lecture progressive) ; **aperçu des PDF** dans l'ERP (imprimer, télécharger, modifier) ; **photos agrandies** avec zoom ; icônes de fichiers par type (PDF, Word, Excel, PowerPoint, archive).
+- Sécurité : le type réel des fichiers envoyés est vérifié (une page web ou une image vectorielle renommée en .png est refusée) ; seules les photos, vidéos, audios et PDF s'affichent dans l'appli, les autres fichiers se téléchargent.
+
 ## 0.99.100 — Audit : sécurité, vitesse, corrections
 
 - **Sécurité** : bibliothèques du serveur mises à jour (Laravel 12.77, Symfony 7.4.26, Guzzle 7.18, CommonMark, Carbon, lecteur PDF) : 46 failles connues corrigées, dont 5 importantes (déni de service par JSON ou nombres géants, PDF piégés, en-têtes transférés). Les photos envoyées (profil, fonds d'écran, visuels, logos des QR codes) sont vérifiées avant ouverture : une image « piégée » (petit fichier, immense une fois ouverte) est refusée au lieu de saturer la mémoire du serveur. Pièces jointes marketing enregistrées avec l'extension réelle du fichier.

@@ -9,6 +9,7 @@ Route::post('conversations', [C::class, 'store']);
 Route::get('people', [C::class, 'people']);
 Route::get('unread', [C::class, 'unread']);
 // Temps réel : connexion en attente, saisie en cours ; fond d'écran personnel
+Route::get('files', [C::class, 'files']);
 Route::get('live', [C::class, 'live'])->middleware('throttle:240,1');
 Route::post('conversations/{id}/typing', [C::class, 'typing'])->whereUuid('id')->middleware('throttle:60,1');
 Route::post('wallpaper', [C::class, 'wallpaper'])->middleware('throttle:10,1');

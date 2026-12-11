@@ -146,4 +146,49 @@ class DiscussionsTest extends TestCase
         $url = $this->api($A)->postJson('/api/discussions/wallpaper', ['photo' => UploadedFile::fake()->image('plage.jpg', 3000, 2000)])->assertOk()->json('url');
         $this->assertStringContainsString('chat-wallpapers/', $url);
     }
+
+    public function test_fichiers_partages_et_archive(): void
+    {
+        Storage::fake('local');
+        [$company, $admin, $T] = $this->makeCompany('Arch');
+        $awa = User::create(['company_id' => $company->id, 'name' => 'Awa', 'email' => 'awa@arch.ci', 'password' => 'secret123']);
+        $kof = User::create(['company_id' => $company->id, 'name' => 'Koffi', 'email' => 'kof@arch.ci', 'password' => 'secret123']);
+        $A = $awa->createToken('t')->plainTextToken;
+        $K = $kof->createToken('t')->plainTextToken;
+        $d = $this->api($T)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $awa->id])->json('data');
+        $g = $this->api($T)->postJson('/api/discussions/conversations', ['type' => 'group', 'name' => 'Projet', 'user_ids' => [$kof->id]])->json('data');
+        $url = "/api/discussions/conversations/{$d['id']}/messages";
+        $this->api($T)->post($url, ['file' => UploadedFile::fake()->image('photo.jpg')], ['Accept' => 'application/json'])->assertCreated();
+        $mp4 = tempnam(sys_get_temp_dir(), 'mp4');
+        file_put_contents($mp4, "\0\0\0\x18ftypmp42\0\0\0\0mp42isom".str_repeat("\0", 64));
+        $vid = $this->api($A)->post($url, ['file' => new UploadedFile($mp4, 'clip.mp4', null, null, true)], ['Accept' => 'application/json'])->assertCreated()->json('data');
+        $this->assertStringStartsWith('video/', (string) $vid['mime']);
+        $pdf = $this->api($A)->post($url, ['file' => UploadedFile::fake()->createWithContent('devis.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF")], ['Accept' => 'application/json'])->assertCreated()->json('data');
+        $this->api($T)->postJson($url, ['body' => 'Le site : https://yomara.ci/offre, et le plan https://exemple.com/plan.pdf.'])->assertCreated();
+        $this->api($K)->post("/api/discussions/conversations/{$g['id']}/messages", ['file' => UploadedFile::fake()->createWithContent('cr.pdf', "%PDF-1.4\n%%EOF")], ['Accept' => 'application/json'])->assertCreated();
+        // SVG déguisé en PNG : refusé
+        $tmp = tempnam(sys_get_temp_dir(), 'svg');
+        file_put_contents($tmp, '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+        $this->api($T)->post($url, ['file' => new UploadedFile($tmp, 'x.png', null, null, true)], ['Accept' => 'application/json'])->assertStatus(422);
+
+        // Détails de la conversation : compteurs et onglets
+        $r = $this->api($T)->getJson("/api/discussions/files?conv={$d['id']}&type=media&counts=1")->assertOk()->json();
+        $this->assertSame(['media' => 2, 'doc' => 1, 'audio' => 0, 'link' => 1], $r['counts']);
+        $this->assertEqualsCanonicalizing(['photo.jpg', 'clip.mp4'], array_column($r['data'], 'file_name'));
+        $links = $this->api($T)->getJson("/api/discussions/files?conv={$d['id']}&type=link")->json('data');
+        $this->assertSame(['https://yomara.ci/offre', 'https://exemple.com/plan.pdf'], array_column($links, 'url'));
+        // Archive : toutes mes conversations, filtre par personne
+        $docs = $this->api($T)->getJson('/api/discussions/files?type=doc')->json('data');
+        $this->assertEqualsCanonicalizing(['devis.pdf', 'cr.pdf'], array_column($docs, 'file_name'));
+        $this->assertEqualsCanonicalizing(['Awa', 'Projet'], array_column($docs, 'conversation'));
+        $this->assertSame(['cr.pdf'], array_column($this->api($T)->getJson("/api/discussions/files?type=doc&user_id={$kof->id}")->json('data'), 'file_name'));
+        // Awa ne voit pas les fichiers du groupe dont elle n'est pas membre
+        $this->assertSame(['devis.pdf'], array_column($this->api($A)->getJson('/api/discussions/files?type=doc')->json('data'), 'file_name'));
+        $this->api($A)->getJson("/api/discussions/files?conv={$g['id']}")->assertNotFound();
+
+        // Vidéo et PDF s'affichent dans l'appli (pas de téléchargement forcé)
+        $this->assertStringStartsWith('inline', $this->get($pdf['file_url'])->assertOk()->headers->get('Content-Disposition'));
+        $this->assertSame('media', collect($r['data'])->firstWhere('file_name', 'clip.mp4')['type']);
+        $this->assertNotNull($vid['file_url']);
+    }
 }

@@ -15,6 +15,7 @@ import '../widgets/common.dart';
 import '../widgets/voice/voice.dart';
 import '../widgets/my_profile.dart' show PersonAvatar;
 import 'chat_wallpaper.dart';
+import 'chat_files.dart';
 import 'visio_screen.dart' show openVisioRoom;
 
 /// Discussions d'équipe : la messagerie interne de l'entreprise (conversations privées et groupes).
@@ -262,6 +263,7 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
               Expanded(
                 child: Text(tr('Discussions'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               ),
+              IconButton(tooltip: tr('Fichiers partagés (toutes les discussions)'), onPressed: () => showChatArchive(context), icon: const Icon(Icons.folder_shared_outlined)),
               IconButton(tooltip: tr('Fond d\'écran des discussions'), onPressed: () => chooseChatWallpaper(context), icon: const Icon(Icons.wallpaper_outlined)),
               IconButton(tooltip: tr('Nouveau groupe'), onPressed: () => _new(group: true), icon: const Icon(Icons.group_add_outlined)),
               IconButton.filled(tooltip: tr('Nouvelle discussion'), onPressed: () => _new(), icon: const Icon(Icons.edit_square)),
@@ -1131,9 +1133,9 @@ class _Bubble extends StatelessWidget {
       );
     } else {
       content = switch ('${m['kind']}') {
-        'audio' => _VoiceTile(url: '${m['file_url'] ?? ''}', duration: toDouble(m['duration']).toInt(), fg: fg),
+        'audio' => ChatVoiceTile(url: '${m['file_url'] ?? ''}', duration: toDouble(m['duration']).toInt(), fg: fg),
         'image' => GestureDetector(
-          onTap: () => safeLaunchUrl(Uri.parse('${m['file_url']}'), mode: LaunchMode.externalApplication),
+          onTap: () => openChatFile(context, m),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: ConstrainedBox(
@@ -1146,12 +1148,37 @@ class _Bubble extends StatelessWidget {
             ),
           ),
         ),
+        'file' when isVideo(m) => GestureDetector(
+          onTap: () => openChatFile(context, m),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              width: 260,
+              height: 150,
+              color: const Color(0xFF1B1B2F),
+              child: Stack(children: [
+                const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 56)),
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 8,
+                  child: Text('${m['file_name']} · ${_size(m['file_size'])}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                ),
+              ]),
+            ),
+          ),
+        ),
         'file' => InkWell(
-          onTap: () => safeLaunchUrl(Uri.parse('${m['file_url']}'), mode: LaunchMode.externalApplication),
+          onTap: () => openChatFile(context, m),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.insert_drive_file_outlined, color: fg),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: mine ? Colors.white.withValues(alpha: .18) : fileColor(m).withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+                child: Icon(fileIcon(m), color: mine ? Colors.white : fileColor(m)),
+              ),
               const SizedBox(width: 8),
               Flexible(
                 child: Column(
@@ -1162,7 +1189,7 @@ class _Bubble extends StatelessWidget {
                       style: TextStyle(color: fg, fontWeight: FontWeight.w700),
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(tr('${_size(m['file_size'])} · télécharger'), style: TextStyle(color: fg.withValues(alpha: .75), fontSize: 12)),
+                    Text(tr('${_size(m['file_size'])} · ${isPdf(m) ? 'aperçu' : 'télécharger'}'), style: TextStyle(color: fg.withValues(alpha: .75), fontSize: 12)),
                   ],
                 ),
               ),
@@ -1241,17 +1268,17 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-class _VoiceTile extends StatefulWidget {
-  const _VoiceTile({required this.url, required this.duration, required this.fg});
+class ChatVoiceTile extends StatefulWidget {
+  const ChatVoiceTile({required this.url, required this.duration, required this.fg});
   final String url;
   final int duration;
   final Color fg;
 
   @override
-  State<_VoiceTile> createState() => _VoiceTileState();
+  State<ChatVoiceTile> createState() => _ChatVoiceTileState();
 }
 
-class _VoiceTileState extends State<_VoiceTile> {
+class _ChatVoiceTileState extends State<ChatVoiceTile> {
   VoicePlayer? _p;
   double _pos = 0, _len = 0;
   bool _playing = false;
@@ -1559,6 +1586,14 @@ class _ConvSettingsState extends State<_ConvSettings> {
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: Text(tr('Renommer')),
               ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.perm_media_outlined, color: YColors.blue),
+              title: Text(tr('Médias, documents et liens')),
+              subtitle: Text(tr('Photos, vidéos, PDF, fichiers, vocaux et liens partagés ici')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showChatFiles(context, convId: '${c['id']}', name: '${c['name']}', group: c['type'] == 'group'),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: c['muted'] == true,

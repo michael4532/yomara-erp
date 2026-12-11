@@ -130,6 +130,15 @@ class DiscussionsController extends Controller
         return ['ok' => true];
     }
 
+    /** Fichiers, médias et liens partagés (une conversation, ou toutes : archive). */
+    public function files(Request $r)
+    {
+        $v = $r->validate(['conv' => 'nullable|uuid', 'type' => 'nullable|in:media,doc,audio,link', 'user_id' => 'nullable|integer', 'from' => 'nullable|date', 'to' => 'nullable|date',
+            'q' => 'nullable|string|max:100', 'before' => 'nullable|integer', 'limit' => 'nullable|integer|min:1|max:200', 'counts' => 'boolean']);
+
+        return $this->svc->files($r->user(), $v);
+    }
+
     // ------------------------------------------------------------------ temps réel
 
     /**
@@ -267,7 +276,9 @@ class DiscussionsController extends Controller
     {
         $m = DB::table('chat_messages')->where('id', $id)->whereNull('deleted_at')->first();
         abort_unless($m && $m->file_path && Storage::disk('local')->exists($m->file_path), 404);
-        $inline = in_array($m->kind, ['image', 'audio'], true);
+        // Photos, vidéos, audios et PDF s'affichent dans l'appli (lecture progressive : le serveur accepte les plages d'octets)
+        $mime = (string) $m->mime;
+        $inline = (bool) preg_match('#^(image/(jpeg|png|gif|webp)|video/(mp4|webm|ogg|quicktime)|audio/[a-z0-9.+-]+|application/pdf)$#', $mime);
 
         return response()->file(Storage::disk('local')->path($m->file_path), [
             'Content-Type' => $m->mime ?: 'application/octet-stream',
