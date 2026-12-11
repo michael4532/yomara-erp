@@ -4,6 +4,7 @@ namespace App\Modules\Discussions;
 
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -181,6 +182,7 @@ class ChatService
     {
         $id = DB::table('chat_messages')->insertGetId(['company_id' => $this->companyId(), 'conversation_id' => $convId, 'user_id' => null, 'kind' => 'system', 'body' => $text, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('chat_conversations')->where('id', $convId)->update(['last_message_id' => $id, 'last_message_at' => now()]);
+        $this->bump($this->memberIds($convId));
     }
 
     /** Messages d'une conversation : les plus récents, ou avant / après un message, ou un jour, ou une recherche. */
@@ -260,6 +262,8 @@ class ChatService
         DB::table('chat_members')->where('conversation_id', $c->id)->where('user_id', $me->id)->update(['last_read_id' => $id]);
         $m = DB::table('chat_messages as x')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->where('x.id', $id)->select('x.*', 'u.name as user_name', 'u.avatar_path as user_avatar')->first();
         $out = $this->present($m, collect($row['reply_to_id'] ? DB::table('chat_messages as x')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->where('x.id', $row['reply_to_id'])->get(['x.id', 'x.kind', 'x.body', 'x.file_name', 'x.deleted_at', 'u.name as user_name'])->keyBy('id') : []));
+        Cache::forget('chat:typing:'.$c->id.':'.$me->id);
+        $this->bump($this->memberIds($c->id));
         // Téléphones des autres membres (sauf conversation en sourdine)
         $to = DB::table('chat_members')->where('conversation_id', $c->id)->whereNull('left_at')->where('muted', false)->where('user_id', '!=', $me->id)->pluck('user_id')->all();
         if ($to) {
@@ -273,7 +277,48 @@ class ChatService
     public function read(object $c, User $me, ?int $lastId = null): void
     {
         $max = (int) ($lastId ?? DB::table('chat_messages')->where('conversation_id', $c->id)->max('id'));
-        DB::table('chat_members')->where('conversation_id', $c->id)->where('user_id', $me->id)->where('last_read_id', '<', $max)->update(['last_read_id' => $max]);
+        if (DB::table('chat_members')->where('conversation_id', $c->id)->where('user_id', $me->id)->where('last_read_id', '<', $max)->update(['last_read_id' => $max])) {
+            $this->bump($this->memberIds($c->id)); // « Vu » chez les autres, non lus chez moi
+        }
+    }
+
+    // ------------------------------------------------------------------ temps réel
+
+    /** Compteur de changements de l'utilisateur : la connexion en attente (live) répond dès qu'il bouge. */
+    public function rev(int $userId): int
+    {
+        return (int) Cache::get('chat:rev:'.$userId, 0);
+    }
+
+    /** Signale un changement aux personnes concernées (nouveau message, lecture, saisie…). */
+    public function bump(array $userIds): void
+    {
+        foreach (array_unique(array_map('intval', $userIds)) as $uid) {
+            rescue(function () use ($uid) {
+                if (! Cache::add('chat:rev:'.$uid, 1, now()->addDays(7))) {
+                    Cache::increment('chat:rev:'.$uid);
+                }
+            }, null, false);
+        }
+    }
+
+    public function typing(object $c, User $me): void
+    {
+        Cache::put('chat:typing:'.$c->id.':'.$me->id, $me->name, now()->addSeconds(6));
+        $this->bump(array_diff($this->memberIds($c->id), [$me->id]));
+    }
+
+    /** Personnes en train d'écrire dans une conversation (hors moi). */
+    public function typers(object $c, User $me): array
+    {
+        $out = [];
+        foreach (array_diff($this->memberIds($c->id), [$me->id]) as $uid) {
+            if ($n = Cache::get('chat:typing:'.$c->id.':'.$uid)) {
+                $out[] = $n;
+            }
+        }
+
+        return $out;
     }
 
     /** Non lus pour la bulle flottante : total et dernières conversations concernées. */

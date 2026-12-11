@@ -13,7 +13,10 @@ return [
 
     'name' => env('ERP_NAME', 'Yomara ERP'),
 
-    'version' => '0.99.98',
+    'version' => '0.99.99',
+
+    // Discussions d'équipe : durée d'attente d'une connexion temps réel (secondes ; 0 = rafraîchissement simple)
+    'chat' => ['long_poll' => (int) env('ERP_CHAT_LONG_POLL', 20)],
 
     // Fiches officielles des applications (proposées dans Administration › Boutique › Liens de téléchargement)
     'store_links' => [

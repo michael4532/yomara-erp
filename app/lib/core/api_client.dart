@@ -94,6 +94,10 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send(() => http.get(_uri(path, query), headers: _headers));
 
+  /// Requête longue (connexion temps réel en attente côté serveur).
+  Future<dynamic> getLong(String path, {Map<String, dynamic>? query, Duration timeout = const Duration(seconds: 45)}) =>
+      _send(() => http.get(_uri(path, query), headers: _headers), timeout: timeout);
+
   Future<dynamic> post(String path, [Object? body, Map<String, String>? headers]) =>
       _send(() => http.post(_uri(path), headers: {..._headers, ...?headers}, body: jsonEncode(body ?? {})));
 

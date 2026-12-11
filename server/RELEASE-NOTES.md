@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.99 — Discussions en temps réel, fonds d'écran
+
+- **Temps réel** : les messages, les « Vu » et les non lus arrivent aussitôt (connexion en attente sur le serveur, sans serveur WebSocket : fonctionne aussi en hébergement mutualisé). **« Awa écrit… »** s'affiche pendant qu'un collègue tape. Réglage serveur `ERP_CHAT_LONG_POLL` (secondes d'attente, 20 par défaut ; 0 = rafraîchissement toutes les 4 s si l'hébergeur limite les processus PHP).
+- **Fond d'écran des discussions** façon WhatsApp (icône image dans la conversation ou en haut de la liste) : 18 modèles (motifs dessinés, pois, rayures, dégradés, couleurs) ou **sa propre photo** ; pour une conversation ou pour toutes ; propre à chaque utilisateur et retrouvé sur tous ses appareils ; assombri automatiquement en mode sombre.
+
 ## 0.99.98 — Discussions d'équipe, Mon profil
 
 - **Mon profil** (menu du compte, ou clic sur son nom) : chaque utilisateur règle lui-même son nom affiché, sa **photo** (recadrée au carré), sa **fonction** et son téléphone professionnel. Visibles dans les discussions (liste, conversations, membres des groupes, à côté des messages), dans le menu, et repris pour les e-mails : nom d'expéditeur de ses boîtes YoMail personnelles (option) et nouvelles signatures pré-remplies (nom, fonction, téléphone, photo). L'e-mail de connexion reste modifiable par un administrateur.

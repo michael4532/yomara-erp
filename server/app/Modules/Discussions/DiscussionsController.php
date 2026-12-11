@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class DiscussionsController extends Controller
 {
@@ -104,6 +105,7 @@ class DiscussionsController extends Controller
         abort_unless($m && (int) $m->user_id === $r->user()->id && $m->kind === 'text', 404);
         $v = $r->validate(['body' => 'required|string|max:10000']);
         DB::table('chat_messages')->where('id', $mid)->update(['body' => trim($v['body']), 'edited_at' => now(), 'updated_at' => now()]);
+        $this->svc->bump($this->svc->memberIds($m->conversation_id));
 
         return ['ok' => true];
     }
@@ -116,6 +118,7 @@ class DiscussionsController extends Controller
             Storage::disk('local')->delete($m->file_path);
         }
         DB::table('chat_messages')->where('id', $mid)->update(['deleted_at' => now(), 'file_path' => null, 'updated_at' => now()]);
+        $this->svc->bump($this->svc->memberIds($m->conversation_id));
 
         return response()->noContent();
     }
@@ -125,6 +128,91 @@ class DiscussionsController extends Controller
         $this->svc->read($this->svc->conversation($id, $r->user()), $r->user(), $r->integer('last_id') ?: null);
 
         return ['ok' => true];
+    }
+
+    // ------------------------------------------------------------------ temps réel
+
+    /**
+     * Connexion en attente (« long polling ») : répond dès qu'un message, une lecture ou une saisie concerne
+     * l'utilisateur, au plus tard après quelques secondes. Fonctionne sur tout hébergement (mutualisé compris),
+     * sans serveur WebSocket à faire tourner.
+     */
+    public function live(Request $r)
+    {
+        $u = $r->user();
+        $v = $r->validate(['rev' => 'nullable|integer', 'conv' => 'nullable|uuid', 'wait' => 'nullable|integer|min:0|max:30', 't' => 'nullable|integer|min:0']);
+        $wait = min((int) config('erp.chat.long_poll', 20), (int) ($v['wait'] ?? 20));
+        $known = $v['rev'] ?? null;
+        $conv = ! empty($v['conv']) ? DB::table('chat_conversations')->where('id', $v['conv'])->where('company_id', app('tenant')->id)->first() : null;
+        if ($conv && ! $this->svc->member($conv->id, $u->id)) {
+            $conv = null;
+        }
+        // Nombre de personnes « en train d'écrire » déjà affiché par l'appli : on répond aussi quand il change
+        $shown = (int) ($v['t'] ?? 0);
+        $others = $conv ? array_diff($this->svc->memberIds($conv->id), [$u->id]) : [];
+        $typers = fn () => count(array_filter($others, fn ($id) => \Illuminate\Support\Facades\Cache::has('chat:typing:'.$conv->id.':'.$id)));
+        $rev = $this->svc->rev($u->id);
+        if ($known !== null && $wait > 0 && $rev === (int) $known && $typers() !== $shown) {
+            $wait = 0;
+        }
+        if ($known !== null && $wait > 0 && $rev === (int) $known) {
+            @set_time_limit($wait + 20);
+            $until = microtime(true) + $wait;
+            if (DB::connection()->getDriverName() !== 'sqlite') {
+                DB::disconnect(); // pas de connexion à la base gardée pendant l'attente (hébergements mutualisés)
+            }
+            while (microtime(true) < $until) {
+                usleep(800000);
+                $rev = $this->svc->rev($u->id);
+                if ($rev !== (int) $known || ($conv && $typers() !== $shown)) {
+                    break;
+                }
+                if (connection_aborted()) {
+                    break;
+                }
+            }
+        }
+        $changed = $known === null || $rev !== (int) $known;
+
+        return [
+            'rev' => $rev,
+            'changed' => $changed,
+            'unread' => $changed ? $this->svc->unread($u) : null,
+            'typing' => $conv ? $this->svc->typers($conv, $u) : [],
+            'wait' => (int) config('erp.chat.long_poll', 20),
+        ];
+    }
+
+    public function typing(Request $r, string $id)
+    {
+        $this->svc->typing($this->svc->conversation($id, $r->user()), $r->user());
+
+        return ['ok' => true];
+    }
+
+    /** Fond d'écran personnel des conversations (photo) : recadrée et allégée, gardée sur le serveur. */
+    public function wallpaper(Request $r)
+    {
+        $r->validate(['photo' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:10240']);
+        $u = $r->user();
+        $data = (string) file_get_contents($r->file('photo')->getRealPath());
+        $ext = 'jpg';
+        if (function_exists('imagecreatefromstring') && ($src = @imagecreatefromstring($data))) {
+            $w = imagesx($src);
+            $h = imagesy($src);
+            $k = min(1, 1600 / max($w, $h));
+            $dst = imagecreatetruecolor(max(1, (int) ($w * $k)), max(1, (int) ($h * $k)));
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, imagesx($dst), imagesy($dst), $w, $h);
+            ob_start();
+            imagejpeg($dst, null, 82);
+            $data = (string) ob_get_clean();
+        } else {
+            $ext = strtolower($r->file('photo')->getClientOriginalExtension() ?: 'jpg');
+        }
+        $path = 'chat-wallpapers/'.$u->company_id.'/'.$u->id.'-'.Str::random(12).'.'.$ext;
+        Storage::disk('public')->put($path, $data);
+
+        return ['url' => Storage::disk('public')->url($path)];
     }
 
     // ------------------------------------------------------------------ réunions Yomeet

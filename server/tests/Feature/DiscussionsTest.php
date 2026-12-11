@@ -111,4 +111,39 @@ class DiscussionsTest extends TestCase
         Storage::disk('public')->assertMissing($path);
         $this->assertNull($awa->fresh()->avatar_path);
     }
+
+    public function test_temps_reel_et_fond_d_ecran(): void
+    {
+        Storage::fake('public');
+        [$company, $admin, $T] = $this->makeCompany('Live');
+        $awa = User::create(['company_id' => $company->id, 'name' => 'Awa', 'email' => 'awa@live.ci', 'password' => 'secret123']);
+        $A = $awa->createToken('t')->plainTextToken;
+        $d = $this->api($T)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $awa->id])->json('data');
+
+        // Première connexion : état immédiat ; ensuite, sans changement, rien de neuf
+        $l = $this->api($A)->getJson('/api/discussions/live?wait=0')->assertOk()->json();
+        $this->assertTrue($l['changed']);
+        $rev = $l['rev'];
+        $this->assertFalse($this->api($A)->getJson("/api/discussions/live?wait=0&rev=$rev")->json('changed'));
+
+        // Le collègue écrit : Awa le voit écrire, puis reçoit le message
+        $this->api($T)->postJson("/api/discussions/conversations/{$d['id']}/typing")->assertOk();
+        $l = $this->api($A)->getJson("/api/discussions/live?wait=5&rev=$rev&conv={$d['id']}")->json();
+        $this->assertTrue($l['changed']);
+        $this->assertSame([$admin->name], $l['typing']);
+        $this->api($T)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => 'Tu es dispo ?'])->assertCreated();
+        $l2 = $this->api($A)->getJson("/api/discussions/live?wait=5&rev={$l['rev']}&conv={$d['id']}")->json();
+        $this->assertTrue($l2['changed']);
+        $this->assertSame([], $l2['typing']);
+        $this->assertSame(1, $l2['unread']['total']);
+        // Lu par Awa : l'auteur est prévenu (« Vu »)
+        $revT = $this->api($T)->getJson('/api/discussions/live?wait=0')->json('rev');
+        $this->api($A)->getJson("/api/discussions/conversations/{$d['id']}/messages")->assertOk();
+        $this->assertTrue($this->api($T)->getJson("/api/discussions/live?wait=5&rev=$revT")->json('changed'));
+
+        // Fond d'écran personnel
+        $this->api($A)->postJson('/api/discussions/wallpaper', ['photo' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf')])->assertStatus(422);
+        $url = $this->api($A)->postJson('/api/discussions/wallpaper', ['photo' => UploadedFile::fake()->image('plage.jpg', 3000, 2000)])->assertOk()->json('url');
+        $this->assertStringContainsString('chat-wallpapers/', $url);
+    }
 }
