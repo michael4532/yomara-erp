@@ -11,10 +11,10 @@
   .hero .in, main { max-width:1000px; }
   .plan { width:100%; overflow-x:auto; background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px; }
   .plan svg { display:block; min-width:640px; width:100%; height:auto; }
-  .sp rect { stroke:#fff; stroke-width:2; rx:4; }
+  .sp rect { stroke:#fff; stroke-width:2; }
   .sp.free { cursor:pointer; } .sp.free:hover rect { opacity:.85; }
   .sp.sel rect { stroke:#0B1B3A; stroke-width:4; }
-  .sp text { font-size:11px; font-weight:700; fill:#fff; pointer-events:none; }
+  .sp text { pointer-events:none; }
   .legend { display:flex; gap:14px; flex-wrap:wrap; margin:10px 0 0; font-size:13px; color:var(--muted); }
   .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
   .grid2 { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; }
@@ -43,18 +43,12 @@
     @csrf
     <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off">
     <h2>1. Choisissez vos emplacements</h2>
-    <div class="plan">
-      <svg viewBox="0 0 {{ $event->plan_cols * $cell }} {{ $event->plan_rows * $cell }}" role="img" aria-label="Plan des stands">
-        <rect x="0" y="0" width="{{ $event->plan_cols * $cell }}" height="{{ $event->plan_rows * $cell }}" fill="#F4F6FB" rx="8"/>
-        @foreach($spaces as $s)
-          @php($isFree = ! $s->blocked && ! isset($taken[$s->id]))
-          <g class="sp {{ $isFree ? 'free' : '' }}" data-id="{{ $s->id }}">
-            <title>{{ $s->code }}{{ $s->category ? ' — '.$s->category : '' }}{{ $s->area ? ' — '.rtrim(rtrim(number_format($s->area, 2, ',', ''), '0'), ',').' m²' : '' }}{{ $isFree ? ' — '.$fmt($s->price).' HT' : ' — indisponible' }}</title>
-            <rect x="{{ $s->x * $cell + 1 }}" y="{{ $s->y * $cell + 1 }}" width="{{ $s->w * $cell - 2 }}" height="{{ $s->h * $cell - 2 }}" fill="{{ $isFree ? ($colors[$s->category] ?? '#1F6FEB') : '#C3CAD6' }}"/>
-            <text x="{{ ($s->x + $s->w / 2) * $cell }}" y="{{ ($s->y + $s->h / 2) * $cell + 4 }}" text-anchor="middle">{{ $s->code }}</text>
-          </g>
-        @endforeach
-      </svg>
+    @foreach($floor['halls'] as $h)
+    <div class="plan" style="margin-bottom:10px">
+      @if(count($floor['halls']) > 1)<b style="display:block;margin:2px 4px 6px">{{ $h['name'] }}</b>@endif
+      @include('evenements._floor', ['hall' => $h, 'mode' => 'book'])
+    @if(! $loop->last)</div>@endif
+    @endforeach
       <div class="legend">
         @foreach($colors as $name => $col)<span><i style="background:{{ $col }}"></i>{{ $name }}</span>@endforeach
         <span><i style="background:#C3CAD6"></i>Réservé / indisponible</span>

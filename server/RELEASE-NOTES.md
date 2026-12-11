@@ -1,5 +1,15 @@
 # Notes de version
 
+## 0.99.96 — Plans de masse modifiables
+
+- **Plusieurs espaces par salon** : plan général, halls, salles, extérieur, étage… chacun avec sa taille en mètres (l'échelle) et son magnétisme.
+- **Plan réel en fond** : importez le plan du lieu en image ou en PDF (la première page est convertie automatiquement) ; l'ERP propose d'ajuster les proportions pour qu'il ne soit pas déformé.
+- **Éditeur à la souris ou au doigt** (bouton « Modifier le plan ») : ajouter un stand (numéro suivant automatique, taille de la catégorie), une rangée, ou un élément — entrée, sortie de secours, scène, toilettes, restauration, accueil, parking, allée, mur, pilier, poste de secours, salle, texte, zone colorée ; déplacer, redimensionner (coin), pivoter (poignée ronde, ou ±15° / quart de tour), dupliquer, supprimer ; clavier : flèches, Maj, Suppr, Échap ; zoom à la molette, au pincement ou aux boutons. Panneau de droite : numéro, catégorie, dimensions, prix, zone, rotation, indisponible ; libellé et couleur des éléments.
+- **Positions en mètres avec décimales** et rotation ; deux stands droits d'un même espace ne peuvent pas se chevaucher.
+- **Onglet Plan** : le vrai plan avec l'état de chaque stand (libre, option, réservé, acompte, payé), recherche d'un exposant ou d'un stand, un clic pour réserver ou ouvrir la réservation.
+- **Plan interactif pour les visiteurs** (/salon/…/plan) : tous les espaces, recherche d'un exposant (fiches publiées) ou d'un numéro de stand, liens vers le programme, l'annuaire et l'inscription. La page de réservation des exposants affiche aussi le vrai plan.
+- **Plan à imprimer en PDF** (A4 à A0) : un espace par page avec le plan en fond, les stands, les éléments et la légende, puis la liste des stands et des exposants.
+
 ## 0.99.95 — Salons : espace exposant, équipe, programme, cadeaux ; sites connectés
 
 - **Espace exposant activable** : depuis une réservation, « Ouvrir l'espace exposant » active l'accès et envoie le lien par e-mail et/ou WhatsApp. L'exposant y voit son nom, sa formule, le montant total, ce qu'il a réglé et ce qui reste (avec paiement en ligne), les **avantages de sa formule** et leur état de livraison ; il complète la fiche de son entreprise et son logo, et **écrit à l'organisateur (assistance)**. Désactivé : l'accès est suspendu et le lien ne fonctionne plus. Lien perdu : page **/exposant** pour le recevoir à nouveau.

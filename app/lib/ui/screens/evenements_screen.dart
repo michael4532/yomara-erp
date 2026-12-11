@@ -1,4 +1,6 @@
 import 'package:yomara_erp/ui/widgets/adaptive_sheet.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +19,7 @@ import 'attendance_screen.dart' show AttendanceView;
 import 'billetterie_screen.dart' show TicketingTab, exhibitorBadges;
 import 'event_extras.dart';
 import 'event_team.dart';
+import 'event_plan.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
@@ -310,9 +313,10 @@ class _PlanTab extends StatelessWidget {
     final states = [for (final s in evSpaces('${event['id']}')) evPlanState(s, occ)];
     int n(String k) => states.where((x) => x == k).length;
     final cats = [for (final c in (event['categories'] as List? ?? const [])) asMap(c)];
-    final narrow = MediaQuery.of(context).size.width < 700;
-    return ListView(padding: EdgeInsets.all(narrow ? 12 : 20), children: [
-      Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    return EventPlanTab(
+      event: event,
+      onTapSpace: (s) => _spaceSheet(context, event, s),
+      legend: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         _Legend(color: Colors.white, border: YColors.muted, label: tr('Libre (${st.free})')),
         _Legend(color: YColors.warning, label: tr('Option (${st.option})')),
         _Legend(color: YColors.blue, label: tr('Réservé, à encaisser (${n('confirmed')})')),
@@ -320,17 +324,8 @@ class _PlanTab extends StatelessWidget {
         _Legend(color: YColors.success, label: tr('Payé (${n('paid')})')),
         _Legend(color: const Color(0xFFC3CAD6), label: tr('Indisponible (${st.blocked})')),
         for (final c in cats) _Legend(color: Colors.white, border: evColor(c['color']), label: '${c['name']}${c['price'] != null ? ' · ${money(toDouble(c['price']), '${event['currency'] ?? session.currency}')}' : ''}'),
-        if (_canManage(session)) ...[
-          const SizedBox(width: 8),
-          OutlinedButton.icon(onPressed: () => editSpace(context, event), icon: const Icon(Icons.add_box_outlined, size: 18), label: Text(tr('Emplacement'))),
-          OutlinedButton.icon(onPressed: () => generateRow(context, event), icon: const Icon(Icons.view_week_outlined, size: 18), label: Text(tr('Rangée'))),
-        ],
       ]),
-      const SizedBox(height: 12),
-      EvPlan(event: event, onTap: (s) => _spaceSheet(context, event, s)),
-      const SizedBox(height: 8),
-      Text(tr('Touchez un emplacement pour le réserver ou voir l\'exposant.'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12.5)),
-    ]);
+    );
   }
 }
 
@@ -519,10 +514,11 @@ Future<void> _spaceSheet(BuildContext context, Map<String, dynamic> event, Map<S
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(c);
-                  editSpace(context, event, s);
+                  final halls = evHalls(event);
+                  openPlanEditor(context, event, hall: math.max(0, halls.indexWhere((h) => h.id == s['hall_id'])));
                 },
-                icon: const Icon(Icons.edit_outlined),
-                label: Text(tr('Modifier')),
+                icon: const Icon(Icons.edit_location_alt_outlined),
+                label: Text(tr('Modifier sur le plan')),
               ),
           ]),
         ]),
@@ -1111,15 +1107,15 @@ class _SpaceFormState extends State<_SpaceForm> {
 }
 
 /// Génère une rangée d'emplacements A01…A10 (en ligne).
-Future<void> generateRow(BuildContext context, Map<String, dynamic> event) async {
+Future<void> generateRow(BuildContext context, Map<String, dynamic> event, {String? hallId, (double, double)? at}) async {
   final cats = [for (final c in (event['categories'] as List? ?? const [])) asMap(c)];
-  final free = evFreeCell(event, 2, 2);
+  final free = at ?? (hallId == null ? (() { final f = evFreeCell(event, 2, 2); return (f.$1.toDouble(), f.$2.toDouble()); })() : (0.0, 0.0));
   final c = {
     'prefix': TextEditingController(text: 'A'),
     'start': TextEditingController(text: '1'),
     'count': TextEditingController(text: '8'),
-    'x': TextEditingController(text: '${free.$1}'),
-    'y': TextEditingController(text: '${free.$2}'),
+    'x': TextEditingController(text: _n(free.$1)),
+    'y': TextEditingController(text: _n(free.$2)),
     'w': TextEditingController(text: '2'),
     'h': TextEditingController(text: '2'),
     'gap': TextEditingController(text: '0'),
@@ -1140,9 +1136,9 @@ Future<void> generateRow(BuildContext context, Map<String, dynamic> event) async
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(children: [f('prefix', 'Préfixe'), const SizedBox(width: 8), f('start', 'Premier n°'), const SizedBox(width: 8), f('count', 'Nombre')]),
               const SizedBox(height: 10),
-              Row(children: [f('x', 'Colonne de départ'), const SizedBox(width: 8), f('y', 'Rangée de départ')]),
+              Row(children: [f('x', 'Départ : x (m depuis la gauche)'), const SizedBox(width: 8), f('y', 'y (m depuis le haut)')]),
               const SizedBox(height: 10),
-              Row(children: [f('w', 'Largeur'), const SizedBox(width: 8), f('h', 'Profondeur'), const SizedBox(width: 8), f('gap', 'Écart')]),
+              Row(children: [f('w', 'Largeur (m)'), const SizedBox(width: 8), f('h', 'Profondeur (m)'), const SizedBox(width: 8), f('gap', 'Écart (m)')]),
               const SizedBox(height: 10),
               if (cats.isNotEmpty)
                 DropdownButtonFormField<String?>(
@@ -1162,8 +1158,10 @@ Future<void> generateRow(BuildContext context, Map<String, dynamic> event) async
                   await sync.sync();
                   await api.post('evenements/events/${event['id']}/spaces/generate', {
                     'prefix': c['prefix']!.text.trim(),
-                    for (final k in ['start', 'count', 'x', 'y', 'w', 'h', 'gap']) k: toDouble(c[k]!.text).toInt(),
+                    for (final k in ['start', 'count']) k: toDouble(c[k]!.text).toInt(),
+                    for (final k in ['x', 'y', 'w', 'h', 'gap']) k: toDouble(c[k]!.text.replaceAll(',', '.')),
                     'direction': vertical ? 'vertical' : 'horizontal',
+                    'hall_id': ?hallId,
                     'category': ?cat,
                   });
                   await sync.sync();

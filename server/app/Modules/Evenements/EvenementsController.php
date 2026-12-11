@@ -156,8 +156,8 @@ class EvenementsController extends Controller
         $event = Event::findOrFail($id);
         $v = $r->validate([
             'prefix' => 'required|string|max:8', 'start' => 'integer|min:0|max:999', 'count' => 'required|integer|min:1|max:80',
-            'x' => 'required|integer|min:0|max:79', 'y' => 'required|integer|min:0|max:79', 'w' => 'integer|min:1|max:20', 'h' => 'integer|min:1|max:20',
-            'direction' => 'in:horizontal,vertical', 'gap' => 'integer|min:0|max:10', 'category' => 'nullable|string|max:80', 'zone' => 'nullable|string|max:80',
+            'x' => 'required|numeric|min:0|max:2000', 'y' => 'required|numeric|min:0|max:2000', 'w' => 'numeric|min:0.5|max:200', 'h' => 'numeric|min:0.5|max:200',
+            'direction' => 'in:horizontal,vertical', 'gap' => 'numeric|min:0|max:50', 'hall_id' => 'nullable|uuid', 'category' => 'nullable|string|max:80', 'zone' => 'nullable|string|max:80',
             'price' => 'nullable|numeric|min:0', 'area' => 'nullable|numeric|min:0',
         ]);
         $w = $v['w'] ?? 2;
@@ -174,7 +174,7 @@ class EvenementsController extends Controller
                     $data = array_filter([
                         'event_id' => $event->id, 'code' => $v['prefix'].str_pad((string) ($start + $i), $digits, '0', STR_PAD_LEFT),
                         'x' => $v['x'] + ($horizontal ? $i * ($w + $gap) : 0), 'y' => $v['y'] + ($horizontal ? 0 : $i * ($h + $gap)), 'w' => $w, 'h' => $h,
-                        'category' => $v['category'] ?? null, 'zone' => $v['zone'] ?? null, 'price' => $v['price'] ?? null, 'area' => $v['area'] ?? null,
+                        'category' => $v['category'] ?? null, 'zone' => $v['zone'] ?? null, 'price' => $v['price'] ?? null, 'area' => $v['area'] ?? null, 'hall_id' => $v['hall_id'] ?? null,
                     ], fn ($x) => $x !== null);
                     $res = app(EntityWriter::class)->upsert(Space::class, $id = (string) Str::uuid(), $data);
                     if ($res['status'] !== EntityWriter::APPLIED) {
@@ -193,6 +193,34 @@ class EvenementsController extends Controller
     public function run()
     {
         return ['data' => $this->svc->runDaily(app('tenant'))];
+    }
+
+    /** Plan de masse complet (espaces, stands avec leur état, éléments). */
+    public function floorPlan(string $id)
+    {
+        return ['data' => $this->svc->floorPlan(Event::findOrFail($id))];
+    }
+
+    /** Plan réel en fond d'un espace (sans fichier : retire le fond). */
+    public function planBackground(Request $r, string $id)
+    {
+        $r->validate(['file' => 'nullable|file|max:15360', 'hall_id' => 'nullable|uuid']);
+
+        return $this->guard(function () use ($r, $id) {
+            $t = $this->svc->savePlanBackground(Event::findOrFail($id), $r->input('hall_id'), $r->file('file'));
+
+            return ['data' => $t->toSyncArray(), 'entity' => $t instanceof Event ? 'ev_events' : 'ev_halls'];
+        });
+    }
+
+    /** Plan de masse en PDF pour l'impression (A3, A2, A1, A0), un espace par page, légende et liste des exposants. */
+    public function planPdf(Request $r, string $id)
+    {
+        $v = $r->validate(['format' => 'nullable|in:A4,A3,A2,A1,A0', 'hall_id' => 'nullable|uuid', 'names' => 'nullable|boolean']);
+        $e = Event::findOrFail($id);
+        $pdf = app(FloorPlanPdf::class)->render($e, $this->svc->floorPlan($e), $v['format'] ?? 'A3', $v['hall_id'] ?? null, $r->boolean('names', true));
+
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="plan-'.\Illuminate\Support\Str::slug($e->name).'.pdf"']);
     }
 
     public function plan(string $id)

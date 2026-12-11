@@ -146,6 +146,7 @@ Route::middleware('throttle:portal')->prefix('salon')->group(function () {
     Route::post('{token}/r/{btoken}/message', [$c, 'spaceMessage'])->middleware('throttle:10,10');
     Route::get('{token}/programme', [$c, 'programme']);
     Route::get('{token}/programme.pdf', [$c, 'programmePdf']);
+    Route::get('{token}/plan', [$c, 'floorPlan']);
     Route::get('{token}/exposants', [$c, 'directory']);
     Route::post('{token}', [$c, 'store'])->middleware('throttle:6,10');
 });

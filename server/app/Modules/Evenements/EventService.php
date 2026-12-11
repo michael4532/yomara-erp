@@ -312,7 +312,7 @@ class EventService
             };
             $count[$state]++;
             $rows[] = ['id' => $s->id, 'code' => $s->code, 'category' => $s->category, 'zone' => $s->zone, 'area' => $s->area, 'width_m' => $s->width_m, 'depth_m' => $s->depth_m,
-                'price' => $s->price, 'x' => $s->x, 'y' => $s->y, 'w' => $s->w, 'h' => $s->h, 'state' => $state,
+                'price' => $s->price, 'x' => $s->x, 'y' => $s->y, 'w' => $s->w, 'h' => $s->h, 'hall_id' => $s->hall_id, 'rotation' => (int) $s->rotation, 'state' => $state,
                 'booking_id' => $b?->id, 'exhibitor' => $b?->exhibitor_name, 'option_until' => $b?->option_until?->toDateString(),
                 'paid' => $b ? ($pay[$b->id]['paid'] ?? 0) : null, 'total' => $b ? ($pay[$b->id]['total'] ?? 0) : null];
         }
@@ -698,6 +698,86 @@ HTML;
     {
         return \App\Modules\Evenements\Models\ProgramItem::where('event_id', $e->id)->orderBy('day')->orderByRaw('coalesce(start_time, \'99:99\')')->orderBy('sort')->get()
             ->groupBy(fn ($i) => $i->day->toDateString())->all();
+    }
+
+
+    // ------------------------------------------------------------------ plans de masse
+
+    /** Taille (m) du plan : l'événement pour le plan principal, sinon l'espace (hall) choisi. */
+    public function planSize(string $eventId, ?string $hallId): array
+    {
+        if ($hallId) {
+            $h = \App\Modules\Evenements\Models\Hall::where('event_id', $eventId)->find($hallId);
+            if (! $h) {
+                throw new \DomainException('Cet espace n\'appartient pas à l\'événement.');
+            }
+
+            return [(int) $h->width, (int) $h->height];
+        }
+        $e = Event::find($eventId);
+
+        return [(int) ($e?->plan_cols ?? 24), (int) ($e?->plan_rows ?? 14)];
+    }
+
+    public function planBgUrl(?string $path, $updatedAt = null): ?string
+    {
+        return $path ? \Illuminate\Support\Facades\Storage::disk('public')->url($path).'?v='.($updatedAt?->timestamp ?? 0) : null;
+    }
+
+    /** Plan réel en fond (image ; un PDF est converti en image par l'application avant l'envoi). */
+    public function savePlanBackground(Event $e, ?string $hallId, ?\Illuminate\Http\UploadedFile $f): Event|\App\Modules\Evenements\Models\Hall
+    {
+        $target = $hallId ? \App\Modules\Evenements\Models\Hall::where('event_id', $e->id)->findOrFail($hallId) : $e;
+        $col = $hallId ? 'bg_path' : 'plan_bg_path';
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        if ($target->{$col}) {
+            $disk->delete($target->{$col});
+        }
+        $path = null;
+        if ($f) {
+            $ext = strtolower($f->getClientOriginalExtension());
+            if (! in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true) || $f->getSize() > 15 * 1024 * 1024) {
+                throw new \DomainException('Plan : image PNG, JPG ou WEBP de 15 Mo au plus.');
+            }
+            $path = 'events/'.$e->company_id.'/plans/'.($hallId ?: $e->id).'-'.\Illuminate\Support\Str::random(6).'.'.$ext;
+            $disk->put($path, (string) file_get_contents($f->getRealPath()));
+        }
+        $target->forceFill([$col => $path])->save();
+
+        return $target->fresh();
+    }
+
+    /** Espaces du plan (principal + halls) avec stands, éléments et état de chaque stand. */
+    public function floorPlan(Event $e, bool $public = false): array
+    {
+        $state = collect($this->planState($e)['spaces'])->keyBy('id');
+        $published = $public ? Booking::where('event_id', $e->id)->where('status', 'confirmed')->get()->keyBy('id') : collect();
+        $halls = [['id' => null, 'name' => $e->plan_name ?: 'Plan principal', 'width' => (int) $e->plan_cols, 'height' => (int) $e->plan_rows, 'grid' => (float) ($e->plan_grid ?: 1),
+            'bg_url' => $this->planBgUrl($e->plan_bg_path, $e->updated_at)]];
+        foreach (\App\Modules\Evenements\Models\Hall::where('event_id', $e->id)->orderBy('sort')->orderBy('name')->get() as $h) {
+            $halls[] = ['id' => $h->id, 'name' => $h->name, 'width' => (int) $h->width, 'height' => (int) $h->height, 'grid' => (float) $h->grid, 'bg_url' => $this->planBgUrl($h->bg_path, $h->updated_at)];
+        }
+        $cats = collect($e->categories ?? [])->keyBy('name');
+        $spaces = Space::where('event_id', $e->id)->orderBy('code')->get();
+        $items = \App\Modules\Evenements\Models\PlanItem::where('event_id', $e->id)->orderBy('sort')->get();
+        foreach ($halls as &$h) {
+            $h['spaces'] = $spaces->filter(fn ($s) => $s->hall_id === $h['id'])->map(function ($s) use ($state, $cats, $public, $published) {
+                $st = $state[$s->id] ?? [];
+                $b = $public && ($st['booking_id'] ?? null) ? $published->get($st['booking_id']) : null;
+
+                return ['id' => $s->id, 'code' => $s->code, 'category' => $s->category, 'color' => $cats[$s->category]['color'] ?? null, 'zone' => $s->zone,
+                    'x' => (float) $s->x, 'y' => (float) $s->y, 'w' => (float) $s->w, 'h' => (float) $s->h, 'rotation' => (int) $s->rotation, 'area' => $s->area,
+                    'state' => $st['state'] ?? 'free',
+                    'exhibitor' => $public ? ($b && $b->profile_published ? $b->exhibitor_name : null) : ($st['exhibitor'] ?? null),
+                    'logo' => $public && $b && $b->profile_published ? $this->logoUrl($b) : null,
+                    'tagline' => $public && $b && $b->profile_published ? (((array) $b->profile)['tagline'] ?? null) : null];
+            })->values()->all();
+            $h['items'] = $items->filter(fn ($i) => $i->hall_id === $h['id'])->map(fn ($i) => ['id' => $i->id, 'kind' => $i->kind, 'label' => $i->label ?: (\App\Modules\Evenements\Models\PlanItem::KINDS[$i->kind] ?? ''),
+                'x' => (float) $i->x, 'y' => (float) $i->y, 'w' => (float) $i->w, 'h' => (float) $i->h, 'rotation' => (int) $i->rotation, 'color' => $i->color])->values()->all();
+        }
+        unset($h);
+
+        return ['halls' => array_values(array_filter($halls, fn ($h) => $h['id'] !== null || $h['spaces'] || $h['items'] || $h['bg_url'] || count($halls) === 1)), 'categories' => array_values($e->categories ?? [])];
     }
 
     // ------------------------------------------------------------------ page publique

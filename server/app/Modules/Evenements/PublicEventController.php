@@ -59,7 +59,7 @@ class PublicEventController extends Controller
             ->map(fn ($p) => ['p' => $p, 'left' => $p->quantity === null ? null : max(0, $p->quantity - $p->sold())]);
 
         return response()->view('evenements.show', [
-            'company' => $c, 'event' => $e, 'spaces' => $spaces, 'taken' => $taken, 'packages' => $packages,
+            'company' => $c, 'event' => $e, 'spaces' => $spaces, 'taken' => $taken, 'packages' => $packages, 'floor' => $this->svc->floorPlan($e, true),
             'cur' => in_array($e->currency ?: $c->currency, ['XOF', 'XAF'], true) ? 'F CFA' : ($e->currency ?: $c->currency),
             'ok' => session('ok'), 'error' => session('error'),
         ])->header('X-Robots-Tag', 'noindex');
@@ -144,6 +144,20 @@ class PublicEventController extends Controller
             'pdf' => $e->program_pdf_path ? url('/salon/'.$token.'/programme.pdf') : null,
             'ticketing' => $e->ticketing_enabled ? url('/billetterie/'.$token) : null,
             'directory' => $e->public_enabled ? url('/salon/'.$token.'/exposants') : null]);
+    }
+
+    /** Plan interactif pour les visiteurs : espaces, stands et exposants (fiches publiées), recherche. */
+    public function floorPlan(string $token)
+    {
+        [$c, $e] = $this->loadAny($token);
+        abort_unless($e->status !== 'draft', 404);
+        $plan = $this->svc->floorPlan($e, true);
+        abort_unless(collect($plan['halls'])->sum(fn ($h) => count($h['spaces']) + count($h['items'])) > 0 || collect($plan['halls'])->whereNotNull('bg_url')->isNotEmpty(), 404);
+
+        return response()->view('evenements.plan', ['company' => $c, 'event' => $e, 'plan' => $plan,
+            'programme' => $e->program_public && ($e->program_pdf_path || \App\Modules\Evenements\Models\ProgramItem::where('event_id', $e->id)->exists()) ? url('/salon/'.$token.'/programme') : null,
+            'directory' => $e->public_enabled ? url('/salon/'.$token.'/exposants') : null,
+            'ticketing' => $e->ticketing_enabled ? url('/billetterie/'.$token) : null]);
     }
 
     public function programmePdf(string $token)

@@ -33,4 +33,5 @@
   @endforeach
   @if($ticketing)<a class="btn" style="margin-bottom:10px" href="{{ $ticketing }}">S'inscrire / prendre son billet</a>@endif
   @if($directory)<a class="btn ghost" href="{{ $directory }}">Voir les exposants</a>@endif
+  @if($event->status !== 'draft')<a class="btn ghost" style="margin-top:10px" href="{{ url('/salon/'.$event->public_token.'/plan') }}">Plan de l'événement</a>@endif
 @endsection

@@ -24,7 +24,7 @@ class Event extends Model
     public const STATUSES = ['draft' => 'Préparation', 'open' => 'Ventes ouvertes', 'closed' => 'Ventes closes', 'done' => 'Terminé', 'cancelled' => 'Annulé'];
 
     protected $fillable = ['name', 'venue', 'city', 'start_date', 'end_date', 'status', 'description', 'plan_cols', 'plan_rows', 'categories', 'currency',
-        'tax_rate', 'deposit_percent', 'balance_days', 'option_days', 'public_enabled', 'terms', 'online_deposit', 'ticketing_enabled', 'capacity', 'registration', 'feedback_enabled', 'restricted', 'team', 'program_public'];
+        'tax_rate', 'deposit_percent', 'balance_days', 'option_days', 'public_enabled', 'terms', 'online_deposit', 'ticketing_enabled', 'capacity', 'registration', 'feedback_enabled', 'restricted', 'team', 'program_public', 'plan_name', 'plan_grid'];
 
     protected $attributes = ['status' => 'draft', 'plan_cols' => 24, 'plan_rows' => 14, 'tax_rate' => 18, 'deposit_percent' => 50, 'balance_days' => 15, 'option_days' => 7, 'public_enabled' => false];
 
@@ -35,7 +35,7 @@ class Event extends Model
         return ['start_date' => 'date:Y-m-d', 'end_date' => 'date:Y-m-d', 'categories' => 'array', 'public_enabled' => 'boolean', 'plan_cols' => 'integer', 'plan_rows' => 'integer',
             'tax_rate' => 'float', 'deposit_percent' => 'float', 'balance_days' => 'integer', 'option_days' => 'integer', 'version' => 'integer',
             'online_deposit' => 'boolean', 'ticketing_enabled' => 'boolean', 'capacity' => 'integer', 'registration' => 'array', 'feedback_enabled' => 'boolean', 'feedback_sent_at' => 'datetime',
-            'restricted' => 'boolean', 'team' => 'array', 'program_public' => 'boolean', 'created_by' => 'integer'];
+            'restricted' => 'boolean', 'team' => 'array', 'program_public' => 'boolean', 'created_by' => 'integer', 'plan_grid' => 'float'];
     }
 
     public static function syncRules(): array
@@ -48,8 +48,10 @@ class Event extends Model
             'end_date' => 'required|date',
             'status' => 'in:'.implode(',', array_keys(self::STATUSES)),
             'description' => 'nullable|string|max:5000',
-            'plan_cols' => 'integer|min:4|max:80',
-            'plan_rows' => 'integer|min:4|max:80',
+            'plan_cols' => 'integer|min:4|max:2000',
+            'plan_rows' => 'integer|min:4|max:2000',
+            'plan_name' => 'nullable|string|max:80',
+            'plan_grid' => 'numeric|min:0.25|max:20',
             'categories' => 'nullable|array|max:20',
             'categories.*.name' => 'required|string|max:80',
             'categories.*.color' => 'nullable|string|max:9',
@@ -123,8 +125,9 @@ class Event extends Model
         }
         foreach (['plan_cols', 'plan_rows'] as $k) {
             if (! $creating && isset($data[$k]) && (int) $data[$k] < (int) $this->{$k}) {
-                $max = Space::where('event_id', $this->id)->max($k === 'plan_cols' ? \DB::raw('x + w') : \DB::raw('y + h'));
-                if ($max && (int) $data[$k] < (int) $max) {
+                $expr = \DB::raw($k === 'plan_cols' ? 'x + w' : 'y + h');
+                $max = max((float) Space::where('event_id', $this->id)->whereNull('hall_id')->max($expr), (float) PlanItem::where('event_id', $this->id)->whereNull('hall_id')->max($expr));
+                if ($max && (int) $data[$k] + 0.001 < $max) {
                     throw new \DomainException('Des emplacements dépassent du plan : agrandissez-le ou déplacez-les d\'abord.');
                 }
             }
@@ -154,6 +157,8 @@ class Event extends Model
         Space::where('event_id', $this->id)->get()->each->delete();
         Package::where('event_id', $this->id)->get()->each->delete();
         ProgramItem::where('event_id', $this->id)->get()->each->delete();
+        PlanItem::where('event_id', $this->id)->get()->each->delete();
+        Hall::where('event_id', $this->id)->get()->each->delete();
     }
 
     public function publicUrl(): string
@@ -170,6 +175,8 @@ class Event extends Model
             'program_url' => $this->public_token ? url('/salon/'.$this->public_token.'/programme') : null,
             'program_pdf_url' => $this->program_pdf_path ? url('/salon/'.$this->public_token.'/programme.pdf') : null,
             'directory_url' => $this->public_token ? url('/salon/'.$this->public_token.'/exposants') : null,
+            'plan_url' => $this->public_token ? url('/salon/'.$this->public_token.'/plan') : null,
+            'plan_bg_url' => app(\App\Modules\Evenements\EventService::class)->planBgUrl($this->plan_bg_path, $this->updated_at),
             'exhibitor_login_url' => url('/exposant'),
             // Droits de l'utilisateur qui reçoit la fiche (affichage des boutons)
             'my_lists' => $u ? \App\Modules\Evenements\EventAccess::lists($this, $u) : null,

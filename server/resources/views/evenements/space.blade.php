@@ -31,6 +31,7 @@
     @if($benefits)<a href="#avantages">Mes avantages</a>@endif
     <a href="#fiche">Ma fiche entreprise</a>
     @if($programme)<a href="{{ $programme }}">Programme</a>@endif
+    @if($event->status !== 'draft')<a href="{{ url('/salon/'.$event->public_token.'/plan') }}">Plan</a>@endif
     <a href="#support">Assistance</a>
   </nav>
 

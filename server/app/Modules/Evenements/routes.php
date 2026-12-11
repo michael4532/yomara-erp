@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('perm:evenements.view,evenements.sell,evenements.manage')->group(function () {
     Route::get('events/{id}/stats', [C::class, 'stats'])->whereUuid('id');
     Route::get('events/{id}/plan', [C::class, 'plan'])->whereUuid('id');
+    Route::get('events/{id}/floor-plan', [C::class, 'floorPlan'])->whereUuid('id');
+    Route::get('events/{id}/plan.pdf', [C::class, 'planPdf'])->whereUuid('id')->middleware('throttle:20,1');
     // Fil d'activité de l'événement et d'une fiche (messages de l'espace exposant compris)
     Route::get('events/{id}/activity', [C::class, 'activity'])->whereUuid('id');
     Route::get('bookings/{id}/activity', [C::class, 'bookingActivity'])->whereUuid('id');
@@ -26,5 +28,6 @@ Route::middleware('perm:evenements.manage')->group(function () {
     Route::post('bookings/{id}/mark-paid', [C::class, 'markPaid'])->whereUuid('id');
     Route::post('bookings/{id}/profile', [C::class, 'profile'])->whereUuid('id');
     Route::post('events/{id}/spaces/generate', [C::class, 'generateSpaces'])->whereUuid('id');
+    Route::post('events/{id}/plan-bg', [C::class, 'planBackground'])->whereUuid('id');
     Route::post('run', [C::class, 'run']);
 });
