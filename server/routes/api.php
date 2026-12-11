@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('ping', [AuthController::class, 'ping']);
 
+// Discussions : fichier d'un message (lien signé pour le lecteur audio et les images)
+Route::get('discussions/files/{id}', [\App\Modules\Discussions\DiscussionsController::class, 'file'])->whereNumber('id')->middleware('signed')->name('discussions.file');
+
 // Sites connectés : visites et formulaires envoyés par le script des sites, API serveur avec clé secrète
 Route::prefix('sc')->group(function () {
     $sc = \App\Modules\SitesConnectes\PublicTrackerController::class;
@@ -151,6 +154,11 @@ Route::middleware('installed')->group(function () {
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::post('auth/password', [AuthController::class, 'changePassword']);
+        // Mon profil : nom, fonction, téléphone et photo choisis par l'utilisateur
+        Route::get('me/profile', [\App\Http\Controllers\Api\ProfileController::class, 'show']);
+        Route::put('me/profile', [\App\Http\Controllers\Api\ProfileController::class, 'update'])->middleware('throttle:30,1');
+        Route::post('me/avatar', [\App\Http\Controllers\Api\ProfileController::class, 'avatar'])->middleware('throttle:20,1');
+        Route::delete('me/avatar', [\App\Http\Controllers\Api\ProfileController::class, 'removeAvatar']);
         Route::prefix('auth/2fa')->controller(\App\Http\Controllers\Api\TwoFactorController::class)->group(function () {
             Route::get('/', 'status');
             Route::post('setup', 'setup')->middleware('throttle:10,1');

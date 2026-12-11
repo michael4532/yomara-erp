@@ -126,6 +126,8 @@ return [
             'description' => 'Publiez sur tous vos réseaux depuis un seul écran : Facebook, Instagram, Threads, LinkedIn, X, TikTok, Pinterest, YouTube, Google Business, Telegram, Mastodon, Bluesky et Sensya. Calendrier, publication simultanée, textes adaptés à la limite de chaque réseau, idées et hashtags par l\'IA, validation et statistiques.'],
         'liens' => ['name' => 'Liens, smartlinks & QR codes', 'category' => 'Marketing & communication', 'icon' => 'link', 'depends' => ['core'], 'price_monthly' => 5000,
             'description' => 'Liens courts et masqués, smartlinks (page de plateformes ou redirection selon l\'appareil et le pays), QR codes de tous types, statistiques des clics et de la portée.'],
+        'discussions' => ['name' => 'Discussions d\'équipe', 'category' => 'Collaboration', 'icon' => 'forum', 'depends' => ['core'], 'price_monthly' => 0,
+            'description' => 'Messagerie interne façon Teams ou WhatsApp : conversations privées et groupes, texte, vocaux, photos et fichiers, non lus, bulle flottante ; réunions Yomeet planifiées depuis la conversation.'],
         'sites_connectes' => ['name' => 'Sites connectés & statistiques', 'category' => 'Marketing & communication', 'icon' => 'travel_explore', 'depends' => ['core'], 'price_monthly' => 5000,
             'description' => 'Reliez n\'importe quel site (WordPress, Wix, sur mesure…) par une ligne de code ou par API : visites, visiteurs, pages les plus vues, provenance, appareils, et formulaires du site versés dans le CRM et le Marketing.'],
         'pdf' => ['name' => 'Outils PDF', 'category' => 'Collaboration', 'icon' => 'picture_as_pdf', 'depends' => ['core'], 'price_monthly' => 5000,

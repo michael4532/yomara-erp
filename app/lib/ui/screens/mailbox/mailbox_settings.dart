@@ -866,6 +866,9 @@ class _SignatureEditorState extends State<_SignatureEditor> {
     final s = context.read<Session>();
     return switch (k) {
       'name' => '${s.user['name'] ?? ''}',
+      'title' => '${s.user['job_title'] ?? ''}'.replaceAll('null', ''),
+      'mobile' => '${s.user['phone'] ?? ''}'.replaceAll('null', ''),
+      'photo' => '${s.user['avatar_url'] ?? ''}'.replaceAll('null', ''),
       'email' => '${s.user['email'] ?? ''}',
       'company' => '${s.company['name'] ?? ''}',
       'phone' => '${s.company['phone'] ?? ''}',

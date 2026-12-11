@@ -1,5 +1,15 @@
 # Notes de version
 
+## 0.99.98 — Discussions d'équipe, Mon profil
+
+- **Mon profil** (menu du compte, ou clic sur son nom) : chaque utilisateur règle lui-même son nom affiché, sa **photo** (recadrée au carré), sa **fonction** et son téléphone professionnel. Visibles dans les discussions (liste, conversations, membres des groupes, à côté des messages), dans le menu, et repris pour les e-mails : nom d'expéditeur de ses boîtes YoMail personnelles (option) et nouvelles signatures pré-remplies (nom, fonction, téléphone, photo). L'e-mail de connexion reste modifiable par un administrateur.
+- **Nouveau module « Discussions d'équipe »** (Collaboration, inclus pour toutes les entreprises) : les membres de l'entreprise s'écrivent dans l'ERP, sans WhatsApp ni e-mail. Conversation avec une personne ou **groupes** (service, projet, salon…), membres ajoutés ou retirés, groupe renommé, sourdine, épingle.
+- **Messages texte, vocaux, photos et fichiers** (25 Mo au plus) ; répondre à un message, copier, modifier ou supprimer le sien ; « Vu » quand tout le monde l'a lu ; en ligne / hors ligne.
+- **Classement et filtres** : conversations par date du dernier message, filtres Toutes / Non lues / Personnes / Groupes et recherche ; dans une conversation, messages par jour (Aujourd'hui, Hier…), recherche d'un mot, filtres Fichiers et vocaux / Photos / Réunions / un jour donné.
+- **Bulle flottante façon Messenger** sur tous les écrans : nombre de messages non lus, aperçu des conversations, bouton « Ouvrir le chat ». Notification sur le téléphone à chaque message (sauf sourdine) ; la toucher ouvre la conversation.
+- **Réunions Yomeet depuis la conversation** (module Yomeet activé, minutes de la formule) : bouton caméra, réunion immédiate ou planifiée ; une fois créée, l'ERP propose de **partager le lien dans la conversation** ; chacun rejoint d'un clic, sans passer par l'onglet Yomeet.
+- Messages vocaux : enregistrement depuis le navigateur (version web) pour l'instant ; écoute partout. L'enregistrement dans les applis mobiles et ordinateur viendra avec la prochaine version des stores.
+
 ## 0.99.97 — Super admin : répondre depuis l'ERP, notifications des demandes
 
 - **Répondre par e-mail depuis l'ERP** (demandes du site, suppressions de compte, inscriptions à relancer, adoption, chat du site) : une fenêtre d'écriture dans l'ERP au lieu d'ouvrir l'appli Mail de l'ordinateur. L'e-mail part avec la messagerie de votre société (mail Yomara), sinon avec celle de la plateforme ; la réponse est gardée sous la demande, qui passe en « traitée ».

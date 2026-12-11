@@ -221,6 +221,8 @@ class AuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'phone' => $user->phone,
+            'job_title' => $user->job_title,
+            'avatar_url' => \App\Http\Controllers\Api\ProfileController::avatarUrl($user->avatar_path),
             'company_id' => $user->company_id,
             'role' => $user->role?->name,
             'is_super_admin' => $user->is_super_admin,

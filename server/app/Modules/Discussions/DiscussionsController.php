@@ -1,0 +1,190 @@
+<?php
+
+namespace App\Modules\Discussions;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+class DiscussionsController extends Controller
+{
+    public function __construct(private ChatService $svc) {}
+
+    public function index(Request $r)
+    {
+        $v = $r->validate(['filter' => 'nullable|in:all,unread,direct,group', 'q' => 'nullable|string|max:100']);
+
+        return ['data' => $this->svc->list($r->user(), $v['filter'] ?? 'all', $v['q'] ?? null)];
+    }
+
+    public function people(Request $r)
+    {
+        return ['data' => $this->svc->people($r->user())];
+    }
+
+    public function unread(Request $r)
+    {
+        return ['data' => $this->svc->unread($r->user())];
+    }
+
+    public function store(Request $r)
+    {
+        $v = $r->validate(['type' => 'required|in:direct,group', 'user_id' => 'required_if:type,direct|integer', 'name' => 'required_if:type,group|nullable|string|max:120',
+            'user_ids' => 'required_if:type,group|array|max:500', 'user_ids.*' => 'integer', 'description' => 'nullable|string|max:500']);
+        $id = $v['type'] === 'direct' ? $this->svc->direct($r->user(), (int) $v['user_id']) : $this->svc->group($r->user(), $v['name'], $v['user_ids'], $v['description'] ?? null);
+
+        return response()->json(['data' => collect($this->svc->list($r->user()))->firstWhere('id', $id)], 201);
+    }
+
+    public function update(Request $r, string $id)
+    {
+        $c = $this->svc->conversation($id, $r->user());
+        $v = $r->validate(['name' => 'sometimes|string|max:120', 'description' => 'nullable|string|max:500', 'muted' => 'boolean', 'pinned' => 'boolean']);
+        $mine = array_intersect_key($v, array_flip(['muted', 'pinned']));
+        if ($mine) {
+            DB::table('chat_members')->where('conversation_id', $id)->where('user_id', $r->user()->id)->update($mine);
+        }
+        $conv = array_intersect_key($v, array_flip(['name', 'description']));
+        if ($conv) {
+            abort_unless($c->type === 'group', 422, 'Seul un groupe a un nom.');
+            DB::table('chat_conversations')->where('id', $id)->update($conv + ['updated_at' => now()]);
+            if (isset($conv['name']) && $conv['name'] !== $c->name) {
+                $this->svc->system($id, $r->user()->name.' a renommé le groupe « '.$conv['name'].' »');
+            }
+        }
+
+        return ['data' => collect($this->svc->list($r->user()))->firstWhere('id', $id)];
+    }
+
+    public function addMembers(Request $r, string $id)
+    {
+        $v = $r->validate(['user_ids' => 'required|array|min:1|max:500', 'user_ids.*' => 'integer']);
+        $this->svc->addMembers($this->svc->conversation($id, $r->user()), $r->user(), $v['user_ids']);
+
+        return ['data' => collect($this->svc->list($r->user()))->firstWhere('id', $id)];
+    }
+
+    public function removeMember(Request $r, string $id, int $uid)
+    {
+        $this->svc->leave($this->svc->conversation($id, $r->user()), $r->user(), $uid);
+
+        return response()->noContent();
+    }
+
+    public function messages(Request $r, string $id)
+    {
+        $c = $this->svc->conversation($id, $r->user());
+        $v = $r->validate(['before' => 'nullable|integer', 'after' => 'nullable|integer', 'day' => 'nullable|date', 'q' => 'nullable|string|max:100',
+            'kind' => 'nullable|in:text,audio,image,file,meet,files', 'user_id' => 'nullable|integer', 'limit' => 'nullable|integer|min:1|max:200']);
+        $rows = $this->svc->messages($c, $v);
+        if (empty($v['q']) && empty($v['day']) && empty($v['kind']) && empty($v['before'])) {
+            $this->svc->read($c, $r->user());
+        }
+        $others = DB::table('chat_members')->where('conversation_id', $id)->whereNull('left_at')->where('user_id', '!=', $r->user()->id)->pluck('last_read_id');
+
+        return ['data' => $rows, 'read_up_to' => (int) ($others->min() ?? 0), 'read_by_all' => (int) ($others->min() ?? 0)];
+    }
+
+    public function send(Request $r, string $id)
+    {
+        $c = $this->svc->conversation($id, $r->user());
+        $v = $r->validate(['kind' => 'nullable|in:text,audio,file,image,meet', 'body' => 'nullable|string|max:10000', 'reply_to' => 'nullable|integer',
+            'file' => 'nullable|file|max:25600', 'duration' => 'nullable|integer|min:0|max:3600', 'meeting_id' => 'nullable|integer']);
+        if (($v['kind'] ?? null) === 'meet') {
+            return response()->json(['data' => $this->shareMeeting($r, $c, (int) ($v['meeting_id'] ?? 0), $v['body'] ?? null)], 201);
+        }
+
+        return response()->json(['data' => $this->svc->send($c, $r->user(), $v, $r->file('file'))], 201);
+    }
+
+    public function edit(Request $r, int $mid)
+    {
+        $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->whereNull('deleted_at')->first();
+        abort_unless($m && (int) $m->user_id === $r->user()->id && $m->kind === 'text', 404);
+        $v = $r->validate(['body' => 'required|string|max:10000']);
+        DB::table('chat_messages')->where('id', $mid)->update(['body' => trim($v['body']), 'edited_at' => now(), 'updated_at' => now()]);
+
+        return ['ok' => true];
+    }
+
+    public function destroy(Request $r, int $mid)
+    {
+        $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->whereNull('deleted_at')->first();
+        abort_unless($m && (int) $m->user_id === $r->user()->id, 404);
+        if ($m->file_path) {
+            Storage::disk('local')->delete($m->file_path);
+        }
+        DB::table('chat_messages')->where('id', $mid)->update(['deleted_at' => now(), 'file_path' => null, 'updated_at' => now()]);
+
+        return response()->noContent();
+    }
+
+    public function read(Request $r, string $id)
+    {
+        $this->svc->read($this->svc->conversation($id, $r->user()), $r->user(), $r->integer('last_id') ?: null);
+
+        return ['ok' => true];
+    }
+
+    // ------------------------------------------------------------------ réunions Yomeet
+
+    /** Planifie une réunion Yomeet avec les membres de la conversation (module Yomeet requis, minutes de la formule). */
+    public function meet(Request $r, string $id)
+    {
+        $c = $this->svc->conversation($id, $r->user());
+        abort_unless(app('tenant')->hasModule('visio'), 422, 'Activez le module Yomeet (réunions vidéo) pour lancer une réunion.');
+        abort_unless($r->user()->hasPermission('visio.use') || $r->user()->hasPermission('visio.manage'), 403, 'Demandez le droit « Organiser des réunions vidéo » à votre administrateur.');
+        $v = $r->validate(['title' => 'nullable|string|max:190', 'starts_at' => 'nullable|date', 'duration_minutes' => 'nullable|integer|between:5,720', 'share' => 'boolean']);
+        $req = Request::create('/', 'POST', [
+            'title' => $v['title'] ?? (($c->type === 'group' ? $c->name : 'Discussion').' — réunion'),
+            'starts_at' => $v['starts_at'] ?? now()->toDateTimeString(), 'duration_minutes' => $v['duration_minutes'] ?? 60,
+            'user_ids' => $this->svc->memberIds($c->id), 'send_invites' => false,
+        ]);
+        $req->setUserResolver(fn () => $r->user());
+        $res = app(\App\Modules\Visio\VisioController::class)->store($req);
+        $meeting = $res->getData(true)['data'];
+        $msg = ($v['share'] ?? false) ? $this->shareMeeting($r, $c, (int) $meeting['id']) : null;
+
+        return response()->json(['data' => $meeting, 'message' => $msg], 201);
+    }
+
+    protected function shareMeeting(Request $r, object $c, int $meetingId, ?string $note = null): array
+    {
+        $m = DB::table('vis_meetings')->where('id', $meetingId)->where('company_id', app('tenant')->id)->first();
+        abort_unless($m, 404, 'Réunion introuvable.');
+        // Les membres de la conversation sont invités à la réunion
+        rescue(fn () => app(\App\Modules\Visio\VisioService::class)->syncInvitees(\App\Modules\Visio\Models\Meeting::find($m->id), $this->svc->memberIds($c->id), []), null, false);
+
+        return $this->svc->send($c, $r->user(), ['kind' => 'meet', 'body' => $m->title, 'meta' => ['meeting_id' => (int) $m->id, 'code' => $m->code, 'title' => $m->title,
+            'starts_at' => $m->starts_at, 'duration_minutes' => (int) $m->duration_minutes, 'url' => url('/visio/'.$m->code), 'note' => $note]]);
+    }
+
+    /** Rejoindre une réunion partagée dans la conversation (lien personnel). */
+    public function joinMeet(Request $r, int $mid)
+    {
+        $msg = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->where('kind', 'meet')->whereNull('deleted_at')->first();
+        abort_unless($msg, 404);
+        $this->svc->conversation($msg->conversation_id, $r->user());
+        $meta = json_decode((string) $msg->meta, true) ?: [];
+        $meeting = \App\Modules\Visio\Models\Meeting::find($meta['meeting_id'] ?? 0);
+        abort_unless($meeting, 404, 'Réunion supprimée.');
+        $p = app(\App\Modules\Visio\VisioService::class)->participantFor($meeting, $r->user());
+
+        return ['url' => $meeting->roomUrl($p->token), 'title' => $meeting->title, 'status' => $meeting->status];
+    }
+
+    /** Fichier d'un message (lien signé, valable quelques heures : lecteur audio et images du navigateur). */
+    public function file(Request $r, int $id)
+    {
+        $m = DB::table('chat_messages')->where('id', $id)->whereNull('deleted_at')->first();
+        abort_unless($m && $m->file_path && Storage::disk('local')->exists($m->file_path), 404);
+        $inline = in_array($m->kind, ['image', 'audio'], true);
+
+        return response()->file(Storage::disk('local')->path($m->file_path), [
+            'Content-Type' => $m->mime ?: 'application/octet-stream',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.str_replace('"', '', (string) $m->file_name).'"',
+            'Cache-Control' => 'private, max-age=43200', 'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+}

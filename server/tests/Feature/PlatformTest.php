@@ -74,8 +74,8 @@ class PlatformTest extends TestCase
         ])->assertCreated();
 
         $enabled = $this->api($res->json('token'))->getJson('/api/bootstrap')->json('enabled_modules');
-        // Starter : facturation, achats, stock, caisse, clients, dépenses (+ agenda, module gratuit inclus dans toutes les formules)
-        $this->assertEqualsCanonicalizing(['core', 'ventes', 'achats', 'stock', 'pos', 'crm', 'tresorerie', 'migration', 'fne', 'relances', 'etiquettes', 'import_export', 'agenda', 'activite'], $enabled);
+        // Starter : facturation, achats, stock, caisse, clients, dépenses (+ agenda et discussions, modules gratuits inclus dans toutes les formules)
+        $this->assertEqualsCanonicalizing(['core', 'ventes', 'achats', 'stock', 'pos', 'crm', 'tresorerie', 'migration', 'fne', 'relances', 'etiquettes', 'import_export', 'agenda', 'activite', 'discussions'], $enabled);
         $this->api($res->json('token'))->getJson('/api/compta/setup')->assertStatus(403);
     }
 

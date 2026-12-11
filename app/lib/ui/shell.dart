@@ -35,10 +35,12 @@ import 'widgets/about.dart';
 import '../core/config.dart';
 import '../core/firebase_setup.dart';
 import 'widgets/delete_account.dart';
+import 'widgets/my_profile.dart';
 import 'screens/licenses_screen.dart';
 import 'screens/license_local_screen.dart';
 import 'screens/referral_screen.dart';
 import 'screens/support_chat.dart';
+import 'screens/discussions_screen.dart' show DiscussionsScreen, ChatBubble, chatOpenRequest;
 import 'screens/onboarding_guide.dart';
 import 'screens/screen_guide.dart';
 import 'screens/admin/admin_plans_screen.dart';
@@ -199,6 +201,8 @@ class _AppShellState extends State<AppShell> {
         final m = '${data['module'] ?? ''}';
         // Nouvel e-mail : YoMail s'ouvre directement sur le message
         if (m == 'mailbox' && data['account'] != null) MailAlerts.openId.value = int.tryParse('${data['ref'] ?? ''}');
+        // Message d'un collègue : la conversation s'ouvre directement
+        if (m == 'discussions' && data['ref'] != null) chatOpenRequest.value = '${data['ref']}';
         final id = notificationScreen(m, '${data['type'] ?? ''}') ?? m;
         if (!mounted || id.isEmpty) return;
         if (_items(_session).any((i) => i.id == id)) _go(id);
@@ -435,6 +439,8 @@ class _AppShellState extends State<AppShell> {
       NavItem('mailbox', tr('YoMail'), Icons.mail_outline, (_) => const MailboxScreen(), section: 'Collaboration'),
     if (s.hasModule('whatsapp') && (s.can('whatsapp.use') || s.can('whatsapp.manage')))
       NavItem('whatsapp', tr('WhatsApp'), Icons.chat_outlined, (_) => const WhatsappScreen(), section: 'Collaboration'),
+    if (s.hasModule('discussions'))
+      NavItem('discussions', tr('Discussions d\'équipe'), Icons.forum_rounded, (_) => const DiscussionsScreen(), section: 'Collaboration'),
     NavItem('whatsapp_web', tr('WhatsApp Web'), Icons.forum_outlined, (_) => const WhatsAppWebScreen(), section: 'Collaboration'),
     if (s.hasModule('visio') && (s.can('visio.use') || s.can('visio.webinar') || s.can('visio.manage')))
       NavItem('visio', tr('Yomeet : réunions & webinaires'), Icons.video_call_outlined, (_) => const VisioScreen(), section: 'Collaboration'),
@@ -1004,7 +1010,10 @@ class _AppShellState extends State<AppShell> {
             Positioned.fill(child: shell),
             // Support client : chat en direct avec l'éditeur (personnes désignées par la société)
             // au-dessus de l'emplacement des boutons « Nouveau… » des écrans, pour ne jamais les recouvrir
-            if (!session.isSuperAdmin) Positioned(right: wide ? 24 : 16, bottom: wide ? 96 : 160, child: const SupportButton()),
+            if (!session.isSuperAdmin && _current != 'discussions') Positioned(right: wide ? 24 : 16, bottom: wide ? 96 : 160, child: const SupportButton()),
+            // Discussions d'équipe : bulle des messages non lus (façon Messenger), au-dessus du support
+            if (session.hasModule('discussions') && _current != 'discussions')
+              Positioned(right: wide ? 24 : 16, bottom: session.isSuperAdmin ? (wide ? 96 : 160) : (wide ? 164 : 228), child: ChatBubble(onOpen: () => _go('discussions'))),
           ]),
         ),
       ),
@@ -1292,13 +1301,7 @@ class _UserCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: SbColors.border)),
             child: Row(children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: YColors.blue),
-                child: Text(initials.isEmpty ? '?' : initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-              ),
+              PersonAvatar(name: name.isEmpty ? initials : name, url: s.user['avatar_url'] as String?, radius: 20, filled: true),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -1783,6 +1786,7 @@ class _TopBar extends StatelessWidget {
               if (v == 'theme') onToggleSidebarTheme();
               if (v == 'settings') onGo('settings');
               if (v == 'me') onGo('mon_espace');
+              if (v == 'profile') return showMyProfile(context);
               if (v == 'store') onGo('store');
               if (v == 'shortcuts') onSearch();
               if (v == 'guide') return showOnboardingGuide(context, markSeen: false);
@@ -1794,6 +1798,7 @@ class _TopBar extends StatelessWidget {
               if (v == 'logout') return confirmLogout(context);
             },
             header: _AccountHeader(
+              avatar: session.user['avatar_url'] as String?,
               name: name,
               email: '${session.user['email'] ?? ''}',
               initials: initials,
@@ -1801,6 +1806,7 @@ class _TopBar extends StatelessWidget {
               company: '${session.company['name'] ?? ''}',
             ),
             items: [
+              _accountItem('profile', Icons.account_circle_outlined, 'Mon profil', 'Nom, photo, fonction (discussions, e-mails)', const Color(0xFF0EA5E9)),
               if (canMe) _accountItem('me', Icons.badge_outlined, 'Mon espace', 'Congés, fiches de paie, notes de frais', YColors.blue),
               if (canSettings) _accountItem('settings', Icons.settings_outlined, 'Paramètres', 'Société, utilisateurs, documents', const Color(0xFF6A4BD8)),
               if (canSettings && !AppConfig.purchasesHidden) _accountItem('store', Icons.storefront_outlined, 'Boutique de modules', 'Ajouter ou renouveler des modules', YColors.warning),
@@ -1831,14 +1837,7 @@ class _TopBar extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: YColors.blue.withValues(alpha: .3), width: 2),
                 ),
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: YColors.blue,
-                  child: Text(
-                    tr(initials.isEmpty ? '?' : initials),
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
-                  ),
-                ),
+                child: PersonAvatar(name: name, url: session.user['avatar_url'] as String?, radius: 16, filled: true),
               ),
             ),
           ),
@@ -2002,8 +2001,9 @@ class _HoverAccountMenuState extends State<_HoverAccountMenu> {
 
 /// En-tête du menu du compte : avatar, nom, e-mail, rôle et société (non cliquable, couleurs pleines).
 class _AccountHeader extends StatelessWidget {
-  const _AccountHeader({required this.name, required this.email, required this.initials, required this.role, required this.company});
+  const _AccountHeader({required this.name, required this.email, required this.initials, required this.role, required this.company, this.avatar});
   final String name, email, initials, role, company;
+  final String? avatar;
 
   @override
   Widget build(BuildContext context) {
@@ -2017,13 +2017,18 @@ class _AccountHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: Colors.white,
-            child: Text(
-              tr(w.initials.isEmpty ? '?' : w.initials),
-              style: const TextStyle(color: YColors.blue, fontWeight: FontWeight.w900),
-            ),
+          GestureDetector(
+            onTap: () => showMyProfile(context),
+            child: (w.avatar ?? '').isEmpty
+                ? CircleAvatar(
+                    radius: 22,
+                    backgroundColor: Colors.white,
+                    child: Text(
+                      tr(w.initials.isEmpty ? '?' : w.initials),
+                      style: const TextStyle(color: YColors.blue, fontWeight: FontWeight.w900),
+                    ),
+                  )
+                : PersonAvatar(name: w.name, url: w.avatar, radius: 22),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -2178,9 +2183,14 @@ Future<void> _accountSheet(BuildContext context) => showAdaptiveSheet<void>(
     return SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(
-          leading: CircleAvatar(backgroundColor: YColors.blue, child: Text(((s.user['name'] as String?) ?? '?').trim().characters.firstOrNull?.toUpperCase() ?? '?', style: const TextStyle(color: Colors.white))),
+          leading: PersonAvatar(name: '${s.user['name'] ?? ''}', url: s.user['avatar_url'] as String?, filled: true),
           title: Text('${s.user['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text('${s.user['email'] ?? ''}'),
+          subtitle: Text('${s.user['job_title'] ?? s.user['email'] ?? ''}'),
+          trailing: Text(tr('Modifier'), style: const TextStyle(color: YColors.blue, fontWeight: FontWeight.w700)),
+          onTap: () {
+            Navigator.pop(c);
+            showMyProfile(context);
+          },
         ),
         const Divider(height: 1),
         if (!kIsWeb)

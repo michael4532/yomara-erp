@@ -1,0 +1,114 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** Discussions d'équipe : conversations privées et groupes, messages, vocaux, fichiers, non lus, réunions Yomeet. */
+class DiscussionsTest extends TestCase
+{
+    public function test_team_chat(): void
+    {
+        Storage::fake('local');
+        [$company, $admin, $T] = $this->makeCompany('Selab');
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Équipe', 'permissions' => ['ventes.view']]);
+        $awa = User::create(['company_id' => $company->id, 'name' => 'Awa', 'email' => 'awa@selab.ci', 'password' => 'secret123', 'role_id' => $role->id]);
+        $kof = User::create(['company_id' => $company->id, 'name' => 'Koffi', 'email' => 'kof@selab.ci', 'password' => 'secret123', 'role_id' => $role->id]);
+        $A = $awa->createToken('t')->plainTextToken;
+        $K = $kof->createToken('t')->plainTextToken;
+        [, $other] = $this->makeCompany('Autre');
+        $api = fn ($t) => $this->api($t);
+
+        // Annuaire : seulement les collègues
+        $people = $api($T)->getJson('/api/discussions/people')->assertOk()->json('data');
+        $this->assertEqualsCanonicalizing(['Awa', 'Koffi'], array_column($people, 'name'));
+        $api($T)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $other->id])->assertNotFound();
+
+        // Conversation privée : retrouvée si on la rouvre
+        $d = $api($T)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $awa->id])->assertCreated()->json('data');
+        $this->assertSame('Awa', $d['name']);
+        $this->assertSame($d['id'], $api($A)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $admin->id])->json('data.id'));
+        $m1 = $api($T)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => 'Bonjour Awa, le devis est prêt ?'])->assertCreated()->json('data');
+        $api($T)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => '   '])->assertStatus(422);
+        $this->assertSame(1, $api($A)->getJson('/api/discussions/unread')->json('data.total'));
+        $api($K)->getJson("/api/discussions/conversations/{$d['id']}/messages")->assertNotFound(); // pas membre
+
+        // Awa lit, répond en citant, envoie un vocal
+        $msgs = $api($A)->getJson("/api/discussions/conversations/{$d['id']}/messages")->assertOk()->json('data');
+        $this->assertSame('Bonjour Awa, le devis est prêt ?', $msgs[0]['body']);
+        $this->assertSame(0, $api($A)->getJson('/api/discussions/unread')->json('data.total'));
+        $r = $api($A)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => 'Oui, envoyé.', 'reply_to' => $m1['id']])->json('data');
+        $this->assertSame('Bonjour Awa, le devis est prêt ?', $r['reply_to']['text']);
+        $voc = $api($A)->post("/api/discussions/conversations/{$d['id']}/messages", ['kind' => 'audio', 'duration' => 7, 'file' => UploadedFile::fake()->create('vocal.webm', 40, 'audio/webm')])->assertCreated()->json('data');
+        $this->assertSame(['audio', 7], [$voc['kind'], $voc['duration']]);
+        $this->flushHeaders();
+        $this->get($voc['file_url'])->assertOk();
+        $this->get(preg_replace('/signature=[^&]+/', 'signature=x', $voc['file_url']))->assertForbidden();
+        $img = $api($A)->post("/api/discussions/conversations/{$d['id']}/messages", ['file' => UploadedFile::fake()->image('stand.jpg')])->json('data');
+        $this->assertSame('image', $img['kind']);
+        $api($A)->post("/api/discussions/conversations/{$d['id']}/messages", ['file' => UploadedFile::fake()->create('x.php', 1)])->assertStatus(422);
+        $list = $api($T)->getJson('/api/discussions/conversations')->json('data');
+        $this->assertSame(3, $list[0]['unread']);
+        $this->assertSame('📷 Photo', $list[0]['last']['text']);
+
+        // Groupe : création, ajout, recherche, filtres
+        $g = $api($T)->postJson('/api/discussions/conversations', ['type' => 'group', 'name' => 'Équipe SARA', 'user_ids' => [$awa->id]])->assertCreated()->json('data');
+        $api($T)->postJson("/api/discussions/conversations/{$g['id']}/members", ['user_ids' => [$kof->id]])->assertOk();
+        $api($K)->postJson("/api/discussions/conversations/{$g['id']}/messages", ['body' => 'Les badges partent demain'])->assertCreated();
+        $this->assertSame(['Équipe SARA'], array_column($api($A)->getJson('/api/discussions/conversations?filter=group')->json('data'), 'name'));
+        $found = $api($A)->getJson("/api/discussions/conversations/{$g['id']}/messages?q=badges")->json('data');
+        $this->assertCount(1, $found);
+        $this->assertSame(['system', 'system', 'text'], array_column($api($A)->getJson("/api/discussions/conversations/{$g['id']}/messages")->json('data'), 'kind'));
+        $api($K)->deleteJson("/api/discussions/conversations/{$g['id']}/members/{$awa->id}")->assertForbidden(); // pas administrateur
+        $api($K)->deleteJson("/api/discussions/conversations/{$g['id']}/members/{$kof->id}")->assertNoContent(); // quitte
+        $api($K)->getJson("/api/discussions/conversations/{$g['id']}/messages")->assertNotFound();
+
+        // Modifier / supprimer son message
+        $api($A)->putJson("/api/discussions/messages/{$m1['id']}", ['body' => 'x'])->assertNotFound();
+        $api($T)->putJson("/api/discussions/messages/{$m1['id']}", ['body' => 'Bonjour Awa, le devis est prêt ? (le n° 12)'])->assertOk();
+        $api($T)->deleteJson("/api/discussions/messages/{$m1['id']}")->assertNoContent();
+        $this->assertTrue($api($A)->getJson("/api/discussions/conversations/{$d['id']}/messages")->json('data.0.deleted'));
+
+        // Réunion Yomeet depuis le groupe, lien partagé, rejoindre depuis le message
+        $admin->forceFill(['is_super_admin' => false])->save();
+        $meet = $api($T)->postJson("/api/discussions/conversations/{$g['id']}/meet", ['title' => 'Point SARA', 'share' => true])->assertCreated()->json();
+        $this->assertSame('Point SARA', $meet['data']['title']);
+        $this->assertSame('meet', $meet['message']['kind']);
+        $join = $api($A)->postJson("/api/discussions/messages/{$meet['message']['id']}/join")->assertOk()->json();
+        $this->assertStringContainsString('/visio/'.$meet['data']['code'].'?t=', $join['url']);
+        $api($A)->postJson("/api/discussions/conversations/{$g['id']}/meet", ['title' => 'x'])->assertForbidden(); // sans droit Yomeet
+    }
+
+    public function test_chacun_regle_son_profil(): void
+    {
+        Storage::fake('public');
+        [$company, $admin, $T] = $this->makeCompany('Profil');
+        $awa = User::create(['company_id' => $company->id, 'name' => 'Awa', 'email' => 'awa@profil.ci', 'password' => 'secret123']);
+        $A = $awa->createToken('t')->plainTextToken;
+
+        $this->api($A)->putJson('/api/me/profile', ['name' => 'A'])->assertStatus(422);
+        $p = $this->api($A)->putJson('/api/me/profile', ['name' => 'Awa Koné', 'job_title' => 'Chargée de clientèle', 'phone' => '+225 07 00 00 00'])->assertOk()->json('data');
+        $this->assertSame('Chargée de clientèle', $p['job_title']);
+        $this->api($A)->postJson('/api/me/avatar', ['photo' => UploadedFile::fake()->create('cv.pdf', 10, 'application/pdf')])->assertStatus(422);
+        $p = $this->api($A)->postJson('/api/me/avatar', ['photo' => UploadedFile::fake()->image('moi.png', 900, 600)])->assertOk()->json('data');
+        $this->assertNotNull($p['avatar_url']);
+        $path = $awa->fresh()->avatar_path;
+        Storage::disk('public')->assertExists($path);
+        [$w, $h] = getimagesizefromstring(Storage::disk('public')->get($path));
+        $this->assertSame([512, 512], [$w, $h]);
+
+        // Visible des collègues dans les discussions et dans l'appli
+        $people = collect($this->api($T)->getJson('/api/discussions/people')->json('data'))->keyBy('name');
+        $this->assertSame('Chargée de clientèle', $people['Awa Koné']['job_title']);
+        $this->assertSame($p['avatar_url'], $people['Awa Koné']['avatar_url']);
+        $this->assertSame($p['avatar_url'], $this->api($A)->getJson('/api/auth/me')->json('user.avatar_url'));
+
+        $this->api($A)->deleteJson('/api/me/avatar')->assertOk();
+        Storage::disk('public')->assertMissing($path);
+        $this->assertNull($awa->fresh()->avatar_path);
+    }
+}
