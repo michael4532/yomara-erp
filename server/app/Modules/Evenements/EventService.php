@@ -228,6 +228,10 @@ class EventService
     {
         $spaces = Space::where('event_id', $e->id)->get();
         $bookings = Booking::where('event_id', $e->id)->get();
+        $byId = $spaces->keyBy('id');
+        foreach ($bookings as $b) {
+            $b->setRelation('spacesMemo', collect($b->space_ids ?? [])->map(fn ($id) => $byId[$id] ?? null)->filter()->values());
+        }
         $active = $bookings->whereIn('status', Booking::ACTIVE);
         $taken = [];
         foreach ($active as $b) {

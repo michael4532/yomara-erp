@@ -110,7 +110,7 @@ class PlanningService
         $assignments = Assignment::where('start_date', '<=', $to)->where('end_date', '>=', $from)->get();
         // L'équipe planifiable : les personnes ayant accès au planning, et toute personne déjà affectée
         $assigned = $assignments->pluck('user_id')->unique()->all();
-        $users = User::where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get()
+        $users = User::with('role')->where('company_id', $company->id)->where('is_active', true)->orderBy('name')->get()
             ->filter(fn (User $u) => in_array($u->id, $assigned, true) || $u->hasPermission('planning.view') || $u->hasPermission('planning.manage'))->values();
         $cap = $this->capacity($company, $users, $from, $to);
         $act = $this->actual($company, $users->pluck('id')->all(), $from, $to);

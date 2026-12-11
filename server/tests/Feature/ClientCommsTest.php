@@ -46,7 +46,7 @@ class ClientCommsTest extends TestCase
         $this->api($this->client)->getJson('/api/announcements/'.$n->ref)->assertOk()->assertJsonPath('title', 'Promo');
 
         $d = PlatformDelivery::where('channel', 'email')->first();
-        $this->assertSame('sent', $d->status);
+        $this->assertSame('sent', $d->status, (string) ($d->error ?? json_encode($d->toArray())));
         $this->get('/c/o/'.$d->token.'.gif')->assertOk();
         $this->assertNotNull($d->fresh()->opened_at);
 

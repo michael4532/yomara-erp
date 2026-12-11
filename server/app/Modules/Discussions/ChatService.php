@@ -62,10 +62,15 @@ class ChatService
             ->get(['m.conversation_id', 'u.id', 'u.name', 'u.job_title', 'u.avatar_path', 'u.last_seen_at'])->groupBy('conversation_id');
         $last = DB::table('chat_messages as x')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->whereIn('x.id', $rows->pluck('last_message_id')->filter()->all())
             ->get(['x.id', 'x.kind', 'x.body', 'x.user_id', 'x.deleted_at', 'x.file_name', 'u.name as user_name'])->keyBy('id');
+        // Non lus de toutes les conversations en une requête
+        $unreadAll = $rows->isEmpty() ? collect() : DB::table('chat_messages as x')->join('chat_members as mm', function ($j) use ($u) {
+            $j->on('mm.conversation_id', '=', 'x.conversation_id')->where('mm.user_id', '=', $u->id);
+        })->whereIn('x.conversation_id', $ids)->whereColumn('x.id', '>', 'mm.last_read_id')->whereNull('x.deleted_at')
+            ->where(fn ($w) => $w->whereNull('x.user_id')->orWhere('x.user_id', '!=', $u->id))
+            ->groupBy('x.conversation_id')->selectRaw('x.conversation_id, COUNT(*) n')->pluck('n', 'conversation_id');
         $out = [];
         foreach ($rows as $c) {
-            $unread = (int) DB::table('chat_messages')->where('conversation_id', $c->id)->where('id', '>', $c->last_read_id)
-                ->where(fn ($w) => $w->whereNull('user_id')->orWhere('user_id', '!=', $u->id))->whereNull('deleted_at')->count();
+            $unread = (int) ($unreadAll[$c->id] ?? 0);
             $mem = collect($members[$c->id] ?? []);
             $other = $c->type === 'direct' ? $mem->firstWhere('id', '!=', $u->id) : null;
             $name = $c->type === 'direct' ? ($other->name ?? 'Conversation') : ($c->name ?: $mem->pluck('name')->take(3)->implode(', '));

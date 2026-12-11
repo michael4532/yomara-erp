@@ -34,7 +34,7 @@ class SiteService
             'base_domain' => $s['base_domain'] ?? null,         // ex. sites.yomara.ci → {societe}.sites.yomara.ci (DNS joker *.sites.yomara.ci)
             'server_ip' => $s['server_ip'] ?? null,             // enregistrement A demandé pour un domaine personnel
             'cname_target' => $s['cname_target'] ?? ($s['base_domain'] ?? null),
-            'provider_company_id' => $s['provider_company_id'] ?? User::where('is_super_admin', true)->orderBy('id')->value('company_id'),
+            'provider_company_id' => $s['provider_company_id'] ?? once(fn () => User::where('is_super_admin', true)->orderBy('id')->value('company_id')),
             'auto_template' => (bool) ($s['auto_template'] ?? false), // site créé dès la demande d'un modèle
             'tax_rate' => (float) ($s['tax_rate'] ?? config('erp_sites.tax_rate', 18)),
         ];

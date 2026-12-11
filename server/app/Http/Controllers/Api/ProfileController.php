@@ -53,7 +53,7 @@ class ProfileController extends Controller
         $u = $r->user();
         $data = (string) file_get_contents($r->file('photo')->getRealPath());
         // Recadrée au carré et réduite (512 px) : légère partout, y compris dans les signatures d'e-mail
-        if (function_exists('imagecreatefromstring') && ($src = @imagecreatefromstring($data))) {
+        if ($src = \App\Support\ImageGuard::open($data)) {
             $w = imagesx($src);
             $h = imagesy($src);
             $side = min($w, $h);
@@ -65,7 +65,7 @@ class ProfileController extends Controller
             $data = (string) ob_get_clean();
             $ext = 'jpg';
         } else {
-            $ext = strtolower($r->file('photo')->getClientOriginalExtension() ?: 'jpg');
+            abort(422, 'Image illisible ou trop grande (40 mégapixels au plus).');
         }
         $path = 'avatars/'.$u->company_id.'/'.$u->id.'-'.Str::random(10).'.'.$ext;
         Storage::disk('public')->put($path, $data);

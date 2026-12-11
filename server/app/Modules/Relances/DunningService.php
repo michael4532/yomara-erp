@@ -397,8 +397,9 @@ class DunningService
         $rows = [];
         $last = Reminder::selectRaw('partner_id, MAX(created_at) at')->groupBy('partner_id')->pluck('at', 'partner_id');
         $invoices = SalesDocument::where('status', 'validated')->where('type', 'invoice')->where('payment_status', '!=', 'paid')->whereNotNull('partner_id')->get();
+        $partners = Partner::withTrashed()->whereIn('id', $invoices->pluck('partner_id')->unique()->all())->get()->keyBy('id');
         foreach ($invoices->groupBy('partner_id') as $pid => $docs) {
-            $p = Partner::withTrashed()->find($pid);
+            $p = $partners[$pid] ?? null;
             $b = ['not_due' => 0.0, 'd30' => 0.0, 'd60' => 0.0, 'd90' => 0.0, 'over90' => 0.0];
             $count = 0;
             foreach ($docs as $d) {

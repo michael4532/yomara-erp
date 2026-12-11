@@ -57,6 +57,24 @@ class TreasuryService
     /** Compte par défaut de chaque moyen de paiement (premier compte actif qui l'accepte). */
     public function defaults(): array
     {
+        // Calculé une fois par requête et par société (oublié dès qu'un compte change)
+        $key = 'treasury.defaults.'.(app()->bound('tenant') ? app('tenant')->id : 0);
+        if (app()->bound($key)) {
+            return app($key);
+        }
+        $map = $this->computeDefaults();
+        app()->instance($key, $map);
+
+        return $map;
+    }
+
+    public static function forgetDefaults(): void
+    {
+        app()->forgetInstance('treasury.defaults.'.(app()->bound('tenant') ? app('tenant')->id : 0));
+    }
+
+    protected function computeDefaults(): array
+    {
         $this->ensureDefaults();
         $map = [];
         foreach (TreasuryAccount::where('active', true)->orderBy('sort')->orderBy('name')->get() as $a) {

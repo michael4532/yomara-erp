@@ -197,7 +197,7 @@ class DiscussionsController extends Controller
         $u = $r->user();
         $data = (string) file_get_contents($r->file('photo')->getRealPath());
         $ext = 'jpg';
-        if (function_exists('imagecreatefromstring') && ($src = @imagecreatefromstring($data))) {
+        if ($src = \App\Support\ImageGuard::open($data)) {
             $w = imagesx($src);
             $h = imagesy($src);
             $k = min(1, 1600 / max($w, $h));
@@ -207,7 +207,7 @@ class DiscussionsController extends Controller
             imagejpeg($dst, null, 82);
             $data = (string) ob_get_clean();
         } else {
-            $ext = strtolower($r->file('photo')->getClientOriginalExtension() ?: 'jpg');
+            abort(422, 'Image illisible ou trop grande (40 mégapixels au plus).');
         }
         $path = 'chat-wallpapers/'.$u->company_id.'/'.$u->id.'-'.Str::random(12).'.'.$ext;
         Storage::disk('public')->put($path, $data);

@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.100 — Audit : sécurité, vitesse, corrections
+
+- **Sécurité** : bibliothèques du serveur mises à jour (Laravel 12.77, Symfony 7.4.26, Guzzle 7.18, CommonMark, Carbon, lecteur PDF) : 46 failles connues corrigées, dont 5 importantes (déni de service par JSON ou nombres géants, PDF piégés, en-têtes transférés). Les photos envoyées (profil, fonds d'écran, visuels, logos des QR codes) sont vérifiées avant ouverture : une image « piégée » (petit fichier, immense une fois ouverte) est refusée au lieu de saturer la mémoire du serveur. Pièces jointes marketing enregistrées avec l'extension réelle du fichier.
+- **Vitesse** : réglages de la plateforme lus une fois par requête au lieu de dizaines (toutes les pages) ; tableau de bord, indicateurs, prévision de trésorerie, relances, planning, salons, prestations et discussions : de 30 à 75 % de requêtes en moins (calculs groupés au lieu d'une requête par ligne).
+- **E-mails** : un e-mail sans adresse d'expéditeur réglée part avec une adresse de secours (no-reply@votre-domaine) au lieu d'échouer (campagnes, bienvenue des nouveaux salariés, reçus de paiement).
+
 ## 0.99.99 — Discussions en temps réel, fonds d'écran
 
 - **Temps réel** : les messages, les « Vu » et les non lus arrivent aussitôt (connexion en attente sur le serveur, sans serveur WebSocket : fonctionne aussi en hébergement mutualisé). **« Awa écrit… »** s'affiche pendant qu'un collègue tape. Réglage serveur `ERP_CHAT_LONG_POLL` (secondes d'attente, 20 par défaut ; 0 = rafraîchissement toutes les 4 s si l'hébergeur limite les processus PHP).

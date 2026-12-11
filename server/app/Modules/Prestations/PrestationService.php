@@ -301,12 +301,13 @@ class PrestationService
     public function stats(): array
     {
         $packs = Pack::where('status', 'active')->get();
+        Pack::preloadConsumed($packs);
 
         return [
             'active_packs' => $packs->count(),
             'hours_left' => round($packs->sum(fn ($p) => max(0, $p->hours - $p->consumed())), 2),
             'low_packs' => $packs->filter(fn ($p) => $p->hours > 0 && $p->consumed() / $p->hours * 100 >= $p->alert_percent)->count(),
-            'overage_unbilled' => round(Pack::whereIn('status', ['active', 'exhausted', 'expired'])->get()->sum(fn ($p) => max(0, max(0, $p->consumed() - $p->hours) - $p->overage_billed)), 2),
+            'overage_unbilled' => round(Pack::preloadConsumed(Pack::whereIn('status', ['active', 'exhausted', 'expired'])->get())->sum(fn ($p) => max(0, max(0, $p->consumed() - $p->hours) - $p->overage_billed)), 2),
             'awaiting' => Deliverable::where('status', 'sent')->count(),
             'changes' => Deliverable::where('status', 'changes')->count(),
             'approved_month' => Deliverable::where('status', 'approved')->where('decided_at', '>=', now()->startOfMonth())->count(),

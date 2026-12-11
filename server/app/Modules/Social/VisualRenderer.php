@@ -217,7 +217,7 @@ class VisualRenderer
         if (! $data || strlen($data) > 15_000_000) {
             return null;
         }
-        $img = @imagecreatefromstring($data);
+        $img = \App\Support\ImageGuard::open($data);
 
         return $img ?: null;
     }

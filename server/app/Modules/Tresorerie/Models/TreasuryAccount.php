@@ -14,6 +14,13 @@ class TreasuryAccount extends Model
 
     protected $table = 'tr_accounts';
 
+    protected static function booted(): void
+    {
+        // Comptes par défaut des moyens de paiement : recalculés après toute modification
+        static::saved(fn () => TreasuryService::forgetDefaults());
+        static::deleted(fn () => TreasuryService::forgetDefaults());
+    }
+
     public static string $syncEntity = 'tr_accounts';
 
     public static string $viewPermission = 'tresorerie.view|tresorerie.operate|tresorerie.manage|ventes.payments.manage|ventes.manage|pos.use|achats.manage';

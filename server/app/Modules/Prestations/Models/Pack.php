@@ -98,9 +98,22 @@ class Pack extends Model
         }
     }
 
+    /** Heures consommées (préchargées en une requête pour une liste de forfaits, voir preloadConsumed). */
+    public ?float $consumedMemo = null;
+
     public function consumed(): float
     {
-        return round((float) Entry::where('pack_id', $this->id)->sum('hours'), 2);
+        return $this->consumedMemo ?? round((float) Entry::where('pack_id', $this->id)->sum('hours'), 2);
+    }
+
+    public static function preloadConsumed($packs)
+    {
+        $sums = Entry::whereIn('pack_id', collect($packs)->pluck('id')->all())->groupBy('pack_id')->selectRaw('pack_id, SUM(hours) h')->pluck('h', 'pack_id');
+        foreach ($packs as $p) {
+            $p->consumedMemo = round((float) ($sums[$p->id] ?? 0), 2);
+        }
+
+        return $packs;
     }
 
     public function toSyncArray(): array

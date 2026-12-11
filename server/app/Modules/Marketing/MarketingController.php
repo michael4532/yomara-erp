@@ -453,7 +453,7 @@ class MarketingController extends Controller
         $c = Campaign::findOrFail($id);
         $r->validate(['file' => 'required|file|max:10240|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx,ppt,pptx']);
         $f = $r->file('file');
-        $path = $f->storeAs('marketing/'.app('tenant')->id, Str::random(16).'.'.$f->getClientOriginalExtension(), 'local');
+        $path = $f->storeAs('marketing/'.app('tenant')->id, Str::random(16).'.'.($f->extension() ?: 'bin'), 'local');
         $c->update(['attachments' => array_values(array_merge((array) $c->attachments, [['name' => $f->getClientOriginalName(), 'path' => $path, 'mime' => $f->getMimeType(), 'size' => $f->getSize()]]))]);
 
         return $this->campaign($id);

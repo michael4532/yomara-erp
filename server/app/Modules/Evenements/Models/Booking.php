@@ -272,7 +272,8 @@ class Booking extends Model
     public function amounts(?Event $event = null): array
     {
         $event ??= $this->event;
-        $spaces = Space::whereIn('id', $this->space_ids ?? [])->get();
+        // Stands du salon déjà chargés (tableaux de bord : une seule requête pour toutes les réservations)
+        $spaces = $this->relationLoaded('spacesMemo') ? $this->getRelation('spacesMemo') : Space::whereIn('id', $this->space_ids ?? [])->get();
         $sub = (float) $spaces->sum('price') + collect($this->items ?? [])->sum(fn ($i) => $i['quantity'] * $i['unit_price']);
         $ht = round($sub * (1 - (float) $this->discount_percent / 100), 2);
         $tax = round($ht * (float) ($event?->tax_rate ?? 0) / 100, 2);

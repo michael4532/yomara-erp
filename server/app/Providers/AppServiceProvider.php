@@ -17,6 +17,16 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // E-mails sans expéditeur (adresse d'envoi pas encore réglée) : expéditeur de secours au lieu d'un échec
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, function ($e) {
+            if (! $e->message->getFrom()) {
+                $addr = config('mail.from.address') ?: rescue(fn () => \App\Store\ModuleStore::contact()['email'] ?? null, null, false)
+                    ?: 'no-reply@'.(preg_replace('/^www\./', '', (string) parse_url((string) config('app.url'), PHP_URL_HOST)) ?: 'localhost');
+                if (filter_var($addr, FILTER_VALIDATE_EMAIL) || str_ends_with($addr, '@localhost')) {
+                    $e->message->from(new \Symfony\Component\Mime\Address($addr, (string) (config('mail.from.name') ?: config('app.name'))));
+                }
+            }
+        });
         // Historique d'activité : comptes et rôles (les fiches métier sont suivies par Syncable)
         foreach ([\App\Models\User::class, \App\Models\Role::class] as $cls) {
             $cls::saved(fn ($m) => \App\Support\ActivityJournal::model($m, 'saved'));

@@ -178,7 +178,7 @@ class QrRenderer
                 }
             }
         }
-        if ($logoPath && is_file($logoPath) && ($logo = @imagecreatefromstring((string) file_get_contents($logoPath)))) {
+        if ($logoPath && is_file($logoPath) && ($logo = \App\Support\ImageGuard::open((string) file_get_contents($logoPath)))) {
             $box = ($hole - 1) * $scale;
             $lx = ($q + $h0) * $scale + (int) ($scale / 2);
             $w = imagesx($logo);

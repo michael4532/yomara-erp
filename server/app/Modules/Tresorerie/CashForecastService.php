@@ -155,8 +155,12 @@ class CashForecastService
                 }
             }
             // 2. Commandes clients validées pas encore facturées
-            foreach ($docs()->where('direction', 'sale')->where('type', 'order')->where('status', 'validated')->where('date', '>=', now()->subMonths(6)->toDateString())->get() as $o) {
-                $invoiced = (float) $docs()->where('direction', 'sale')->where('type', 'invoice')->where('source_id', $o->id)->where('status', '!=', 'cancelled')->sum('total');
+            $orders = $docs()->where('direction', 'sale')->where('type', 'order')->where('status', 'validated')->where('date', '>=', now()->subMonths(6)->toDateString())->get();
+            // Déjà facturé par commande : une requête pour toutes
+            $billed = $orders->isEmpty() ? collect() : $docs()->where('direction', 'sale')->where('type', 'invoice')->whereIn('source_id', $orders->pluck('id')->all())->where('status', '!=', 'cancelled')
+                ->groupBy('source_id')->selectRaw('source_id, SUM(total) t')->pluck('t', 'source_id');
+            foreach ($orders as $o) {
+                $invoiced = (float) ($billed[$o->id] ?? 0);
                 $left = (float) $o->total - $invoiced;
                 if ($left > 0) {
                     $inv = $later(Carbon::parse($o->date)->addDays($set['invoice_lag_days']));
@@ -206,8 +210,11 @@ class CashForecastService
             }
             // 6. Bons de commande validés pas encore facturés : livraison prévue + délai fournisseur
             $acks = Schema::hasTable('sp_order_acks') ? DB::table('sp_order_acks')->where('company_id', $c->id)->where('status', 'accepted')->pluck('delivery_date', 'order_id') : collect();
-            foreach ($docs()->where('direction', 'purchase')->where('type', 'purchase_order')->where('status', 'validated')->where('date', '>=', now()->subMonths(6)->toDateString())->get() as $o) {
-                $invoiced = (float) $docs()->where('direction', 'purchase')->where('type', 'supplier_invoice')->where('source_id', $o->id)->where('status', '!=', 'cancelled')->sum('total');
+            $pos = $docs()->where('direction', 'purchase')->where('type', 'purchase_order')->where('status', 'validated')->where('date', '>=', now()->subMonths(6)->toDateString())->get();
+            $billedPo = $pos->isEmpty() ? collect() : $docs()->where('direction', 'purchase')->where('type', 'supplier_invoice')->whereIn('source_id', $pos->pluck('id')->all())->where('status', '!=', 'cancelled')
+                ->groupBy('source_id')->selectRaw('source_id, SUM(total) t')->pluck('t', 'source_id');
+            foreach ($pos as $o) {
+                $invoiced = (float) ($billedPo[$o->id] ?? 0);
                 $left = (float) $o->total - $invoiced;
                 if ($left > 0) {
                     // Livraison : confirmée par le fournisseur, sinon date prévue du bon, sinon +14 jours

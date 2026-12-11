@@ -123,11 +123,14 @@ class InsightService
 
         // Courbe sur 12 mois glissants, comparée à l'année précédente
         $series = [];
+        // Une seule requête pour les 24 mois (au lieu de 24)
+        $byMonth = $this->sales($d($m0->copy()->subMonthsNoOverflow(11)->subYear()), $d($now))
+            ->groupBy('ym')->selectRaw("substr(date, 1, 7) as ym, SUM((CASE WHEN type = 'credit_note' THEN -1 ELSE 1 END) * subtotal * COALESCE(exchange_rate, 1)) as v")
+            ->toBase()->pluck('v', 'ym');
         for ($i = 11; $i >= 0; $i--) {
             $s = $m0->copy()->subMonthsNoOverflow($i);
-            $e = $i === 0 ? $now->copy() : $s->copy()->endOfMonth();
-            $series[] = ['month' => $s->format('Y-m'), 'label' => self::MONTHS[$s->month - 1], 'current' => $this->revenue($d($s), $d($e)),
-                'previous' => $this->revenue($d($s->copy()->subYear()), $d($s->copy()->subYear()->endOfMonth()))];
+            $series[] = ['month' => $s->format('Y-m'), 'label' => self::MONTHS[$s->month - 1], 'current' => round((float) ($byMonth[$s->format('Y-m')] ?? 0), 2),
+                'previous' => round((float) ($byMonth[$s->copy()->subYear()->format('Y-m')] ?? 0), 2)];
         }
 
         // Créances

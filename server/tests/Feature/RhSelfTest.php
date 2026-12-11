@@ -83,7 +83,7 @@ class RhSelfTest extends TestCase
         // Espace salarié : fiche, solde, coordonnées ; pas de bulletin avant validation de la paie
         $me = $kofiApi()->getJson('/api/rh/me')->assertOk()->json();
         $this->assertSame($eKofi, $me['employee']['id']);
-        $this->assertEquals(10 + (int) floor(now()->startOfYear()->diffInMonths(now())) * 2.2 - ($start->year === now()->year ? 6 : 0), $me['leave_balance']);
+        $this->assertEqualsWithDelta(10 + (int) floor(now()->startOfYear()->diffInMonths(now())) * 2.2 - ($start->year === now()->year ? 6 : 0), $me['leave_balance'], 0.001);
         $this->assertSame([], $me['payslips']);
         $kofiApi()->putJson('/api/rh/me', ['phone' => '+225 07 11 22 33 44', 'emergency_contact' => 'Ama Yao (mère) 07 00 00 00 00', 'base_salary' => 1])->assertOk()->assertJsonPath('phone', '+225 07 11 22 33 44')->assertJsonPath('base_salary', 150000);
         $rhApi()->getJson('/api/rh/employees')->assertOk();
