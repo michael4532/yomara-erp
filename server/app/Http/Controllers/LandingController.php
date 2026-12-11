@@ -422,6 +422,7 @@ class LandingController extends Controller
         $id = \Illuminate\Support\Facades\DB::table('landing_requests')->insertGetId($d + ['status' => 'new', 'ip' => $request->ip(), 'created_at' => now(), 'updated_at' => now()]);
 
         SiteTraffic::record($request, 'contact', $d['type']);
+        \App\Support\AdminAlerts::notify('landing_request', 'Nouvelle demande : '.(self::REQUEST_TYPES[$d['type']] ?? $d['type']).' — '.$d['name'].($d['company'] ? ' ('.$d['company'].')' : ''), \Illuminate\Support\Str::limit($d['message'], 160), (string) $id);
         SiteTraffic::capture('contact', $d + ['label' => self::REQUEST_TYPES[$d['type']], 'tags' => [$d['type']]]);
         $to = ModuleStore::contact()['email'] ?: config('mail.from.address');
         if ($to) {

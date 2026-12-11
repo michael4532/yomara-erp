@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.97 — Super admin : répondre depuis l'ERP, notifications des demandes
+
+- **Répondre par e-mail depuis l'ERP** (demandes du site, suppressions de compte, inscriptions à relancer, adoption, chat du site) : une fenêtre d'écriture dans l'ERP au lieu d'ouvrir l'appli Mail de l'ordinateur. L'e-mail part avec la messagerie de votre société (mail Yomara), sinon avec celle de la plateforme ; la réponse est gardée sous la demande, qui passe en « traitée ».
+- **Notification à chaque nouvelle demande** du site (contact, devis, démonstration, suppression de compte) pour les super administrateurs, dans l'ERP et sur le téléphone.
+
 ## 0.99.96 — Plans de masse modifiables
 
 - **Plusieurs espaces par salon** : plan général, halls, salles, extérieur, étage… chacun avec sa taille en mètres (l'échelle) et son magnétisme.

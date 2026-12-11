@@ -53,4 +53,25 @@ class SuppressionCompteTest extends TestCase
         [, , $st] = $this->makeCompany('Editeur', 'entreprise', true);
         $this->api($st)->postJson('/api/me/delete-account', ['password' => 'secret123', 'scope' => 'user'])->assertStatus(422);
     }
+
+    public function test_l_equipe_est_prevenue_et_repond_depuis_l_erp(): void
+    {
+        Mail::fake();
+        [, $admin, $st] = $this->makeCompany('Editeur', 'entreprise', true);
+        [, $u] = $this->makeCompany('Cnk innovation');
+        $this->post('/suppression-compte', ['email' => $u->email, 'scope' => 'company', 'message' => 'teste'])->assertRedirect('/suppression-compte');
+        $n = \App\Models\AppNotification::withoutGlobalScopes()->where('user_id', $admin->id)->where('type', 'landing_request')->first();
+        $this->assertNotNull($n);
+        $this->assertStringStartsWith('Demande de suppression', $n->title);
+        $id = DB::table('landing_requests')->value('id');
+        $this->flushHeaders();
+        app()->forgetInstance('tenant');
+        $r = $this->api($st)->postJson("/api/admin/landing-requests/$id/reply", ["subject" => "Votre demande", "body" => "Bonjour, c'est fait."])->assertOk()->json();
+        $this->assertSame('plateforme', $r['via']);
+        $this->assertSame('Votre demande', $r['replies'][0]['subject']);
+        $this->assertSame('handled', DB::table('landing_requests')->where('id', $id)->value('status'));
+        $this->api($st)->postJson('/api/admin/mail', ['to' => 'cnk@gmail.com', 'subject' => 'Bienvenue', 'body' => 'On vous aide ?'])->assertOk()->assertJsonPath('via', 'plateforme');
+        [, , $tok] = $this->makeCompany('Intrus');
+        $this->api($tok)->postJson("/api/admin/landing-requests/$id/reply", ['subject' => 'x', 'body' => 'y'])->assertForbidden();
+    }
 }

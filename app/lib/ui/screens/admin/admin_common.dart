@@ -148,3 +148,50 @@ class _ServerUpdateBannerState extends State<ServerUpdateBanner> {
     );
   }
 }
+
+/// E-mail écrit et envoyé depuis l'ERP (messagerie de votre société, sinon celle de la plateforme),
+/// au lieu d'ouvrir l'appli Mail de l'ordinateur. [requestId] : réponse à une demande du site (enregistrée).
+/// Renvoie true si l'e-mail est parti.
+Future<bool> adminComposeMail(BuildContext context, {required String to, String? name, String subject = '', String body = '', int? requestId}) async {
+  final s = TextEditingController(text: subject);
+  final b = TextEditingController(text: body.isEmpty ? 'Bonjour${(name ?? '').isEmpty ? '' : ' $name'},\n\n' : body);
+  var handled = true;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => YAlertDialog(
+        title: Text(tr('E-mail à $to')),
+        content: SizedBox(
+          width: 560,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Field(label: tr('Objet'), child: TextField(controller: s)),
+            Field(label: tr('Message'), child: TextField(controller: b, minLines: 8, maxLines: 16, autofocus: true)),
+            if (requestId != null)
+              CheckboxListTile(contentPadding: EdgeInsets.zero, value: handled, onChanged: (v) => set(() => handled = v ?? true), title: Text(tr('Marquer la demande comme traitée'))),
+            Text(tr('Envoyé depuis l\'ERP avec la messagerie de votre société.'), style: TextStyle(fontSize: 12, color: Theme.of(c).hintColor)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Annuler'))),
+          FilledButton.icon(onPressed: () => Navigator.pop(c, true), icon: const Icon(Icons.send, size: 18), label: Text(tr('Envoyer'))),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !context.mounted) return false;
+  if (s.text.trim().isEmpty || b.text.trim().isEmpty) {
+    toast(context, tr('Objet et message obligatoires.'), error: true);
+    return false;
+  }
+  try {
+    final api = context.read<Session>().api;
+    final res = requestId != null
+        ? await api.post('admin/landing-requests/$requestId/reply', {'subject': s.text.trim(), 'body': b.text.trim(), 'handled': handled})
+        : await api.post('admin/mail', {'to': to, 'name': ?name, 'subject': s.text.trim(), 'body': b.text.trim()});
+    if (context.mounted) toast(context, tr(res['via'] == 'messagerie' ? 'E-mail envoyé avec votre messagerie.' : 'E-mail envoyé.'));
+    return true;
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e), error: true);
+    return false;
+  }
+}

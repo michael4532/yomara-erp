@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -62,6 +64,13 @@ class _AdminSiteScreenState extends State<AdminSiteScreen> {
     } catch (e) {
       if (mounted) toast(context, errorText(e), error: true);
     }
+  }
+
+  /// Réponse depuis l'ERP (mail de la société, sinon serveur d'e-mail de la plateforme) : plus besoin d'une appli de messagerie.
+  Future<void> _reply(Map<String, dynamic> r, String typeLabel, String name, VoidCallback reload) async {
+    final id = _int(r['id']);
+    final sent = await adminComposeMail(context, to: '${r['email']}', name: name, subject: tr('Votre demande : $typeLabel'), requestId: id);
+    if (sent && mounted) reload();
   }
 
   Future<void> _setStatus(Map<String, dynamic> r, String status, VoidCallback reload) async {
@@ -835,6 +844,8 @@ class _AdminSiteScreenState extends State<AdminSiteScreen> {
     final company = '${r['company'] ?? ''}'.trim();
     final budget = '${r['budget'] ?? ''}'.trim();
     final message = '${r['message'] ?? ''}'.trim();
+    final rawReplies = r['replies'] is String ? (() { try { return jsonDecode(r['replies'] as String); } catch (_) { return null; } })() : r['replies'];
+    final replies = [for (final x in (rawReplies is List ? rawReplies : const [])) asMap(x)];
     final typeLabel = '${r['type_label'] ?? type}';
     final busy = _busy.contains(id);
 
@@ -915,6 +926,17 @@ class _AdminSiteScreenState extends State<AdminSiteScreen> {
                       ),
                     ),
                 ],
+                for (final rp in replies)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: YColors.success.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr('Réponse de ${rp['by'] ?? ''} · ${dateTimeFr(rp['at'])}'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: YColors.success)),
+                      const SizedBox(height: 2),
+                      Text(verbatim('${rp['body'] ?? ''}'), maxLines: expanded ? null : 3, overflow: expanded ? null : TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                    ]),
+                  ),
                 if (expanded && (email.isNotEmpty || phone.isNotEmpty)) ...[
                   const SizedBox(height: 8),
                   Wrap(
@@ -937,11 +959,7 @@ class _AdminSiteScreenState extends State<AdminSiteScreen> {
                         Icons.mail_outline_rounded,
                         'Répondre par e-mail',
                         YColors.blue,
-                        () => _open(
-                          Uri.parse(
-                            'mailto:$email?subject=${Uri.encodeComponent(tr('Votre demande : $typeLabel'))}&body=${Uri.encodeComponent(tr('Bonjour ${name.isEmpty ? '' : name},\n\n'))}',
-                          ),
-                        ),
+                        () => _reply(r, typeLabel, name, reload),
                       ),
                     if (_digits(phone).length >= 6) ...[
                       _action(Icons.chat_outlined, 'WhatsApp', const Color(0xFF25D366), () => _open(Uri.parse('https://wa.me/${_digits(phone)}'))),
@@ -1099,11 +1117,7 @@ class _AdminSiteScreenState extends State<AdminSiteScreen> {
                                     tooltip: tr('Relancer par e-mail'),
                                     visualDensity: VisualDensity.compact,
                                     icon: const Icon(Icons.mail_outline_rounded, size: 20, color: YColors.blue),
-                                    onPressed: () => _open(
-                                      Uri.parse(
-                                        'mailto:$email?subject=${Uri.encodeComponent(tr('Bienvenue sur Yomara ERP : on vous aide à démarrer ?'))}',
-                                      ),
-                                    ),
+                                    onPressed: () => adminComposeMail(context, to: email, name: '${s['name'] ?? ''}', subject: tr('Bienvenue sur Yomara ERP : on vous aide à démarrer ?')),
                                   ),
                                 if (_digits(phone).length >= 6)
                                   IconButton(

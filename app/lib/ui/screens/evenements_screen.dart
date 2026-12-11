@@ -900,9 +900,9 @@ class _EventFormState extends State<_EventForm> {
         ),
       ]),
       Row(children: [
-        num('plan_cols', 'Plan : colonnes'),
+        num('plan_cols', 'Plan : largeur (m)'),
         const SizedBox(width: 12),
-        num('plan_rows', 'Plan : rangées'),
+        num('plan_rows', 'Plan : hauteur (m)'),
         const SizedBox(width: 12),
         num('tax_rate', 'TVA', suffix: '%'),
       ]),

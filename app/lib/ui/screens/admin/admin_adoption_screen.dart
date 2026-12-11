@@ -236,7 +236,7 @@ class _CompanyCard extends StatelessWidget {
                     icon: const Icon(Icons.chat_outlined, size: 18),
                     label: const Text('WhatsApp'),
                   ),
-                if (email.isNotEmpty) TextButton.icon(onPressed: () => launchUrl(Uri.parse('mailto:$email')), icon: const Icon(Icons.mail_outline, size: 18), label: Text(tr('E-mail'))),
+                if (email.isNotEmpty) TextButton.icon(onPressed: () => adminComposeMail(context, to: email), icon: const Icon(Icons.mail_outline, size: 18), label: Text(tr('E-mail'))),
               ]),
             ],
           ],

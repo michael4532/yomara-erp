@@ -11,6 +11,7 @@ import '../../../i18n/i18n.dart';
 import '../../../state/session.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
+import 'admin_common.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 const _accent = Color(0xFF0E7C86);
@@ -590,7 +591,7 @@ class _LiveChatThreadState extends State<_LiveChatThread> {
               ],
             ),
           ),
-          if (email.isNotEmpty) _action(Icons.mail_outline_rounded, 'E-mail', YColors.blue, () => _launch(context, Uri(scheme: 'mailto', path: email, query: 'subject=${Uri.encodeComponent(tr('Votre message sur notre site'))}'))),
+          if (email.isNotEmpty) _action(Icons.mail_outline_rounded, 'E-mail', YColors.blue, () => adminComposeMail(context, to: email, subject: tr('Votre message sur notre site'))),
           if (_digits(phone).isNotEmpty) _action(Icons.chat_outlined, 'WhatsApp', _whatsapp, () => _launch(context, Uri.parse('https://wa.me/${_digits(phone)}'))),
           if (!closed) _action(Icons.check_circle_outline_rounded, 'Fermer', YColors.muted, _close),
         ],

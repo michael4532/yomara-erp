@@ -138,6 +138,7 @@ class AccountDeletionController extends Controller
             'updated_at' => now(),
         ]);
         rescue(fn () => SiteTraffic::record($request, 'account_deletion', $r['scope']), null, false);
+        \App\Support\AdminAlerts::notify('landing_request', 'Demande de suppression : '.$r['name'].($r['company'] ? ' ('.$r['company'].')' : ''), $scope.' · '.$r['email'], (string) $id);
 
         $to = ModuleStore::contact()['email'] ?: config('mail.from.address');
         try {

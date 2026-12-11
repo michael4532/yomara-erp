@@ -435,6 +435,8 @@ Route::middleware('installed')->group(function () {
             });
             Route::get('site-analytics', [\App\Http\Controllers\Api\Admin\LicenseAdminController::class, 'site']);
             Route::put('landing-requests/{id}', [\App\Http\Controllers\Api\Admin\LicenseAdminController::class, 'updateRequest'])->whereNumber('id');
+            Route::post('mail', [\App\Http\Controllers\Api\Admin\LicenseAdminController::class, 'sendMail'])->middleware('throttle:30,1');
+            Route::post('landing-requests/{id}/reply', [\App\Http\Controllers\Api\Admin\LicenseAdminController::class, 'replyRequest'])->whereNumber('id')->middleware('throttle:30,1');
             Route::get('licenses/{id}', [\App\Http\Controllers\Api\Admin\LicenseAdminController::class, 'show'])->whereNumber('id');
             Route::post('licenses/signing-key', [\App\Http\Controllers\Api\Admin\LicenseAdminController::class, 'unlockSigning'])->middleware('throttle:5,10');
             Route::post('licenses/{id}/status', [\App\Http\Controllers\Api\Admin\LicenseAdminController::class, 'setStatus'])->whereNumber('id');
