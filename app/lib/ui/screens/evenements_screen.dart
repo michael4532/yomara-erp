@@ -16,6 +16,7 @@ import 'documents_screen.dart' show DocConfig;
 import 'attendance_screen.dart' show AttendanceView;
 import 'billetterie_screen.dart' show TicketingTab, exhibitorBadges;
 import 'event_extras.dart';
+import 'event_team.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
@@ -225,13 +226,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         if (event == null) return Scaffold(appBar: AppBar(), body: EmptyState(icon: Icons.storefront_outlined, title: tr('Événement introuvable')));
         final ticketing = session.hasModule('billetterie');
         return DefaultTabController(
-          length: ticketing ? 7 : 4,
+          length: ticketing ? 9 : 6,
           child: Scaffold(
             appBar: AppBar(
               title: Text(tr('${event['name']}')),
               actions: [
                 if (event['public_url'] != null && event['public_enabled'] == true)
                   IconButton(tooltip: tr('Page publique de réservation'), onPressed: () => _publicLink(context, event), icon: const Icon(Icons.public)),
+                if (event['is_lead'] == true || _canManage(session))
+                  IconButton(tooltip: tr('Équipe et accès aux listes'), onPressed: () => editEventTeam(context, event), icon: Icon(event['restricted'] == true ? Icons.lock_person_outlined : Icons.groups_2_outlined)),
                 if (_canManage(session)) IconButton(tooltip: tr('Réglages de l\'événement'), onPressed: () => editEvent(context, event), icon: const Icon(Icons.settings_outlined)),
               ],
               bottom: TabBar(isScrollable: true, padding: const EdgeInsets.symmetric(horizontal: 8), tabAlignment: TabAlignment.start, tabs: [
@@ -239,6 +242,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 Tab(icon: Icon(Icons.assignment_outlined, size: 18), text: tr('Réservations')),
                 Tab(icon: Icon(Icons.workspace_premium_outlined, size: 18), text: tr('Sponsors & options')),
                 Tab(icon: Icon(Icons.insights_outlined, size: 18), text: tr('Bilan')),
+                Tab(icon: Icon(Icons.event_note_outlined, size: 18), text: tr('Programme')),
+                Tab(icon: Icon(Icons.history, size: 18), text: tr('Activité')),
                 if (ticketing) Tab(icon: Icon(Icons.confirmation_number_outlined, size: 18), text: tr('Billetterie')),
                 if (ticketing) Tab(icon: Icon(Icons.how_to_reg_outlined, size: 18), text: tr('Inscriptions & avis')),
                 if (ticketing) Tab(icon: Icon(Icons.groups_outlined, size: 18), text: tr('Fréquentation')),
@@ -253,6 +258,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   _BookingsTab(event: event),
                   _PackagesTab(event: event),
                   _StatsTab(event: event),
+                  EventProgramTab(event: event),
+                  EventActivityTab(event: event),
                   if (ticketing) TicketingTab(event: event),
                   if (ticketing) RegistrationsTab(event: event),
                   if (ticketing) AttendanceView(eventId: '${event['id']}'),
@@ -555,6 +562,8 @@ class _BookingsTabState extends State<_BookingsTab> {
         .where((b) => _f['pay'] == null || '${b['payment_status'] ?? 'none'}' == _f['pay'])
         .where((b) => _f['checkin'] == null || (b['checked_in_at'] != null) == (_f['checkin'] == 'yes'))
         .where((b) => _f['partner'] == null || '${b['partner_id'] ?? ''}' == _f['partner'])
+        .where((b) => _f['list'] == null || '${b['category'] ?? 'exposant'}' == _f['list'])
+        .where((b) => _f['space'] == null || (_f['space'] == 'on' ? b['space_enabled'] == true : _f['space'] == 'msg' ? toDouble(b['unread_messages']) > 0 : b['space_enabled'] != true))
         .where((b) => _period == null || _period!.contains(b['created_at']))
         .toList();
     final rows = base.where((b) => _st(b, _status)).toList();
@@ -578,6 +587,8 @@ class _BookingsTabState extends State<_BookingsTab> {
             const FilterSpec('pay', 'Paiement', {'paid': 'Payée', 'partial': 'Acompte payé', 'unpaid': 'À encaisser', 'none': 'Sans facture'}, icon: Icons.payments_outlined),
             const FilterSpec('checkin', 'Accueil', {'yes': 'Accueilli', 'no': 'Non accueilli'}, icon: Icons.how_to_reg_outlined),
             FilterSpec('partner', 'Client', filterOptions(all, 'partner_id', label: (b) => '${b['partner_name'] ?? b['exhibitor_name'] ?? ''}'), icon: Icons.person_outline),
+            FilterSpec('list', 'Liste', evLists, icon: Icons.category_outlined),
+            const FilterSpec('space', 'Espace exposant', {'on': 'Actif', 'off': 'Fermé', 'msg': 'Messages non lus'}, icon: Icons.storefront_outlined),
           ],
           values: _f,
           onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
@@ -597,23 +608,34 @@ class _BookingsTabState extends State<_BookingsTab> {
             ? EmptyState(icon: Icons.assignment_outlined, title: tr('Aucune réservation'))
             : ResponsiveList<Map<String, dynamic>>(
                 items: rows,
-                columns: const ['Réservation', 'Exposant', 'Emplacements', 'Total TTC', 'Paiement', 'Statut'],
+                columns: const ['Réservation', 'Exposant', 'Emplacements', 'Total TTC', 'Paiement', 'Espace', 'Statut'],
                 onTap: (b) => editBooking(context, widget.event, b),
                 cells: (b) => [
                   Text(tr('${b['number'] ?? '…'}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Row(children: [InitialsAvatar('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'), const SizedBox(width: 10), Flexible(child: Text(tr('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'), overflow: TextOverflow.ellipsis))]),
+                  Row(children: [
+                    InitialsAvatar('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Text(tr('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'), overflow: TextOverflow.ellipsis),
+                        Text(tr(evListSingular['${b['category'] ?? 'exposant'}'] ?? ''), style: TextStyle(fontSize: 11.5, color: evListColor('${b['category'] ?? 'exposant'}'), fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                  ]),
                   Text(tr(codes(b).isEmpty ? '—' : codes(b)), overflow: TextOverflow.ellipsis),
                   Text(tr(money(evAmounts(b, widget.event).total, cur))),
                   _payChip(b),
+                  _spaceChip(b),
                   _statusChipFor(b),
                 ],
                 mobileTile: (b) => Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(tr('${b['exhibitor_name'] ?? b['partner_name']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(tr('${b['number'] ?? '…'} · ${codes(b)} · ${money(evAmounts(b, widget.event).total, cur)}'), style: TextStyle(color: Theme.of(context).hintColor)),
+                      Text(tr('${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''} · ${b['number'] ?? '…'} · ${codes(b)} · ${money(evAmounts(b, widget.event).total, cur)}'), style: TextStyle(color: Theme.of(context).hintColor)),
                     ]),
                   ),
+                  if (toDouble(b['unread_messages']) > 0) Padding(padding: const EdgeInsets.only(right: 6), child: _spaceChip(b)),
                   _statusChipFor(b),
                 ]),
               ),
@@ -626,6 +648,17 @@ Widget _statusChipFor(Map<String, dynamic> b) {
   final s = '${b['status']}';
   final checked = b['checked_in_at'] != null;
   return StatusChip(checked ? 'Accueilli' : (evBookingLabels[s] ?? s), color: checked ? YColors.night : _statusColor(s), icon: checked ? Icons.how_to_reg : null);
+}
+
+/// Espace exposant : fermé, actif (dernière connexion), messages non lus.
+Widget _spaceChip(Map<String, dynamic> b) {
+  final unread = toDouble(b['unread_messages']).toInt();
+  if (unread > 0) return StatusChip(tr('$unread message(s)'), color: YColors.warning, icon: Icons.mark_chat_unread_outlined);
+  if (b['space_enabled'] != true) return const Text('—');
+  return Tooltip(
+    message: trn(b['space_last_login_at'] != null ? 'Dernière connexion ${evAgo(b['space_last_login_at'])}' : 'Pas encore connecté'),
+    child: StatusChip(tr(b['space_last_login_at'] != null ? 'Vu ${evAgo(b['space_last_login_at'])}' : 'Actif'), color: b['space_last_login_at'] != null ? YColors.success : YColors.blue, icon: Icons.storefront_outlined),
+  );
 }
 
 Widget _payChip(Map<String, dynamic> b) => switch ('${b['payment_status'] ?? 'none'}') {
@@ -1252,6 +1285,7 @@ class _BookingFormState extends State<_BookingForm> {
     'discount_percent': TextEditingController(text: _n(b['discount_percent'] ?? 0)),
   };
   late String? _until = b['option_until'] as String?;
+  late String _category = '${b['category'] ?? 'exposant'}';
   bool _busy = false;
 
   String get _status => '${b['status'] ?? 'option'}';
@@ -1262,6 +1296,7 @@ class _BookingFormState extends State<_BookingForm> {
         if (widget.booking != null) 'id': widget.booking!['id'],
         'event_id': widget.event['id'],
         'partner_id': _partner,
+        'category': _category,
         for (final k in ['exhibitor_name', 'contact_name', 'contact_phone', 'contact_email', 'notes']) k: _c[k]!.text.trim().isEmpty ? null : _c[k]!.text.trim(),
         if (!_locked) ...{
           'space_ids': _spaces.toList(),
@@ -1363,6 +1398,18 @@ class _BookingFormState extends State<_BookingForm> {
         const SizedBox(width: 12),
         Expanded(flex: 2, child: Field(label: tr('Enseigne (catalogue)'), child: TextField(controller: _c['exhibitor_name'], enabled: editable))),
       ]),
+      Field(
+        label: tr('Liste'),
+        child: Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final e in evListSingular.entries)
+            ChoiceChip(
+              label: Text(tr(e.value)),
+              selected: _category == e.key,
+              selectedColor: evListColor(e.key).withValues(alpha: .15),
+              onSelected: !editable ? null : (_) => setState(() => _category = e.key),
+            ),
+        ]),
+      ),
       Row(children: [
         Expanded(child: Field(label: tr('Contact'), child: TextField(controller: _c['contact_name'], enabled: editable))),
         const SizedBox(width: 12),
@@ -1466,6 +1513,12 @@ class _BookingFormState extends State<_BookingForm> {
           ),
         if (_status == 'confirmed' && b['number'] != null && session.hasModule('billetterie') && session.can('billetterie.manage'))
           OutlinedButton.icon(onPressed: () => exhibitorBadges(context, widget.event, b), icon: const Icon(Icons.badge_outlined), label: Text(tr('Badges'))),
+        if (b['number'] != null && evActive.contains(_status) && _canSell(session))
+          FilledButton.tonalIcon(
+            onPressed: () => openExhibitorSpace(context, widget.event, b),
+            icon: Badge(isLabelVisible: toDouble(b['unread_messages']) > 0, label: Text('${toDouble(b['unread_messages']).toInt()}'), child: const Icon(Icons.storefront_outlined)),
+            label: Text(tr(b['space_enabled'] == true ? 'Espace exposant' : 'Ouvrir l\'espace exposant')),
+          ),
         if (b['number'] != null && evActive.contains(_status) && _canSell(session))
           OutlinedButton.icon(onPressed: () => editExhibitorProfile(context, b), icon: const Icon(Icons.storefront_outlined), label: Text(tr(b['profile_published'] == true ? 'Fiche exposant (publiée)' : 'Fiche exposant'))),
         if (_status == 'confirmed' && b['number'] != null && b['payment_status'] != 'paid' && _canSell(session))

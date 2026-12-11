@@ -25,9 +25,9 @@ class BilletterieController extends Controller
 
     public function scan(Request $r)
     {
-        $v = $r->validate(['event_id' => 'required|uuid', 'code' => 'required|string|max:200', 'gate' => 'nullable|string|max:60']);
+        $v = $r->validate(['event_id' => 'required|uuid', 'code' => 'required|string|max:200', 'gate' => 'nullable|string|max:60', 'purpose' => 'nullable|in:entry,gift']);
 
-        return $this->guard(fn () => ['data' => $this->svc->scan($v['event_id'], $v['code'], $v['gate'] ?? null)]);
+        return $this->guard(fn () => ['data' => $this->svc->scan($v['event_id'], $v['code'], $v['gate'] ?? null, $v['purpose'] ?? 'entry')]);
     }
 
     public function stats(string $id)

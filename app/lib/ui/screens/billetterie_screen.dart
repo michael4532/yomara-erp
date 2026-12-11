@@ -129,11 +129,13 @@ class _TicketingTabState extends State<TicketingTab> {
           final visitors = valid.where((t) => t['kind'] == 'visitor' || t['kind'] == 'vip').length;
           final revenue = valid.fold<double>(0, (s, t) => s + toDouble(t['price']));
           final inside = valid.where((t) => t['checked_in_at'] != null).length;
+          final gifts = valid.where((t) => t['gift_at'] != null).length;
           final base = tickets
               .where((t) => _q.isEmpty || '${t['code']} ${t['holder_name'] ?? ''} ${t['company_name'] ?? ''} ${_orderOf(t)?['buyer_phone'] ?? ''} ${_orderOf(t)?['buyer_email'] ?? ''} ${_orderOf(t)?['buyer_city'] ?? ''}'.toLowerCase().contains(_q))
               .where((t) => _f['kind'] == null || '${t['kind']}' == _f['kind'])
               .where((t) => _f['type'] == null || '${t['type_id'] ?? ''}' == _f['type'])
               .where((t) => _f['entry'] == null || (t['checked_in_at'] != null) == (_f['entry'] == 'yes'))
+              .where((t) => _f['gift'] == null || (t['gift_at'] != null) == (_f['gift'] == 'yes'))
               .where((t) => _period == null || _period!.contains(t['created_at']))
               .toList();
           bool stOf(Map<String, dynamic> t, String k) => k.isEmpty || (k == 'valid' ? t['status'] == 'valid' : t['status'] != 'valid');
@@ -156,10 +158,12 @@ class _TicketingTabState extends State<TicketingTab> {
               kpi('Badges', '${valid.length - visitors}', Icons.badge_outlined, YColors.night),
               kpi('Recettes (TTC)', money(revenue, cur), Icons.payments_outlined, YColors.success),
               kpi('Entrés au moins une fois', '$inside', Icons.how_to_reg, YColors.warning),
+              if (gifts > 0) kpi('Cadeaux remis', '$gifts', Icons.card_giftcard, const Color(0xFF8E44AD)),
             ]),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               if (tkCanScan(session)) FilledButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScanScreen(eventId: '${e['id']}'))), icon: const Icon(Icons.qr_code_scanner), label: Text(tr('Contrôle d\'entrée'))),
+              if (tkCanScan(session)) OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScanScreen(eventId: '${e['id']}', gift: true))), icon: const Icon(Icons.card_giftcard), label: Text(tr('Remise des cadeaux'))),
               if (tkCanSell(session) && types.isNotEmpty) FilledButton.tonalIcon(onPressed: () => boxOfficeSale(context, e), icon: const Icon(Icons.point_of_sale), label: Text(tr('Vendre au guichet'))),
               if (kioskAllowed(session)) FilledButton.tonalIcon(onPressed: () => startKiosk(context, e), icon: const Icon(Icons.tablet_android), label: Text(tr('Mode borne d\'accueil'))),
               if (tkCanManage(session)) OutlinedButton.icon(onPressed: () => issueBadges(context, e), icon: const Icon(Icons.badge_outlined), label: Text(tr('Badges / invitations'))),
@@ -273,6 +277,7 @@ class _TicketingTabState extends State<TicketingTab> {
                     FilterSpec('kind', 'Catégorie', {for (final k in tkKinds.entries) if (tickets.any((t) => t['kind'] == k.key)) k.key: k.value}, icon: Icons.category_outlined),
                     FilterSpec('type', 'Tarif', {for (final t in types) '${t['id']}': '${t['name']}'}, icon: Icons.sell_outlined),
                     const FilterSpec('entry', 'Entrée', {'yes': 'Déjà entré', 'no': 'Pas encore entré'}, icon: Icons.how_to_reg_outlined),
+                    const FilterSpec('gift', 'Cadeau', {'yes': 'Cadeau remis', 'no': 'Pas encore de cadeau'}, icon: Icons.card_giftcard),
                   ],
                   values: _f,
                   onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
@@ -685,9 +690,12 @@ Future<void> exhibitorBadges(BuildContext context, Map<String, dynamic> event, M
 
 /// Contrôle d'accès : lecteur de QR / code-barres (clavier), saisie du code ; fonctionne hors ligne.
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key, required this.eventId});
+  const ScanScreen({super.key, required this.eventId, this.gift = false});
 
   final String eventId;
+
+  /// Remise des cadeaux : chaque visiteur n'en reçoit qu'un (même billet, même téléphone ou même e-mail).
+  final bool gift;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -696,7 +704,8 @@ class ScanScreen extends StatefulWidget {
 class _ScanScreenState extends State<ScanScreen> {
   final _code = TextEditingController();
   final _focus = FocusNode();
-  late final _gate = TextEditingController(text: '${LocalDb.meta.get('scan_gate') ?? 'Entrée principale'}');
+  late final _gateKey = widget.gift ? 'gift_gate' : 'scan_gate';
+  late final _gate = TextEditingController(text: '${LocalDb.meta.get(_gateKey) ?? (widget.gift ? 'Stand cadeaux' : 'Entrée principale')}');
   TkResult? _last;
   final _history = <(TkResult, DateTime)>[];
   Timer? _clear;
@@ -751,10 +760,11 @@ class _ScanScreenState extends State<ScanScreen> {
   Future<void> _scan(String raw) async {
     final code = raw.trim();
     if (code.isEmpty) return;
-    final r = tkEvaluate(widget.eventId, code);
+    final r = widget.gift ? tkEvaluateGift(widget.eventId, code) : tkEvaluate(widget.eventId, code);
     final sync = context.read<SyncEngine>();
     final now = DateTime.now();
     await sync.save('ev_checkins', {
+      'purpose': widget.gift ? 'gift' : 'entry',
       'id': newId(),
       'event_id': widget.eventId,
       'code': code.length > 80 ? code.substring(0, 80) : code,
@@ -764,7 +774,9 @@ class _ScanScreenState extends State<ScanScreen> {
       'result': r.result,
       'reason': r.reason,
     });
-    if (r.ok && r.ticket != null) {
+    if (r.ok && r.ticket != null && widget.gift) {
+      await LocalDb.put('ev_tickets', {...r.ticket!, 'gift_at': now.toUtc().toIso8601String(), 'gift_gate': _gate.text.trim().isEmpty ? null : _gate.text.trim()});
+    } else if (r.ok && r.ticket != null) {
       final t = r.ticket!;
       await LocalDb.put('ev_tickets', {...t, 'checked_in_at': t['checked_in_at'] ?? now.toUtc().toIso8601String(), 'last_checkin_at': now.toUtc().toIso8601String(), 'checkins_count': toDouble(t['checkins_count']).toInt() + 1});
     }
@@ -785,20 +797,23 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget build(BuildContext context) {
     final event = LocalDb.get('ev_events', widget.eventId) ?? const {};
     final today = DateTime.now().toIso8601String().substring(0, 10);
-    final entries = LocalDb.hasEntity('ev_checkins') ? LocalDb.all('ev_checkins').where((c) => c['event_id'] == widget.eventId && c['result'] == 'ok' && '${c['scanned_at'] ?? ''}'.startsWith(today)).length : 0;
+    final purpose = widget.gift ? 'gift' : 'entry';
+    final entries = LocalDb.hasEntity('ev_checkins')
+        ? LocalDb.all('ev_checkins').where((c) => c['event_id'] == widget.eventId && (c['purpose'] ?? 'entry') == purpose && c['result'] == 'ok' && '${c['scanned_at'] ?? ''}'.startsWith(today)).length
+        : 0;
     final r = _last;
     final (Color bg, IconData icon, String title) = r == null
-        ? (YColors.night, Icons.qr_code_scanner, 'Présentez le billet')
+        ? (YColors.night, widget.gift ? Icons.card_giftcard : Icons.qr_code_scanner, widget.gift ? 'Scannez le billet avant de remettre le cadeau' : 'Présentez le billet')
         : switch (r.result) {
-            'ok' => (YColors.success, Icons.check_circle, 'ENTRÉE VALIDÉE'),
-            'duplicate' => (YColors.warning, Icons.replay_circle_filled, 'DÉJÀ ENTRÉ'),
+            'ok' => (YColors.success, widget.gift ? Icons.card_giftcard : Icons.check_circle, widget.gift ? 'REMETTRE LE CADEAU' : 'ENTRÉE VALIDÉE'),
+            'duplicate' => (YColors.danger, Icons.block, widget.gift ? 'CADEAU DÉJÀ REMIS' : 'DÉJÀ ENTRÉ'),
             _ => (YColors.danger, Icons.cancel, 'REFUSÉ'),
           };
     final t = r?.ticket;
     final type = t == null ? null : LocalDb.get('ev_ticket_types', t['type_id'] as String?);
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('Contrôle — ${event['name'] ?? ''}')),
+        title: Text(tr('${widget.gift ? 'Remise des cadeaux' : 'Contrôle'} — ${event['name'] ?? ''}')),
         actions: [
           if (tkCameraSupported)
             IconButton(
@@ -806,7 +821,7 @@ class _ScanScreenState extends State<ScanScreen> {
               onPressed: _toggleCamera,
               icon: Icon(_camera ? Icons.videocam_off_outlined : Icons.photo_camera_outlined),
             ),
-          Center(child: Padding(padding: const EdgeInsets.only(right: 16), child: Text(tr('$entries entrée(s) aujourd\'hui'), style: const TextStyle(fontWeight: FontWeight.w700)))),
+          Center(child: Padding(padding: const EdgeInsets.only(right: 16), child: Text(tr(widget.gift ? '$entries cadeau(x) remis aujourd\'hui' : '$entries entrée(s) aujourd\'hui'), style: const TextStyle(fontWeight: FontWeight.w700)))),
         ],
       ),
       body: GestureDetector(
@@ -892,16 +907,18 @@ class _ScanScreenState extends State<ScanScreen> {
           const SizedBox(height: 8),
           Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Text(
-                tr(_camera
-                    ? 'Caméra : présentez le QR code dans le cadre. Fonctionne hors ligne.'
-                    : 'Lecteur USB ou Bluetooth : le code est validé automatiquement. Fonctionne hors ligne.'),
+                tr(widget.gift
+                    ? 'Un cadeau par visiteur : le même billet, ou un autre billet au même téléphone ou e-mail, est refusé. Gardez cette borne connectée à Internet pour que toutes les bornes partagent la liste.'
+                    : _camera
+                        ? 'Caméra : présentez le QR code dans le cadre. Fonctionne hors ligne.'
+                        : 'Lecteur USB ou Bluetooth : le code est validé automatiquement. Fonctionne hors ligne.'),
                 style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
             SizedBox(
               width: 200,
               child: TextField(
                 controller: _gate,
-                decoration: InputDecoration(isDense: true, labelText: tr('Point de contrôle')),
-                onChanged: (v) => LocalDb.meta.put('scan_gate', v),
+                decoration: InputDecoration(isDense: true, labelText: tr(widget.gift ? 'Stand de remise' : 'Point de contrôle')),
+                onChanged: (v) => LocalDb.meta.put(_gateKey, v),
               ),
             ),
           ]),
@@ -911,7 +928,7 @@ class _ScanScreenState extends State<ScanScreen> {
               dense: true,
               leading: Icon(h.ok ? Icons.check_circle : (h.result == 'duplicate' ? Icons.replay : Icons.cancel), color: h.ok ? YColors.success : (h.result == 'duplicate' ? YColors.warning : YColors.danger)),
               title: Text(tr('${h.ticket?['holder_name'] ?? 'Inconnu'} · ${h.ticket?['code'] ?? ''}')),
-              subtitle: Text(tr(h.reason ?? 'Entrée validée')),
+              subtitle: Text(tr(h.reason ?? (widget.gift ? 'Cadeau remis' : 'Entrée validée'))),
               trailing: Text(tr('${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}:${at.second.toString().padLeft(2, '0')}')),
             ),
         ]),
@@ -985,6 +1002,7 @@ class _BilletterieHomeState extends State<BilletterieHome> {
                       OutlinedButton.icon(onPressed: () => boxOfficeSale(context, e), icon: const Icon(Icons.point_of_sale), label: Text(tr('Guichet'))),
                     if (tkCanScan(session))
                       FilledButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScanScreen(eventId: '${e['id']}'))), icon: const Icon(Icons.qr_code_scanner), label: Text(tr('Contrôle'))),
+                      OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScanScreen(eventId: '${e['id']}', gift: true))), icon: const Icon(Icons.card_giftcard), label: Text(tr('Cadeaux'))),
                     // Téléphone ou tablette d'accueil : directement en mode borne, sans passer par l'événement
                     if (kioskAllowed(session) && tkTypes('${e['id']}').isNotEmpty)
                       FilledButton.tonalIcon(onPressed: () => startKiosk(context, e), icon: const Icon(Icons.tablet_android), label: Text(tr('Borne'))),

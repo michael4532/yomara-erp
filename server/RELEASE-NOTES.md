@@ -1,5 +1,17 @@
 # Notes de version
 
+## 0.99.95 — Salons : espace exposant, équipe, programme, cadeaux ; sites connectés
+
+- **Espace exposant activable** : depuis une réservation, « Ouvrir l'espace exposant » active l'accès et envoie le lien par e-mail et/ou WhatsApp. L'exposant y voit son nom, sa formule, le montant total, ce qu'il a réglé et ce qui reste (avec paiement en ligne), les **avantages de sa formule** et leur état de livraison ; il complète la fiche de son entreprise et son logo, et **écrit à l'organisateur (assistance)**. Désactivé : l'accès est suspendu et le lien ne fonctionne plus. Lien perdu : page **/exposant** pour le recevoir à nouveau.
+- **Connexions suivies** : dernière connexion et nombre de connexions de chaque exposant, visibles dans la liste des réservations (colonne « Espace ») et dans son espace.
+- **Avantages des formules** cochés au fil de la livraison (qui, quand), visibles de l'exposant.
+- **Listes** : chaque réservation est classée Exposant, Sponsor, Partenaire ou Client (filtre dans la liste).
+- **Équipe de l'événement** (bouton à côté des réglages) : le responsable désigne qui voit quelles listes, qui peut modifier les fiches et qui écrit le programme. Option « Réservé à l'équipe désignée » : les autres ne reçoivent pas ces fiches sur leurs appareils.
+- **Notifications d'activité** : quand quelqu'un modifie une fiche partagée (exposant, sponsor, partenaire, client, ou la fiche client du carnet), toutes les personnes qui la voient sont prévenues (« Awa a modifié le sponsor Orange CI : téléphone, notes »). Nouvel onglet **Activité** : tout l'historique de l'événement.
+- **Programme de l'événement** (nouvel onglet) : programme jour par jour (conférences, ateliers, pauses…) et/ou PDF, publié pour les visiteurs sur une page en ligne, lié depuis l'annuaire des exposants et l'espace exposant. Écrit par le créateur, le responsable ou les personnes désignées.
+- **Remise des cadeaux** (Billetterie, appli de contrôle et logiciel) : on scanne le QR du visiteur avant de remettre le cadeau ; un deuxième passage est refusé (« Cadeau déjà remis le … »), y compris avec un autre billet au même téléphone ou au même e-mail. Compteur « Cadeaux remis » et filtre dans la liste des billets. Ne compte pas comme une entrée.
+- **Nouveau module « Sites connectés & statistiques »** : reliez n'importe quel site (WordPress, Wix, Shopify, sur mesure…) par une ligne de code ou par API : pages vues, visiteurs, nouveaux visiteurs, pages les plus vues, provenance, appareils, pays, campagnes, et **formulaires du site récupérés automatiquement** (sans mots de passe ni cartes), versés dans le CRM et le Marketing, équipe prévenue.
+
 ## 0.99.94 — YoMail : corbeille immédiate, sélection par l'icône, messages gardés « Indéfini »
 
 - **Corbeille** : un mail supprimé (ou déplacé) apparaît tout de suite dans la Corbeille (ou le dossier choisi), sans attendre la synchronisation suivante.

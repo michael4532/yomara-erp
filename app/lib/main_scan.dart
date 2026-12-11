@@ -171,6 +171,16 @@ class _EventTile extends StatelessWidget {
                   label: Text(tr('Scanner les billets'), style: TextStyle(fontSize: 16)),
                 ),
               ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScanScreen(eventId: '${event['id']}', gift: true))),
+                  icon: const Icon(Icons.card_giftcard),
+                  label: Text(tr('Remise des cadeaux (un par visiteur)')),
+                ),
+              ),
             ]),
           ),
         ),

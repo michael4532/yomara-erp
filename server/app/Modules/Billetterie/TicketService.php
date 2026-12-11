@@ -60,7 +60,7 @@ class TicketService
             return [$t, 'refused', 'Valable du '.$t->valid_from?->format('d/m/Y').' au '.$t->valid_to?->format('d/m/Y')];
         }
         if (! $t->reentry) {
-            $prev = Checkin::where('ticket_id', $t->id)->where('result', 'ok')->whereDate('scanned_at', $day)->orderBy('scanned_at')->first();
+            $prev = Checkin::where('ticket_id', $t->id)->where('purpose', 'entry')->where('result', 'ok')->whereDate('scanned_at', $day)->orderBy('scanned_at')->first();
             if ($prev) {
                 return [$t, 'duplicate', 'Déjà entré aujourd\'hui à '.$prev->scanned_at->timezone(config('app.timezone'))->format('H:i')];
             }
@@ -69,10 +69,52 @@ class TicketService
         return [$t, 'ok', null];
     }
 
-    public function scan(string $eventId, string $code, ?string $gate = null): array
+    /**
+     * Remise de cadeau : un seul cadeau par visiteur et par événement. Refusé si ce billet a déjà reçu son cadeau,
+     * ou si la même personne (même téléphone ou même e-mail) l'a reçu avec un autre billet.
+     */
+    public function evaluateGift(string $eventId, string $code): array
+    {
+        $t = $this->find($code);
+        if (! $t) {
+            return [null, 'refused', 'Billet inconnu'];
+        }
+        if ($t->event_id !== $eventId) {
+            return [$t, 'refused', 'Billet d\'un autre événement'];
+        }
+        if ($t->status !== 'valid') {
+            return [$t, 'refused', 'Billet annulé'];
+        }
+        $tz = config('app.timezone');
+        if ($t->gift_at) {
+            return [$t, 'duplicate', 'Cadeau déjà remis le '.$t->gift_at->timezone($tz)->format('d/m à H:i').($t->gift_gate ? ' ('.$t->gift_gate.')' : '')];
+        }
+        $phone = substr(preg_replace('/\D/', '', (string) $t->holder_phone), -8);
+        $email = mb_strtolower(trim((string) $t->holder_email));
+        if (strlen($phone) === 8 || $email !== '') {
+            $same = Ticket::where('event_id', $eventId)->where('id', '!=', $t->id)->whereNotNull('gift_at')
+                ->where(function ($q) use ($phone, $email) {
+                    if (strlen($phone) === 8) {
+                        $q->orWhere('holder_phone', 'like', '%'.implode('%', str_split($phone)));
+                    }
+                    if ($email !== '') {
+                        $q->orWhereRaw('lower(holder_email) = ?', [$email]);
+                    }
+                })->get()
+                ->first(fn ($o) => ($email !== '' && mb_strtolower(trim((string) $o->holder_email)) === $email)
+                    || (strlen($phone) === 8 && substr(preg_replace('/\D/', '', (string) $o->holder_phone), -8) === $phone));
+            if ($same) {
+                return [$t, 'duplicate', 'Même visiteur : cadeau déjà remis le '.$same->gift_at->timezone($tz)->format('d/m à H:i').' avec le billet '.$same->code];
+            }
+        }
+
+        return [$t, 'ok', null];
+    }
+
+    public function scan(string $eventId, string $code, ?string $gate = null, string $purpose = 'entry'): array
     {
         $id = (string) Str::uuid();
-        $res = app(EntityWriter::class)->upsert(Checkin::class, $id, ['event_id' => $eventId, 'code' => mb_substr($code, 0, 80), 'gate' => $gate]);
+        $res = app(EntityWriter::class)->upsert(Checkin::class, $id, ['event_id' => $eventId, 'code' => mb_substr($code, 0, 80), 'gate' => $gate, 'purpose' => $purpose]);
         if ($res['status'] !== EntityWriter::APPLIED) {
             throw new \DomainException($res['message'] ?? 'Contrôle impossible.');
         }
@@ -338,7 +380,7 @@ class TicketService
     {
         $tickets = Ticket::where('event_id', $e->id)->where('status', 'valid')->get();
         $today = now()->toDateString();
-        $checks = Checkin::where('event_id', $e->id)->get();
+        $checks = Checkin::where('event_id', $e->id)->where('purpose', 'entry')->get();
         $byType = [];
         foreach (TicketType::where('event_id', $e->id)->orderBy('sort')->get() as $t) {
             $set = $tickets->where('type_id', $t->id);
@@ -359,6 +401,9 @@ class TicketService
             'checked_in' => $tickets->whereNotNull('checked_in_at')->count(),
             'entries_today' => $checks->where('result', 'ok')->filter(fn ($c) => $c->scanned_at->toDateString() === $today)->count(),
             'refused_today' => $checks->where('result', '<>', 'ok')->filter(fn ($c) => $c->scanned_at->toDateString() === $today)->count(),
+            'gifts' => $tickets->whereNotNull('gift_at')->count(),
+            'gifts_today' => $tickets->whereNotNull('gift_at')->filter(fn ($t) => $t->gift_at->toDateString() === $today)->count(),
+            'gifts_refused' => Checkin::where('event_id', $e->id)->where('purpose', 'gift')->where('result', '<>', 'ok')->count(),
             'capacity' => $e->capacity, 'by_type' => $byType, 'by_hour' => collect($hours)->map(fn ($n, $h) => ['hour' => $h, 'count' => $n])->values()->all(),
         ];
     }

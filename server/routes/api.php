@@ -23,6 +23,15 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('ping', [AuthController::class, 'ping']);
 
+// Sites connectés : visites et formulaires envoyés par le script des sites, API serveur avec clé secrète
+Route::prefix('sc')->group(function () {
+    $sc = \App\Modules\SitesConnectes\PublicTrackerController::class;
+    Route::post('collect', [$sc, 'collect'])->middleware('throttle:sc-hit');
+    Route::post('form', [$sc, 'form'])->middleware('throttle:sc-form');
+    Route::post('v1/forms', [$sc, 'apiForm'])->middleware('throttle:120,1');
+    Route::post('v1/hits', [$sc, 'apiHit'])->middleware('throttle:600,1');
+});
+
 Route::middleware('installed')->group(function () {
 
     // ---------- Authentification ----------

@@ -10,6 +10,17 @@ class EvenementsModuleProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        // Fiche client modifiée par quelqu'un : les équipes des événements où il expose sont prévenues
+        \App\Modules\Core\Models\Partner::updated(function ($p) {
+            if (! auth()->id() || ! app()->bound('tenant') || ! app('tenant')->hasModule('evenements')) {
+                return;
+            }
+            $labels = ['name' => 'nom', 'email' => 'e-mail', 'phone' => 'téléphone', 'address' => 'adresse', 'city' => 'ville', 'notes' => 'notes', 'tax_id' => 'identifiant fiscal', 'contact_name' => 'contact'];
+            $fields = array_values(array_intersect_key($labels, $p->getChanges()));
+            if ($fields) {
+                rescue(fn () => app(EventService::class)->partnerChanged($p, $fields), null, false);
+            }
+        });
         // Paiement ou annulation d'une facture : la réservation est resynchronisée (montant payé à jour)
         SalesDocument::updated(function (SalesDocument $doc) {
             if (! $doc->wasChanged(['amount_paid', 'payment_status', 'status', 'number'])) {

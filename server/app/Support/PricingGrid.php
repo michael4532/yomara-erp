@@ -54,7 +54,7 @@ class PricingGrid
             'modules' => ['projets', 'feuilles_temps', 'planning', 'interventions', 'materiel', 'maintenance', 'flotte', 'helpdesk']],
         'marketing' => ['name' => 'Pack Marketing', 'icon' => 'campaign', 'discount' => 25,
             'description' => 'E-mailing et campagnes, SMS, WhatsApp, site vitrine, stratégie de contenus, réseaux sociaux, sondages, avis Google, veille concurrentielle, publicité et acquisition.',
-            'modules' => ['marketing', 'sms', 'whatsapp', 'sites', 'contenus', 'social', 'liens', 'questionnaires', 'avis_google', 'veille', 'acquisition']],
+            'modules' => ['marketing', 'sms', 'whatsapp', 'sites', 'sites_connectes', 'contenus', 'social', 'liens', 'questionnaires', 'avis_google', 'veille', 'acquisition']],
         'restaurant' => ['name' => 'Pack Restaurant', 'icon' => 'restaurant', 'discount' => 20,
             'description' => 'Caisse, salle et cuisine, stock des ingrédients, fidélité des clients.',
             'modules' => ['ventes', 'stock', 'pos', 'restaurant', 'fidelite']],

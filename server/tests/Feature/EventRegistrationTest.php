@@ -212,11 +212,17 @@ class EventRegistrationTest extends TestCase
         $this->assertStringContainsString('/espace', $bk['space_url']);
         $path = parse_url($bk['space_url'], PHP_URL_PATH);
         $opt = parse_url(Booking::find($b1)->toSyncArray()['space_url'], PHP_URL_PATH);
+        // Espace fermé tant que l'équipe ne l'a pas activé
+        $this->public();
+        $this->get($path)->assertForbidden()->assertSee('Accès suspendu');
+        foreach ([$b1, $b2] as $id) {
+            $api()->postJson("/api/evenements/bookings/$id/space", ['enabled' => true])->assertOk()->assertJsonPath('data.space_enabled', true);
+        }
         $this->public();
         $this->get(substr($path, 0, -7))->assertOk()->assertSee('Présenter mon entreprise');
         $this->get($path)->assertOk()->assertSee('Mon espace')->assertSee('Afficher ma fiche dans l');
         $this->post($path, ['tagline' => 'Bâtir durable', 'description' => 'Entreprise de BTP depuis 1998.', 'website' => 'btp-ivoire.ci', 'offer' => 'Devis gratuit sur le stand', 'sector' => 'Construction',
-            'published' => '1', 'logo' => UploadedFile::fake()->image('logo.png', 200, 200)])->assertRedirect($path);
+            'published' => '1', 'logo' => UploadedFile::fake()->image('logo.png', 200, 200)])->assertRedirect($path.'#fiche');
         $b = Booking::withoutGlobalScopes()->find($b2);
         $this->assertTrue($b->profile_published);
         $this->assertSame('https://btp-ivoire.ci', $b->profile['website']);

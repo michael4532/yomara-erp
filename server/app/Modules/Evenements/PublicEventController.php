@@ -27,6 +27,24 @@ class PublicEventController extends Controller
         return [$c, Event::find($e->id)];
     }
 
+    /** Événement trouvé par son lien, même sans page publique de réservation (espace exposant, programme). */
+    protected function loadAny(string $token): array
+    {
+        abort_unless(strlen($token) >= 32, 404);
+        $e = Event::withoutGlobalScopes()->where('public_token', $token)->whereNull('deleted_at')->first();
+        abort_unless($e, 404);
+        $c = Company::find($e->company_id);
+        abort_unless($c && $c->status !== 'suspended' && $c->hasModule('evenements'), 404);
+        app()->instance('tenant', $c);
+
+        return [$c, Event::find($e->id)];
+    }
+
+    protected function cur(Company $c, Event $e): string
+    {
+        return in_array($e->currency ?: $c->currency, ['XOF', 'XAF'], true) ? 'F CFA' : ($e->currency ?: $c->currency);
+    }
+
     public function show(string $token)
     {
         [$c, $e] = $this->load($token);
@@ -64,25 +82,95 @@ class PublicEventController extends Controller
     /** Espace de l'exposant / sponsor : il présente son entreprise (logo, texte, liens) pour l'annuaire de l'événement. */
     public function space(string $token, string $btoken)
     {
-        [$c, $e] = $this->load($token);
+        [$c, $e] = $this->loadAny($token);
         $b = $this->bookingFor($e, $btoken);
+        if (! $b->space_enabled) {
+            return response()->view('evenements.space_off', ['company' => $c, 'event' => $e, 'b' => $b], 403)->header('X-Robots-Tag', 'noindex');
+        }
+        $this->svc->touchSpaceLogin($b);
+        $a = $b->amounts($e);
+        $invoices = collect($b->invoices())->where('status', '!=', 'cancelled')->values();
+        $paid = round((float) $invoices->sum('amount_paid'), 2);
+        $packages = collect($b->items ?? [])->map(fn ($i) => $i['name'].($i['quantity'] > 1 ? ' × '.$i['quantity'] : ''))->all();
 
         return response()->view('evenements.space', ['company' => $c, 'event' => $e, 'b' => $b, 'p' => (array) $b->profile, 'logo' => $this->svc->logoUrl($b),
-            'codes' => $this->svc->spaceCodes($b), 'saved' => session('saved'), 'error' => session('error'), 'directory' => url('/salon/'.$token.'/exposants')])->header('X-Robots-Tag', 'noindex');
+            'codes' => $this->svc->spaceCodes($b), 'saved' => session('saved'), 'sent' => session('sent'), 'error' => session('error'),
+            'directory' => $e->public_enabled ? url('/salon/'.$token.'/exposants') : null,
+            'programme' => $e->program_public && ($e->program_pdf_path || \App\Modules\Evenements\Models\ProgramItem::where('event_id', $e->id)->exists()) ? url('/salon/'.$token.'/programme') : null,
+            'a' => $a, 'paid' => $paid, 'due' => max(0, round($a['total'] - $paid, 2)), 'invoices' => $invoices, 'payUrl' => $this->svc->payUrl($b), 'packages' => $packages,
+            'benefits' => $this->svc->benefits($b), 'messages' => $this->svc->messages($b), 'cur' => $this->cur($c, $e),
+            'categoryLabel' => \App\Modules\Evenements\EventAccess::LISTS[$b->category ?: 'exposant'] ?? 'Exposants',
+        ])->header('X-Robots-Tag', 'noindex')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function saveSpace(Request $r, string $token, string $btoken)
     {
-        [, $e] = $this->load($token);
+        [, $e] = $this->loadAny($token);
         $b = $this->bookingFor($e, $btoken);
+        abort_unless($b->space_enabled, 403);
         $r->validate(['logo' => 'nullable|file|max:2048', 'website' => 'max:300'] + array_fill_keys(EventService::PROFILE_FIELDS, 'nullable|string|max:4000'));
         try {
             $this->svc->saveProfile($b, $r->only(EventService::PROFILE_FIELDS), $r->file('logo'), $b->status === 'confirmed' ? $r->boolean('published') : false);
+            $b->logSyncChange('upsert');
+            $this->svc->shareActivity($b->fresh(), 'a complété sa fiche :', $r->file('logo') ? 'logo et informations' : 'informations', 'profile', $b->contact_name ?: $b->exhibitor_name);
         } catch (\DomainException $ex) {
             return back()->withInput()->with('error', $ex->getMessage());
         }
 
-        return redirect('/salon/'.$token.'/r/'.$btoken.'/espace')->with('saved', true);
+        return redirect('/salon/'.$token.'/r/'.$btoken.'/espace#fiche')->with('saved', true);
+    }
+
+    /** Message de l'exposant à l'équipe (assistance). */
+    public function spaceMessage(Request $r, string $token, string $btoken)
+    {
+        [, $e] = $this->loadAny($token);
+        $b = $this->bookingFor($e, $btoken);
+        abort_unless($b->space_enabled, 403);
+        $v = $r->validate(['body' => 'required|string|max:3000', 'website' => 'max:0'], ['body.required' => 'Écrivez votre message.']);
+        $this->svc->exhibitorMessage($b, trim($v['body']));
+
+        return redirect('/salon/'.$token.'/r/'.$btoken.'/espace#support')->with('sent', true);
+    }
+
+    /** Programme de l'événement pour les visiteurs (structuré et / ou PDF). */
+    public function programme(string $token)
+    {
+        [$c, $e] = $this->loadAny($token);
+        abort_unless($e->program_public && $e->status !== 'draft', 404);
+        $days = $this->svc->program($e);
+        abort_unless($days || $e->program_pdf_path, 404);
+
+        return response()->view('evenements.programme', ['company' => $c, 'event' => $e, 'days' => $days, 'kinds' => \App\Modules\Evenements\Models\ProgramItem::KINDS,
+            'pdf' => $e->program_pdf_path ? url('/salon/'.$token.'/programme.pdf') : null,
+            'ticketing' => $e->ticketing_enabled ? url('/billetterie/'.$token) : null,
+            'directory' => $e->public_enabled ? url('/salon/'.$token.'/exposants') : null]);
+    }
+
+    public function programmePdf(string $token)
+    {
+        [, $e] = $this->loadAny($token);
+        abort_unless($e->program_public && $e->status !== 'draft' && $e->program_pdf_path && \Illuminate\Support\Facades\Storage::disk('local')->exists($e->program_pdf_path), 404);
+
+        return response(\Illuminate\Support\Facades\Storage::disk('local')->get($e->program_pdf_path), 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="programme-'.\Illuminate\Support\Str::slug($e->name).'.pdf"', 'X-Robots-Tag' => 'noindex']);
+    }
+
+    /** Accès exposant : page de connexion (le lien personnel est renvoyé par e-mail ou WhatsApp). */
+    public function login(Request $r)
+    {
+        // Installation d'une seule société (chez le client) : ses couleurs ; plateforme partagée : nom du logiciel
+        $only = Company::query()->where('status', '!=', 'suspended')->limit(2)->get();
+        $company = $only->count() === 1 ? $only->first() : new Company(['name' => config('erp.name')]);
+
+        return response()->view('evenements.login', ['company' => $company, 'sent' => session('sent')])->header('X-Robots-Tag', 'noindex');
+    }
+
+    public function sendLogin(Request $r)
+    {
+        $v = $r->validate(['contact' => 'required|string|max:120', 'website' => 'max:0'], ['contact.required' => 'Indiquez votre e-mail ou votre téléphone.']);
+        rescue(fn () => $this->svc->resendLinks(trim($v['contact'])), null, true);
+
+        return redirect('/exposant')->with('sent', true);
     }
 
     /** Annuaire public des sponsors et exposants. */

@@ -34,7 +34,7 @@ class Ticket extends Model
     protected function casts(): array
     {
         return ['price' => 'float', 'valid_from' => 'date:Y-m-d', 'valid_to' => 'date:Y-m-d', 'reentry' => 'boolean', 'checked_in_at' => 'datetime',
-            'last_checkin_at' => 'datetime', 'checkins_count' => 'integer', 'version' => 'integer'];
+            'last_checkin_at' => 'datetime', 'checkins_count' => 'integer', 'version' => 'integer', 'gift_at' => 'datetime'];
     }
 
     public static function syncRules(): array
@@ -118,6 +118,7 @@ class Ticket extends Model
     {
         return $this->toArray() + ['code' => $this->code, 'token' => $this->token, 'price' => $this->price, 'order_id' => $this->order_id,
             'valid_from' => $this->valid_from?->toDateString(), 'valid_to' => $this->valid_to?->toDateString(), 'reentry' => $this->reentry,
-            'checked_in_at' => $this->checked_in_at?->toIso8601String(), 'last_checkin_at' => $this->last_checkin_at?->toIso8601String(), 'checkins_count' => $this->checkins_count];
+            'checked_in_at' => $this->checked_in_at?->toIso8601String(), 'last_checkin_at' => $this->last_checkin_at?->toIso8601String(), 'checkins_count' => $this->checkins_count,
+            'gift_at' => $this->gift_at?->toIso8601String(), 'gift_gate' => $this->gift_gate];
     }
 }

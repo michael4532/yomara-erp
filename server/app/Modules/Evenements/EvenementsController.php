@@ -24,6 +24,108 @@ class EvenementsController extends Controller
         }
     }
 
+    /** Réservation visible / modifiable par l'utilisateur (événements réservés à l'équipe). */
+    private function booking(string $id, bool $edit = false): Booking
+    {
+        $b = Booking::findOrFail($id);
+        $u = auth()->user();
+        abort_unless(EventAccess::canSee($b, $u), 404);
+        if ($edit && ! EventAccess::canEdit($b, $u)) {
+            abort(response()->json(['message' => 'Vous ne pouvez pas modifier cette fiche : demandez au responsable de l\'événement de vous l\'attribuer.'], 403));
+        }
+
+        return $b;
+    }
+
+    public function activity(string $id)
+    {
+        $e = Event::findOrFail($id);
+
+        return ['data' => $this->svc->activity($e, null, auth()->user())];
+    }
+
+    public function bookingActivity(string $id)
+    {
+        $b = $this->booking($id);
+
+        return ['data' => ['activity' => $this->svc->activity(Event::findOrFail($b->event_id), $b, auth()->user(), 300), 'messages' => $this->svc->messages($b),
+            'space_url' => $this->svc->spaceUrl($b), 'benefits' => $this->svc->benefits($b)]];
+    }
+
+    public function spaceAccess(Request $r, string $id)
+    {
+        $v = $r->validate(['enabled' => 'required|boolean', 'channels' => 'nullable|array', 'channels.*' => 'in:email,whatsapp,sms']);
+        $b = $this->booking($id, true);
+
+        return $this->guard(function () use ($b, $v) {
+            $res = $this->svc->setSpaceAccess($b, (bool) $v['enabled'], $v['channels'] ?? []);
+
+            return ['data' => $res['booking']->toSyncArray(), 'sent' => $res['sent'], 'url' => $res['url']];
+        });
+    }
+
+    public function spaceSend(Request $r, string $id)
+    {
+        $v = $r->validate(['channels' => 'required|array|min:1', 'channels.*' => 'in:email,whatsapp,sms']);
+        $b = $this->booking($id, true);
+        if (! $b->space_enabled) {
+            return response()->json(['message' => 'Activez d\'abord l\'espace exposant.'], 422);
+        }
+        $sent = $this->svc->sendSpaceAccess($b, $v['channels']);
+        if (! $sent) {
+            return response()->json(['message' => 'Aucun envoi possible : vérifiez l\'e-mail ou le téléphone du contact et les canaux configurés (e-mail, WhatsApp).'], 422);
+        }
+
+        return ['data' => $b->fresh()->toSyncArray(), 'sent' => $sent];
+    }
+
+    public function reply(Request $r, string $id)
+    {
+        $v = $r->validate(['body' => 'required|string|max:5000']);
+        $b = $this->booking($id, true);
+        $this->svc->teamReply($b, trim($v['body']));
+
+        return ['data' => $b->fresh()->toSyncArray(), 'messages' => $this->svc->messages($b)];
+    }
+
+    public function markRead(string $id)
+    {
+        $b = $this->booking($id);
+        if ($b->unread_messages) {
+            $b->forceFill(['unread_messages' => 0])->save();
+        }
+
+        return ['data' => $b->fresh()->toSyncArray()];
+    }
+
+    public function benefit(Request $r, string $id)
+    {
+        $v = $r->validate(['key' => 'required|string|max:20', 'done' => 'required|boolean']);
+        $b = $this->booking($id, true);
+
+        return $this->guard(fn () => ['data' => $this->svc->setBenefit($b, $v['key'], (bool) $v['done'])->toSyncArray()]);
+    }
+
+    public function programPdf(Request $r, string $id)
+    {
+        $e = Event::findOrFail($id);
+        if (! EventAccess::canProgram($e, auth()->user())) {
+            return response()->json(['message' => 'Seuls le créateur de l\'événement, le responsable et les personnes désignées modifient le programme.'], 403);
+        }
+        $r->validate(['file' => 'nullable|file|max:15360']);
+
+        return $this->guard(fn () => ['data' => $this->svc->savePdf($e, $r->file('file'))->toSyncArray()]);
+    }
+
+    /** Personnes de la société qui peuvent faire partie de l'équipe (droits Événements). */
+    public function teamUsers()
+    {
+        return ['data' => \App\Models\User::where('company_id', app('tenant')->id)->where('is_active', true)->orderBy('name')->get()
+            ->filter(fn ($u) => $u->hasPermission(Booking::$viewPermission))
+            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'lead' => $u->hasPermission('evenements.manage'),
+                'can_edit' => $u->hasPermission(Booking::$managePermission)])->values()];
+    }
+
     public function stats(string $id)
     {
         return ['data' => $this->svc->stats(Event::findOrFail($id))];
@@ -31,12 +133,14 @@ class EvenementsController extends Controller
 
     public function invoiceBalance(string $id)
     {
+        $this->booking($id, true);
+
         return $this->guard(fn () => ['data' => $this->svc->invoiceBalance(Booking::findOrFail($id))->fresh('lines')->toSyncArray(), 'booking' => Booking::find($id)->toSyncArray()]);
     }
 
     public function checkin(Request $r, string $id)
     {
-        $b = Booking::findOrFail($id);
+        $b = $this->booking($id, true);
         if ($b->status !== 'confirmed') {
             return response()->json(['message' => 'Seul un exposant confirmé peut être accueilli.'], 422);
         }
@@ -99,7 +203,7 @@ class EvenementsController extends Controller
     public function markPaid(Request $r, string $id)
     {
         $v = $r->validate(['method' => 'required|in:cash,mobile_money,bank_transfer,cheque,card,other', 'reference' => 'nullable|string|max:100']);
-        $b = Booking::findOrFail($id);
+        $b = $this->booking($id, true);
 
         return $this->guard(fn () => ['data' => ['amount' => $this->svc->markPaid($b, $v['method'], $v['reference'] ?? null), 'booking' => $b->fresh()->toSyncArray()]]);
     }
@@ -107,9 +211,14 @@ class EvenementsController extends Controller
     /** Fiche exposant / sponsor saisie par l'équipe (même contenu que l'espace en ligne de l'exposant). */
     public function profile(Request $r, string $id)
     {
-        $b = Booking::findOrFail($id);
+        $b = $this->booking($id, true);
         $r->validate(['logo' => 'nullable|file|max:2048', 'published' => 'nullable|boolean'] + array_fill_keys(EventService::PROFILE_FIELDS, 'nullable|string|max:4000'));
 
-        return $this->guard(fn () => ['data' => $this->svc->saveProfile($b, $r->only(EventService::PROFILE_FIELDS), $r->file('logo'), $r->has('published') ? $r->boolean('published') : null)->toSyncArray()]);
+        return $this->guard(function () use ($b, $r) {
+            $saved = $this->svc->saveProfile($b, $r->only(EventService::PROFILE_FIELDS), $r->file('logo'), $r->has('published') ? $r->boolean('published') : null);
+            $this->svc->shareActivity($saved, 'a mis à jour la fiche de', $r->file('logo') ? 'logo et présentation' : 'présentation', 'profile');
+
+            return ['data' => $saved->toSyncArray()];
+        });
     }
 }

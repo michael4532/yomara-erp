@@ -211,8 +211,8 @@ class EventService
     public function notifyStaff(Booking $b, string $title, bool $excludeActor = true): void
     {
         $company = app('tenant');
-        $users = User::where('company_id', $company->id)->where('is_active', true)->get()->filter(fn ($u) => $u->hasPermission('evenements.manage') || $u->hasPermission('evenements.sell'))->pluck('id');
         $e = $b->event;
+        $users = User::where('company_id', $company->id)->where('is_active', true)->get()->filter(fn ($u) => ($u->hasPermission('evenements.manage') || $u->hasPermission('evenements.sell')) && EventAccess::canSee($b, $u, $e))->pluck('id');
         AppNotification::send($company->id, $users, 'event_booking', $title.' : '.($b->exhibitor_name ?: $b->partner_name),
             trim($b->number.' · '.($e?->name ?? '').' · '.$this->spaceCodes($b)), 'evenements', $b->id, $excludeActor ? auth()->id() : null);
     }
@@ -406,6 +406,298 @@ class EventService
         usort($out['sponsors'], fn ($a, $b) => $b['tier_price'] <=> $a['tier_price']);
 
         return $out;
+    }
+
+
+    // ------------------------------------------------------------------ avantages des formules
+
+    /** Avantages de la réservation (formules et options), avec ceux déjà livrés. */
+    public function benefits(Booking $b): array
+    {
+        $ids = collect($b->items ?? [])->pluck('package_id')->filter()->unique()->values()->all();
+        if (! $ids) {
+            return [];
+        }
+        $done = (array) ($b->benefits_done ?? []);
+        $out = [];
+        foreach (Package::withoutGlobalScopes()->where('company_id', $b->company_id)->whereIn('id', $ids)->orderBy('sort')->get() as $p) {
+            foreach ((array) ($p->benefits ?? []) as $text) {
+                $key = substr(md5($p->id.'|'.$text), 0, 12);
+                $d = $done[$key] ?? null;
+                $out[] = ['key' => $key, 'package' => $p->name, 'text' => $text, 'done' => (bool) $d, 'done_at' => $d['at'] ?? null, 'done_by' => $d['by'] ?? null];
+            }
+        }
+
+        return $out;
+    }
+
+    public function setBenefit(Booking $b, string $key, bool $done): Booking
+    {
+        $item = collect($this->benefits($b))->firstWhere('key', $key);
+        if (! $item) {
+            throw new \DomainException('Avantage introuvable pour cette réservation.');
+        }
+        $all = (array) ($b->benefits_done ?? []);
+        if ($done) {
+            $all[$key] = ['at' => now()->toIso8601String(), 'by' => auth()->user()?->name];
+        } else {
+            unset($all[$key]);
+        }
+        $b->forceFill(['benefits_done' => $all ?: null])->save();
+        $this->shareActivity($b, $done ? 'a livré l\'avantage' : 'a remis à faire l\'avantage', '« '.$item['text'].' » ('.$item['package'].')', 'benefit');
+
+        return $b->fresh();
+    }
+
+    // ------------------------------------------------------------------ fil d'activité et notifications
+
+    public function log(Booking|Event $target, string $type, ?string $body = null, ?string $actor = null, ?int $userId = null): void
+    {
+        $isBooking = $target instanceof Booking;
+        \Illuminate\Support\Facades\DB::table('ev_activity')->insert([
+            'company_id' => $target->company_id, 'event_id' => $isBooking ? $target->event_id : $target->id, 'booking_id' => $isBooking ? $target->id : null,
+            'user_id' => $userId ?? auth()->id(), 'actor' => mb_substr((string) ($actor ?? auth()->user()?->name), 0, 160) ?: null, 'type' => $type,
+            'body' => $body !== null ? mb_substr($body, 0, 5000) : null, 'created_at' => now(),
+        ]);
+    }
+
+    public static function listLabel(?string $category): string
+    {
+        return ['exposant' => 'l\'exposant', 'sponsor' => 'le sponsor', 'partenaire' => 'le partenaire', 'client' => 'le client'][$category ?: 'exposant'] ?? 'l\'exposant';
+    }
+
+    /**
+     * Une personne agit sur une fiche partagée : inscrit au fil d'activité et prévient tous ceux qui voient la fiche.
+     * Ex. : « Awa a modifié l'exposant SOTRA : emplacements, remise ».
+     */
+    public function shareActivity(Booking $b, string $verb, ?string $detail = null, string $type = 'update', ?string $actor = null): void
+    {
+        $actor ??= auth()->user()?->name ?? 'Quelqu\'un';
+        $name = $b->exhibitor_name ?: $b->partner_name ?: $b->number;
+        $title = $actor.' '.$verb.' '.self::listLabel($b->category).' '.$name;
+        $this->log($b, $type, trim($verb.($detail ? ' : '.$detail : '')), $actor);
+        $e = Event::withoutGlobalScopes()->find($b->event_id);
+        AppNotification::send($b->company_id, EventAccess::audience($b, $e), 'event_activity', $title, trim(($detail ? $detail.' · ' : '').($e?->name ?? '')), 'evenements', $b->id, auth()->id());
+    }
+
+    /** Fil d'activité d'une réservation, ou de tout l'événement (fiches visibles par l'utilisateur). */
+    public function activity(Event $e, ?Booking $b, \App\Models\User $u, int $limit = 200): array
+    {
+        $q = \Illuminate\Support\Facades\DB::table('ev_activity')->where('company_id', $e->company_id)->where('event_id', $e->id)->orderByDesc('id')->limit($limit);
+        if ($b) {
+            $q->where('booking_id', $b->id);
+        } else {
+            $lists = EventAccess::lists($e, $u);
+            if ($lists !== null) {
+                $q->where(fn ($w) => $w->whereNull('booking_id')->orWhereIn('booking_id', Booking::where('event_id', $e->id)->whereIn('category', $lists ?: ['-'])->select('id')));
+            }
+        }
+        $names = Booking::where('event_id', $e->id)->get(['id', 'exhibitor_name', 'partner_name', 'number'])->keyBy('id');
+
+        return $q->get()->map(fn ($r) => ['id' => $r->id, 'booking_id' => $r->booking_id, 'type' => $r->type, 'actor' => $r->actor, 'user_id' => $r->user_id, 'body' => $r->body,
+            'at' => \Illuminate\Support\Carbon::parse($r->created_at)->toIso8601String(),
+            'target' => $r->booking_id ? ($names[$r->booking_id]->exhibitor_name ?? $names[$r->booking_id]->partner_name ?? $names[$r->booking_id]->number ?? null) : null])->all();
+    }
+
+    /** Fiche client modifiée : les équipes des événements en cours où il expose sont prévenues. */
+    public function partnerChanged(\App\Modules\Core\Models\Partner $p, array $fields): void
+    {
+        $events = Event::where('end_date', '>=', now()->subDays(30)->toDateString())->whereNotIn('status', ['cancelled'])->pluck('id');
+        foreach (Booking::whereIn('event_id', $events)->where('partner_id', $p->id)->whereIn('status', Booking::ACTIVE)->get() as $b) {
+            $this->shareActivity($b, 'a mis à jour la fiche client de', implode(', ', $fields), 'partner');
+        }
+    }
+
+    // ------------------------------------------------------------------ espace exposant : accès
+
+    public function spaceUrl(Booking $b): ?string
+    {
+        $e = Event::withoutGlobalScopes()->find($b->event_id);
+
+        return $e?->public_token && $b->public_token ? url('/salon/'.$e->public_token.'/r/'.$b->public_token.'/espace') : null;
+    }
+
+    /** Active (et envoie les accès) ou suspend l'espace de l'exposant. */
+    public function setSpaceAccess(Booking $b, bool $enabled, array $channels = []): array
+    {
+        if ($enabled && ! in_array($b->status, Booking::ACTIVE, true)) {
+            throw new \DomainException('Seule une réservation en cours (option ou confirmée) peut avoir un espace exposant.');
+        }
+        $changed = (bool) $b->space_enabled !== $enabled;
+        $b->forceFill(['space_enabled' => $enabled])->save();
+        if ($changed) {
+            $this->shareActivity($b, $enabled ? 'a activé l\'espace exposant de' : 'a suspendu l\'espace exposant de', null, $enabled ? 'access_on' : 'access_off');
+        }
+        $sent = [];
+        if ($enabled && $channels) {
+            $sent = $this->sendSpaceAccess($b, $channels);
+        }
+
+        return ['booking' => $b->fresh(), 'sent' => $sent, 'url' => $this->spaceUrl($b)];
+    }
+
+    public function sendSpaceAccess(Booking $b, array $channels): array
+    {
+        $company = app('tenant');
+        $e = Event::find($b->event_id);
+        $url = $this->spaceUrl($b);
+        $login = url('/exposant');
+        $messaging = app(\App\Messaging\MessagingService::class);
+        $available = $messaging->available($company);
+        $name = $b->contact_name ?: $b->exhibitor_name;
+        $text = "Bonjour $name, {$company->name} vous ouvre votre espace exposant pour « {$e->name} » : montant réglé, avantages de votre formule, fiche de votre entreprise et logo, programme et assistance.\n$url\n\nLien perdu ? Recevez-le à nouveau sur $login avec votre e-mail ou votre téléphone.";
+        $sent = [];
+        foreach (array_unique($channels) as $ch) {
+            $to = $ch === 'email' ? $b->contact_email : $b->contact_phone;
+            if (! $to || empty($available[$ch])) {
+                continue;
+            }
+            $msg = $ch === 'email'
+                ? new \App\Messaging\Message(to: $to, toName: $name, subject: 'Votre espace exposant — '.$e->name, html: $this->spaceEmailHtml($company, $e, $b, $url, $login), text: $text, replyTo: $company->email)
+                : new \App\Messaging\Message(to: $to, toName: $name, text: $text);
+            try {
+                $messaging->send($company, $ch, $msg, 'ev-space:'.$b->id);
+                $sent[] = $ch;
+            } catch (\Throwable $ex) {
+                report($ex);
+            }
+        }
+        if ($sent) {
+            $b->forceFill(['space_invited_at' => now(), 'space_invited_via' => implode(',', $sent)])->save();
+            $this->log($b, 'invite', 'Accès envoyés par '.implode(' et ', array_map(fn ($c) => ['email' => 'e-mail', 'whatsapp' => 'WhatsApp', 'sms' => 'SMS'][$c] ?? $c, $sent)));
+        }
+
+        return $sent;
+    }
+
+    protected function spaceEmailHtml(Company $company, Event $e, Booking $b, string $url, string $login): string
+    {
+        $n = e($b->contact_name ?: $b->exhibitor_name);
+        $ev = e($e->name);
+        $co = e($company->name);
+        $dates = e($e->start_date->format('d/m/Y').($e->end_date->ne($e->start_date) ? ' au '.$e->end_date->format('d/m/Y') : '').($e->venue ? ' · '.$e->venue : ''));
+        $u = e($url);
+        $l = e($login);
+
+        return <<<HTML
+<div style="font-family:Arial,sans-serif;max-width:540px;margin:auto;color:#0B1B3A">
+  <h2 style="margin:0 0 6px">Bonjour $n,</h2>
+  <p style="color:#5B6B85;margin:0 0 14px">$ev — $dates</p>
+  <p style="line-height:1.5">$co vous ouvre votre <b>espace exposant</b>. Vous y retrouvez le montant réglé, les avantages de votre formule, la fiche de votre entreprise à compléter (logo, présentation, contacts), le programme de l'événement et l'assistance.</p>
+  <p style="margin:24px 0"><a href="$u" style="background:#1F6FEB;color:#fff;padding:14px 22px;border-radius:10px;text-decoration:none;font-weight:bold">Ouvrir mon espace exposant</a></p>
+  <p style="color:#5B6B85;font-size:13px">Aucun mot de passe : ce lien vous est personnel, ne le transférez pas. Lien perdu ? Recevez-le à nouveau sur <a href="$l">$l</a> avec votre e-mail ou votre téléphone.</p>
+  <p style="color:#5B6B85;font-size:13px">$co</p>
+</div>
+HTML;
+    }
+
+    /** Une « connexion » de l'exposant à son espace par tranche de 30 minutes. */
+    public function touchSpaceLogin(Booking $b): void
+    {
+        if (! $b->space_last_login_at || $b->space_last_login_at->lt(now()->subMinutes(30))) {
+            $b->forceFill(['space_last_login_at' => now(), 'space_login_count' => (int) $b->space_login_count + 1])->saveQuietly();
+            $b->logSyncChange('upsert');
+            $this->log($b, 'login', null, $b->contact_name ?: $b->exhibitor_name, 0);
+        }
+    }
+
+    // ------------------------------------------------------------------ espace exposant : support
+
+    public function messages(Booking $b): array
+    {
+        return \Illuminate\Support\Facades\DB::table('ev_activity')->where('booking_id', $b->id)->whereIn('type', ['message', 'reply'])->orderBy('id')->get()
+            ->map(fn ($r) => ['id' => $r->id, 'from' => $r->type === 'message' ? 'exhibitor' : 'team', 'actor' => $r->actor, 'body' => $r->body,
+                'at' => \Illuminate\Support\Carbon::parse($r->created_at)->toIso8601String()])->all();
+    }
+
+    /** Message de l'exposant depuis son espace : l'équipe qui suit la fiche est prévenue. */
+    public function exhibitorMessage(Booking $b, string $body): void
+    {
+        $actor = $b->contact_name ?: $b->exhibitor_name;
+        $this->log($b, 'message', $body, $actor, 0);
+        $b->forceFill(['unread_messages' => (int) $b->unread_messages + 1])->save();
+        $e = Event::find($b->event_id);
+        AppNotification::send($b->company_id, EventAccess::audience($b, $e), 'event_support', 'Message de '.($b->exhibitor_name ?: $actor).' (espace exposant)',
+            \Illuminate\Support\Str::limit($body, 160).' · '.($e?->name ?? ''), 'evenements', $b->id);
+    }
+
+    /** Réponse de l'équipe : visible dans l'espace et envoyée par e-mail / WhatsApp si possible. */
+    public function teamReply(Booking $b, string $body): void
+    {
+        $this->log($b, 'reply', $body);
+        $b->forceFill(['unread_messages' => 0])->save();
+        $e = Event::find($b->event_id);
+        AppNotification::send($b->company_id, EventAccess::audience($b, $e), 'event_activity', (auth()->user()?->name ?? 'L\'équipe').' a répondu à '.self::listLabel($b->category).' '.($b->exhibitor_name ?: $b->partner_name),
+            \Illuminate\Support\Str::limit($body, 140).' · '.$e->name, 'evenements', $b->id, auth()->id());
+        $company = app('tenant');
+        $url = $this->spaceUrl($b);
+        $messaging = app(\App\Messaging\MessagingService::class);
+        $available = $messaging->available($company);
+        $text = 'Réponse de '.$company->name.' ('.$e->name.") :\n\n".$body."\n\nVotre espace : ".$url;
+        foreach (['email' => $b->contact_email, 'whatsapp' => $b->contact_phone] as $ch => $to) {
+            if ($to && ! empty($available[$ch]) && $b->space_enabled) {
+                rescue(fn () => $messaging->send($company, $ch, $ch === 'email'
+                    ? new \App\Messaging\Message(to: $to, subject: 'Réponse à votre message — '.$e->name, html: nl2br(e($text)), text: $text, replyTo: $company->email)
+                    : new \App\Messaging\Message(to: $to, text: $text), 'ev-space:'.$b->id), null, false);
+                break;
+            }
+        }
+    }
+
+    /** Lien perdu : renvoie le lien des espaces actifs liés à cet e-mail ou ce numéro (réponse identique dans tous les cas). */
+    public function resendLinks(string $contact): void
+    {
+        $isEmail = str_contains($contact, '@');
+        $digits = preg_replace('/\D/', '', $contact);
+        if (! $isEmail && strlen($digits) < 8) {
+            return;
+        }
+        $q = Booking::withoutGlobalScopes()->where('space_enabled', true)->whereIn('status', Booking::ACTIVE)->whereNull('deleted_at');
+        $isEmail ? $q->whereRaw('lower(contact_email) = ?', [mb_strtolower($contact)]) : $q->where('contact_phone', 'like', '%'.implode('%', str_split(substr($digits, -6))));
+        foreach ($q->limit(30)->get() as $b) {
+            if (! $isEmail && substr(preg_replace('/\D/', '', (string) $b->contact_phone), -8) !== substr($digits, -8)) {
+                continue;
+            }
+            $c = Company::find($b->company_id);
+            if (! $c || ! $c->hasModule('evenements')) {
+                continue;
+            }
+            app()->instance('tenant', $c);
+            $b = Booking::find($b->id);
+            $ev = Event::find($b->event_id);
+            if (! $ev || in_array($ev->status, ['done', 'cancelled'], true) && $ev->end_date->lt(now()->subDays(60))) {
+                continue;
+            }
+            $this->sendSpaceAccess($b, [$isEmail ? 'email' : 'whatsapp']);
+        }
+    }
+
+    // ------------------------------------------------------------------ programme
+
+    public function savePdf(Event $e, ?\Illuminate\Http\UploadedFile $f): Event
+    {
+        if ($f) {
+            if (strtolower($f->getClientOriginalExtension()) !== 'pdf' || $f->getSize() > 15 * 1024 * 1024) {
+                throw new \DomainException('Programme : fichier PDF de 15 Mo au plus.');
+            }
+            $path = 'events/'.$e->company_id.'/programme-'.$e->id.'.pdf';
+            \Illuminate\Support\Facades\Storage::disk('local')->put($path, (string) file_get_contents($f->getRealPath()));
+            $e->forceFill(['program_pdf_path' => $path, 'program_pdf_name' => mb_substr($f->getClientOriginalName(), 0, 250)])->save();
+        } else {
+            if ($e->program_pdf_path) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($e->program_pdf_path);
+            }
+            $e->forceFill(['program_pdf_path' => null, 'program_pdf_name' => null])->save();
+        }
+        $this->log($e, 'program', $f ? 'Programme PDF déposé' : 'Programme PDF retiré');
+
+        return $e->fresh();
+    }
+
+    public function program(Event $e): array
+    {
+        return \App\Modules\Evenements\Models\ProgramItem::where('event_id', $e->id)->orderBy('day')->orderByRaw('coalesce(start_time, \'99:99\')')->orderBy('sort')->get()
+            ->groupBy(fn ($i) => $i->day->toDateString())->all();
     }
 
     // ------------------------------------------------------------------ page publique

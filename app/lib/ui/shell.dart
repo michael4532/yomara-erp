@@ -112,6 +112,7 @@ import 'screens/backups_screen.dart';
 import 'screens/contenus_screen.dart';
 import 'screens/social_screen.dart';
 import 'screens/liens_screen.dart';
+import 'screens/sites_connectes_screen.dart';
 import 'screens/pdf_tools_screen.dart';
 import '../i18n/language_picker.dart';
 import 'screens/activite_screen.dart';
@@ -304,6 +305,8 @@ class _AppShellState extends State<AppShell> {
       NavItem('veille', tr('Veille concurrentielle'), Icons.radar, (_) => const VeilleScreen(), section: 'Commerce'),
     if (s.hasModule('social') && ['social.view', 'social.manage', 'social.publish', 'social.accounts'].any(s.can))
       NavItem('social', tr('Réseaux sociaux'), Icons.share_outlined, (_) => const SocialScreen(), section: 'Commerce'),
+    if (s.hasModule('sites_connectes') && ['sites_connectes.view', 'sites_connectes.manage'].any(s.can))
+      NavItem('sites_connectes', tr('Sites connectés'), Icons.travel_explore, (_) => const SitesConnectesScreen(), section: 'Commerce'),
     if (s.hasModule('liens') && ['liens.view', 'liens.manage'].any(s.can))
       NavItem('liens', tr('Liens & QR codes'), Icons.link, (_) => const LiensScreen(), section: 'Commerce'),
     if (s.hasModule('pdf') && s.can('pdf.use')) NavItem('pdf', tr('Outils PDF'), Icons.picture_as_pdf_outlined, (_) => const PdfToolsScreen(), section: 'Commerce'),

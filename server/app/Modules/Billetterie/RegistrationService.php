@@ -451,7 +451,7 @@ class RegistrationService
                 'comments' => $fb->whereNotNull('comment')->take(50)->map(fn ($f) => ['name' => $f->name, 'rating' => $f->rating, 'nps' => $f->nps, 'comment' => $f->comment, 'date' => Carbon::parse($f->created_at)->toDateString()])->values()->all(),
                 'requested_at' => $e->feedback_sent_at?->toIso8601String(),
             ],
-            'checkins_by_hour' => Checkin::where('event_id', $e->id)->where('result', 'ok')->get()->groupBy(fn ($x) => $x->scanned_at->format('Y-m-d H:00'))->map->count()->sortKeys()->all(),
+            'checkins_by_hour' => Checkin::where('event_id', $e->id)->where('purpose', 'entry')->where('result', 'ok')->get()->groupBy(fn ($x) => $x->scanned_at->format('Y-m-d H:00'))->map->count()->sortKeys()->all(),
         ];
     }
 
@@ -483,7 +483,7 @@ class RegistrationService
         $visitorKinds = ['visitor', 'vip', 'press'];
         $tickets = Ticket::where('event_id', $e->id)->where('status', 'valid')->get(['id', 'kind', 'order_id', 'checked_in_at']);
         $kindOf = $tickets->pluck('kind', 'id');
-        $checks = Checkin::where('event_id', $e->id)->orderBy('scanned_at')->get(['ticket_id', 'scanned_at', 'gate', 'result']);
+        $checks = Checkin::where('event_id', $e->id)->where('purpose', 'entry')->orderBy('scanned_at')->get(['ticket_id', 'scanned_at', 'gate', 'result']);
         $ok = $checks->where('result', 'ok')->filter(fn ($c) => $c->ticket_id);
 
         // jours : ceux de l'événement, plus tout jour qui a des données
@@ -670,7 +670,7 @@ class RegistrationService
         $tickets = Ticket::where('event_id', $e->id)->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->orderBy('code')->get();
         $orders = TicketOrder::whereIn('id', $tickets->pluck('order_id')->filter()->unique())->get()->keyBy('id');
         $types = TicketType::where('event_id', $e->id)->pluck('name', 'id');
-        $presence = Checkin::where('event_id', $e->id)->where('result', 'ok')->whereIn('ticket_id', $tickets->pluck('id'))->get(['ticket_id', 'scanned_at'])
+        $presence = Checkin::where('event_id', $e->id)->where('purpose', 'entry')->where('result', 'ok')->whereIn('ticket_id', $tickets->pluck('id'))->get(['ticket_id', 'scanned_at'])
             ->groupBy('ticket_id')->map(fn ($g) => $g->map(fn ($c) => self::day($c->scanned_at))->unique()->sort()->values());
         $head = ['Numéro', 'Catégorie', 'Tarif', 'Statut', 'Nom', 'Société', 'Téléphone', 'E-mail', 'Fonction', 'Ville', 'Pays', 'Connu par'];
         foreach ($form['questions'] as $q) {
@@ -707,7 +707,7 @@ class RegistrationService
         $orders = TicketOrder::where('event_id', $e->id)->where('status', '!=', 'cancelled')->get()->sortBy(fn ($o) => ($o->registered_at ?? $o->created_at)->timestamp);
         $tickets = Ticket::where('event_id', $e->id)->get(['id', 'order_id', 'code']);
         $byOrder = $tickets->groupBy('order_id');
-        $presence = Checkin::where('event_id', $e->id)->where('result', 'ok')->whereNotNull('ticket_id')->get(['ticket_id', 'scanned_at'])
+        $presence = Checkin::where('event_id', $e->id)->where('purpose', 'entry')->where('result', 'ok')->whereNotNull('ticket_id')->get(['ticket_id', 'scanned_at'])
             ->groupBy('ticket_id')->map(fn ($g) => $g->map(fn ($c) => self::day($c->scanned_at))->unique()->sort()->values());
         $head = ['Date d\'inscription', 'Heure', 'Canal', 'Borne', 'Nom', 'Téléphone', 'E-mail', 'Société', 'Fonction', 'Ville', 'Pays', 'Connu par'];
         foreach ($form['questions'] as $q) {

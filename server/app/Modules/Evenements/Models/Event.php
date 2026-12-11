@@ -24,7 +24,7 @@ class Event extends Model
     public const STATUSES = ['draft' => 'Préparation', 'open' => 'Ventes ouvertes', 'closed' => 'Ventes closes', 'done' => 'Terminé', 'cancelled' => 'Annulé'];
 
     protected $fillable = ['name', 'venue', 'city', 'start_date', 'end_date', 'status', 'description', 'plan_cols', 'plan_rows', 'categories', 'currency',
-        'tax_rate', 'deposit_percent', 'balance_days', 'option_days', 'public_enabled', 'terms', 'online_deposit', 'ticketing_enabled', 'capacity', 'registration', 'feedback_enabled'];
+        'tax_rate', 'deposit_percent', 'balance_days', 'option_days', 'public_enabled', 'terms', 'online_deposit', 'ticketing_enabled', 'capacity', 'registration', 'feedback_enabled', 'restricted', 'team', 'program_public'];
 
     protected $attributes = ['status' => 'draft', 'plan_cols' => 24, 'plan_rows' => 14, 'tax_rate' => 18, 'deposit_percent' => 50, 'balance_days' => 15, 'option_days' => 7, 'public_enabled' => false];
 
@@ -34,7 +34,8 @@ class Event extends Model
     {
         return ['start_date' => 'date:Y-m-d', 'end_date' => 'date:Y-m-d', 'categories' => 'array', 'public_enabled' => 'boolean', 'plan_cols' => 'integer', 'plan_rows' => 'integer',
             'tax_rate' => 'float', 'deposit_percent' => 'float', 'balance_days' => 'integer', 'option_days' => 'integer', 'version' => 'integer',
-            'online_deposit' => 'boolean', 'ticketing_enabled' => 'boolean', 'capacity' => 'integer', 'registration' => 'array', 'feedback_enabled' => 'boolean', 'feedback_sent_at' => 'datetime'];
+            'online_deposit' => 'boolean', 'ticketing_enabled' => 'boolean', 'capacity' => 'integer', 'registration' => 'array', 'feedback_enabled' => 'boolean', 'feedback_sent_at' => 'datetime',
+            'restricted' => 'boolean', 'team' => 'array', 'program_public' => 'boolean', 'created_by' => 'integer'];
     }
 
     public static function syncRules(): array
@@ -72,6 +73,14 @@ class Event extends Model
             'registration.consent_text' => 'nullable|string|max:500',
             'registration.confirmation_message' => 'nullable|string|max:1000',
             'feedback_enabled' => 'boolean',
+            'restricted' => 'boolean',
+            'team' => 'nullable|array|max:100',
+            'team.*.user_id' => 'required|integer',
+            'team.*.lists' => 'nullable|array',
+            'team.*.lists.*' => 'in:'.implode(',', array_keys(\App\Modules\Evenements\EventAccess::LISTS)),
+            'team.*.edit' => 'nullable|boolean',
+            'team.*.program' => 'nullable|boolean',
+            'program_public' => 'boolean',
         ];
     }
 
@@ -91,6 +100,24 @@ class Event extends Model
         if (! $this->public_token) {
             $this->public_token = Str::random(40);
         }
+        if ($creating && ! $this->created_by) {
+            $this->created_by = auth()->id();
+        }
+        if (array_key_exists('team', $data)) {
+            $ids = \App\Models\User::where('company_id', app('tenant')->id)->pluck('id')->map(fn ($i) => (int) $i)->all();
+            $team = [];
+            foreach ((array) $data['team'] as $m) {
+                $uid = (int) ($m['user_id'] ?? 0);
+                if (! in_array($uid, $ids, true) || isset($team[$uid])) {
+                    continue;
+                }
+                $lists = array_values(array_intersect(array_keys(\App\Modules\Evenements\EventAccess::LISTS), (array) ($m['lists'] ?? array_keys(\App\Modules\Evenements\EventAccess::LISTS))));
+                $team[$uid] = ['user_id' => $uid, 'lists' => $lists, 'edit' => (bool) ($m['edit'] ?? false), 'program' => (bool) ($m['program'] ?? false)];
+            }
+            $data['team'] = array_values($team);
+        }
+        $this->accessChanged = ! $creating && ((array_key_exists('team', $data) && $data['team'] != ($this->team ?? []))
+            || (array_key_exists('restricted', $data) && (bool) $data['restricted'] !== (bool) $this->restricted));
         if (array_key_exists('registration', $data)) {
             $data['registration'] = $data['registration'] ? \App\Modules\Billetterie\RegistrationService::cleanForm((array) $data['registration']) : null;
         }
@@ -104,6 +131,21 @@ class Event extends Model
         }
     }
 
+    /** L'équipe ou la restriction a changé : les réservations repartent vers les appareils (visibles ou retirées). */
+    public bool $accessChanged = false;
+
+    public function afterEntityWrite(array $data, bool $creating): void
+    {
+        if ($this->accessChanged) {
+            foreach (Booking::where('event_id', $this->id)->get() as $b) {
+                $b->logSyncChange('upsert');
+            }
+            foreach (ProgramItem::where('event_id', $this->id)->get() as $p) {
+                $p->logSyncChange('upsert');
+            }
+        }
+    }
+
     public function beforeEntityDelete(): void
     {
         if (Booking::where('event_id', $this->id)->exists()) {
@@ -111,6 +153,7 @@ class Event extends Model
         }
         Space::where('event_id', $this->id)->get()->each->delete();
         Package::where('event_id', $this->id)->get()->each->delete();
+        ProgramItem::where('event_id', $this->id)->get()->each->delete();
     }
 
     public function publicUrl(): string
@@ -120,7 +163,17 @@ class Event extends Model
 
     public function toSyncArray(): array
     {
+        $u = auth()->user();
+
         return $this->toArray() + ['public_token' => $this->public_token, 'public_url' => $this->public_token ? $this->publicUrl() : null,
-            'ticketing_url' => $this->public_token ? url('/billetterie/'.$this->public_token) : null];
+            'ticketing_url' => $this->public_token ? url('/billetterie/'.$this->public_token) : null,
+            'program_url' => $this->public_token ? url('/salon/'.$this->public_token.'/programme') : null,
+            'program_pdf_url' => $this->program_pdf_path ? url('/salon/'.$this->public_token.'/programme.pdf') : null,
+            'directory_url' => $this->public_token ? url('/salon/'.$this->public_token.'/exposants') : null,
+            'exhibitor_login_url' => url('/exposant'),
+            // Droits de l'utilisateur qui reçoit la fiche (affichage des boutons)
+            'my_lists' => $u ? \App\Modules\Evenements\EventAccess::lists($this, $u) : null,
+            'can_program' => $u ? \App\Modules\Evenements\EventAccess::canProgram($this, $u) : false,
+            'is_lead' => $u ? \App\Modules\Evenements\EventAccess::isLead($this, $u) : false];
     }
 }

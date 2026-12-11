@@ -143,8 +143,20 @@ Route::middleware('throttle:portal')->prefix('salon')->group(function () {
     Route::get('{token}/r/{btoken}', [$c, 'booking']);
     Route::get('{token}/r/{btoken}/espace', [$c, 'space']);
     Route::post('{token}/r/{btoken}/espace', [$c, 'saveSpace'])->middleware('throttle:20,10');
+    Route::post('{token}/r/{btoken}/message', [$c, 'spaceMessage'])->middleware('throttle:10,10');
+    Route::get('{token}/programme', [$c, 'programme']);
+    Route::get('{token}/programme.pdf', [$c, 'programmePdf']);
     Route::get('{token}/exposants', [$c, 'directory']);
     Route::post('{token}', [$c, 'store'])->middleware('throttle:6,10');
+});
+
+// Script des sites connectés (visites + formulaires)
+Route::get('sc.js', [\App\Modules\SitesConnectes\PublicTrackerController::class, 'script']);
+
+// Espace exposant : lien personnel perdu, renvoyé par e-mail ou WhatsApp
+Route::middleware('throttle:portal')->group(function () {
+    Route::get('exposant', [\App\Modules\Evenements\PublicEventController::class, 'login']);
+    Route::post('exposant', [\App\Modules\Evenements\PublicEventController::class, 'sendLogin'])->middleware('throttle:6,10');
 });
 
 // Billetterie : achat en ligne, commande avec QR codes, billet

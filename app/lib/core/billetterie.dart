@@ -63,7 +63,7 @@ TkResult tkEvaluate(String eventId, String code, {DateTime? at}) {
   }
   if (t['reentry'] != true && LocalDb.hasEntity('ev_checkins')) {
     final prev = LocalDb.all('ev_checkins')
-        .where((c) => c['ticket_id'] == t['id'] && c['result'] == 'ok' && '${c['scanned_at'] ?? ''}'.startsWith(day))
+        .where((c) => c['ticket_id'] == t['id'] && c['purpose'] != 'gift' && c['result'] == 'ok' && '${c['scanned_at'] ?? ''}'.startsWith(day))
         .map((c) => DateTime.tryParse('${c['scanned_at']}')?.toLocal())
         .whereType<DateTime>()
         .toList()
@@ -71,6 +71,39 @@ TkResult tkEvaluate(String eventId, String code, {DateTime? at}) {
     if (prev.isNotEmpty) {
       final h = prev.first;
       return TkResult(t, 'duplicate', 'Déjà entré aujourd\'hui à ${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}');
+    }
+  }
+  return TkResult(t, 'ok', null);
+}
+
+String _hm(dynamic iso) {
+  final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+  return d == null ? '' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}
+
+String _last8(dynamic phone) {
+  final d = '${phone ?? ''}'.replaceAll(RegExp(r'\D'), '');
+  return d.length >= 8 ? d.substring(d.length - 8) : '';
+}
+
+/// Remise de cadeau : un seul par visiteur (ce billet, ou un autre billet au même téléphone / e-mail).
+/// Évaluation locale ; le serveur tranche à la synchronisation (gardez la borne des cadeaux en ligne si possible).
+TkResult tkEvaluateGift(String eventId, String code) {
+  final t = tkFind(code);
+  if (t == null) return const TkResult(null, 'refused', 'Billet inconnu');
+  if (t['event_id'] != eventId) return TkResult(t, 'refused', 'Billet d\'un autre événement');
+  if (t['status'] != 'valid') return TkResult(t, 'refused', 'Billet annulé');
+  final checks = LocalDb.hasEntity('ev_checkins') ? LocalDb.all('ev_checkins').where((c) => c['purpose'] == 'gift' && c['result'] == 'ok').toList() : const <Map<String, dynamic>>[];
+  String? givenAt(Map<String, dynamic> x) => x['gift_at'] != null ? '${x['gift_at']}' : checks.where((c) => c['ticket_id'] == x['id']).map((c) => '${c['scanned_at']}').firstOrNull;
+  final mine = givenAt(t);
+  if (mine != null) return TkResult(t, 'duplicate', 'Cadeau déjà remis le ${_hm(mine)}${t['gift_gate'] != null ? ' (${t['gift_gate']})' : ''}');
+  final phone = _last8(t['holder_phone']);
+  final email = '${t['holder_email'] ?? ''}'.trim().toLowerCase();
+  if (phone.isNotEmpty || email.isNotEmpty) {
+    for (final o in LocalDb.all('ev_tickets').where((o) => o['event_id'] == eventId && o['id'] != t['id'])) {
+      final same = (email.isNotEmpty && '${o['holder_email'] ?? ''}'.trim().toLowerCase() == email) || (phone.isNotEmpty && _last8(o['holder_phone']) == phone);
+      final at = same ? givenAt(o) : null;
+      if (at != null) return TkResult(t, 'duplicate', 'Même visiteur : cadeau déjà remis le ${_hm(at)} avec le billet ${o['code'] ?? ''}');
     }
   }
   return TkResult(t, 'ok', null);

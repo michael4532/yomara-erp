@@ -12,6 +12,7 @@
     <h2 style="margin-bottom:4px">{{ $event->name }}</h2>
     <div class="muted">{{ $event->start_date->format('d/m/Y') }}{{ $event->venue ? ' · '.$event->venue : '' }} · {{ count($dir['sponsors']) + count($dir['exhibitors']) }} participant(s)</div>
     @if($ticketing)<a class="btn" style="margin-top:12px" href="{{ $ticketing }}">S'inscrire à l'événement</a>@endif
+    @if($event->program_public && ($event->program_pdf_path || \App\Modules\Evenements\Models\ProgramItem::where('event_id', $event->id)->exists()))<a class="btn ghost" style="margin-top:10px" href="{{ url('/salon/'.$token.'/programme') }}">Voir le programme</a>@endif
   </div>
   @foreach(['sponsors' => 'Partenaires et sponsors', 'exhibitors' => 'Exposants'] as $k => $title)
     @if(count($dir[$k]))

@@ -33,9 +33,9 @@ class Booking extends Model
     public const STATUSES = ['option' => 'Option', 'confirmed' => 'Confirmée', 'cancelled' => 'Annulée', 'expired' => 'Option expirée'];
 
     protected $fillable = ['event_id', 'partner_id', 'exhibitor_name', 'contact_name', 'contact_phone', 'contact_email', 'status', 'option_until',
-        'space_ids', 'items', 'discount_percent', 'notes', 'cancel_reason', 'checked_in_at'];
+        'space_ids', 'items', 'discount_percent', 'notes', 'cancel_reason', 'checked_in_at', 'category'];
 
-    protected $attributes = ['status' => 'option', 'discount_percent' => 0, 'source' => 'manual'];
+    protected $attributes = ['status' => 'option', 'discount_percent' => 0, 'source' => 'manual', 'category' => 'exposant'];
 
     protected $hidden = ['company_id', 'deleted_at', 'public_token'];
 
@@ -45,7 +45,8 @@ class Booking extends Model
     protected function casts(): array
     {
         return ['option_until' => 'date:Y-m-d', 'space_ids' => 'array', 'items' => 'array', 'discount_percent' => 'float',
-            'confirmed_at' => 'datetime', 'checked_in_at' => 'datetime', 'version' => 'integer', 'profile' => 'array', 'profile_published' => 'boolean'];
+            'confirmed_at' => 'datetime', 'checked_in_at' => 'datetime', 'version' => 'integer', 'profile' => 'array', 'profile_published' => 'boolean',
+            'space_enabled' => 'boolean', 'space_invited_at' => 'datetime', 'space_last_login_at' => 'datetime', 'space_login_count' => 'integer', 'benefits_done' => 'array', 'unread_messages' => 'integer'];
     }
 
     public static function syncRules(): array
@@ -71,8 +72,18 @@ class Booking extends Model
             'notes' => 'nullable|string|max:3000',
             'cancel_reason' => 'nullable|string|max:255',
             'checked_in_at' => 'nullable|date',
+            'category' => 'nullable|in:'.implode(',', array_keys(\App\Modules\Evenements\EventAccess::LISTS)),
         ];
     }
+
+    /** Réservations des événements « réservés à l'équipe » : seulement les listes confiées à l'utilisateur. */
+    public static function syncVisibility(\Illuminate\Database\Eloquent\Builder $q, $user): void
+    {
+        \App\Modules\Evenements\EventAccess::bookingVisibility($q, $user);
+    }
+
+    /** Champs modifiés par la dernière écriture d'un utilisateur (fil d'activité et notifications). */
+    public array $changedForLog = [];
 
     public static function activeWithSpace(string $eventId, string $spaceId, ?string $except = null): ?self
     {
@@ -91,6 +102,35 @@ class Booking extends Model
             unset($data['event_id']);
         }
         $event = Event::find($data['event_id'] ?? $this->event_id);
+        $user = auth()->user();
+        if ($user && ! static::$systemWrite && $event) {
+            $probe = clone $this;
+            $probe->category = $this->category ?: 'exposant';
+            $next = clone $this;
+            $next->category = $data['category'] ?? ($this->category ?: 'exposant');
+            if ((! $creating && ! \App\Modules\Evenements\EventAccess::canEdit($probe, $user, $event)) || ! \App\Modules\Evenements\EventAccess::canEdit($next, $user, $event)) {
+                throw new \DomainException('Vous n\'avez pas accès à cette liste de l\'événement « '.$event->name.' » : demandez au responsable de vous l\'attribuer.');
+            }
+        }
+        if (! $creating) {
+            $labels = ['status' => 'statut', 'space_ids' => 'emplacements', 'items' => 'formules et options', 'discount_percent' => 'remise', 'exhibitor_name' => 'enseigne',
+                'contact_name' => 'contact', 'contact_phone' => 'téléphone', 'contact_email' => 'e-mail', 'notes' => 'notes', 'category' => 'liste', 'partner_id' => 'client', 'checked_in_at' => 'accueil'];
+            $this->changedForLog = [];
+            foreach ($labels as $k => $l) {
+                if (array_key_exists($k, $data) && json_encode($data[$k]) !== json_encode($k === 'option_until' ? $this->{$k}?->toDateString() : $this->{$k})) {
+                    if ($k === 'items' && is_array($data[$k]) && array_map(fn ($i) => [$i['package_id'], (int) $i['quantity']], $data[$k]) === array_map(fn ($i) => [$i['package_id'], (int) $i['quantity']], $this->items ?? [])) {
+                        continue;
+                    }
+                    if ($k === 'discount_percent' && (float) $data[$k] === (float) $this->{$k}) {
+                        continue;
+                    }
+                    if ($k === 'status') {
+                        $l = 'statut : '.mb_strtolower(self::STATUSES[$data[$k]] ?? $data[$k]);
+                    }
+                    $this->changedForLog[] = $l;
+                }
+            }
+        }
         $old = $this->status;
         $status = $data['status'] ?? ($creating ? 'option' : $this->status);
         $commercial = array_intersect(array_keys($data), ['space_ids', 'items', 'discount_percent', 'partner_id']);
@@ -213,6 +253,9 @@ class Booking extends Model
     public function afterEntityWrite(array $data, bool $creating): void
     {
         app(EventService::class)->afterBookingWrite($this, $creating);
+        if (auth()->id() && ! static::$systemWrite && ($creating || $this->changedForLog)) {
+            app(EventService::class)->shareActivity($this->fresh(), $creating ? 'a ajouté' : 'a modifié', $creating ? null : implode(', ', array_unique($this->changedForLog)));
+        }
     }
 
     public function beforeEntityDelete(): void
@@ -271,6 +314,11 @@ class Booking extends Model
             // Espace exposant / sponsor : lien à transmettre pour présenter son entreprise
             'space_url' => $this->public_token && ($ev = Event::find($this->event_id)) && $ev->public_token ? url('/salon/'.$ev->public_token.'/r/'.$this->public_token.'/espace') : null,
             'logo_url' => app(\App\Modules\Evenements\EventService::class)->logoUrl($this),
+            'category' => $this->category ?: 'exposant',
+            'space_enabled' => (bool) $this->space_enabled, 'space_invited_at' => $this->space_invited_at?->toIso8601String(), 'space_invited_via' => $this->space_invited_via,
+            'space_last_login_at' => $this->space_last_login_at?->toIso8601String(), 'space_login_count' => (int) $this->space_login_count,
+            'unread_messages' => (int) $this->unread_messages,
+            'benefits' => app(\App\Modules\Evenements\EventService::class)->benefits($this),
         ];
     }
 }

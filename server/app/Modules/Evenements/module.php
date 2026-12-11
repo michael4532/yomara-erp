@@ -3,7 +3,7 @@
 return [
     'key' => 'evenements',
     'name' => 'Événements & salons',
-    'description' => 'Salons, foires, festivals, conférences : plan des stands et emplacements, vente d\'espaces aux exposants (option, confirmation), packs sponsors et options, acompte et solde facturés automatiquement, page publique de réservation, accueil des exposants, taux de remplissage et chiffre d\'affaires.',
+    'description' => 'Salons, foires, festivals, conférences : plan des stands et emplacements, vente d\'espaces aux exposants (option, confirmation), packs sponsors et options, acompte et solde facturés automatiquement, page publique de réservation, accueil des exposants, espace exposant en ligne (montant payé, avantages de la formule, fiche et logo, support), équipe de l\'événement avec listes attribuées et fil d\'activité, programme publié aux visiteurs, taux de remplissage et chiffre d\'affaires.',
     'category' => 'Métiers',
     'icon' => 'storefront',
     'depends' => ['ventes'],
@@ -22,5 +22,6 @@ return [
         'ev_spaces' => \App\Modules\Evenements\Models\Space::class,
         'ev_packages' => \App\Modules\Evenements\Models\Package::class,
         'ev_bookings' => \App\Modules\Evenements\Models\Booking::class,
+        'ev_program_items' => \App\Modules\Evenements\Models\ProgramItem::class,
     ],
 ];

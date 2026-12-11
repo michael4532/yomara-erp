@@ -52,6 +52,8 @@ class AppServiceProvider extends ServiceProvider
         // Signature : actions limitées par signataire (lien) et par adresse IP
         RateLimiter::for('signer', fn (Request $r) => [Limit::perMinutes(10, 20)->by('sg|'.$r->route('token').'|'.$r->ip()), Limit::perMinutes(10, 120)->by('sg-ip|'.$r->ip())]);
         RateLimiter::for('signer-code', fn (Request $r) => Limit::perMinutes(10, 5)->by('sgc|'.$r->route('token')));
+        RateLimiter::for('sc-hit', fn (Request $r) => Limit::perMinute(120)->by('sch|'.$r->ip()));
+        RateLimiter::for('sc-form', fn (Request $r) => [Limit::perMinute(6)->by('scf|'.$r->ip()), Limit::perHour(40)->by('scfh|'.$r->ip())]);
         RateLimiter::for('portal', fn (Request $r) => Limit::perMinute(90)->by($r->ip()));
         // Salles de visioconférence : battement toutes les 1 à 5 s par participant (lien personnel), plafond par adresse IP pour un bureau entier
         RateLimiter::for('visio', fn (Request $r) => [Limit::perMinute(150)->by('vz|'.($r->header('X-Visio-Token') ?: $r->input('t')).'|'.$r->ip()), Limit::perMinute(6000)->by('vz-ip|'.$r->ip())]);
