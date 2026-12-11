@@ -2,7 +2,6 @@ import 'package:yomara_erp/ui/widgets/auto_update.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:desktop_drop/desktop_drop.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +20,7 @@ import 'mailbox_screen.dart' show AccountAvatar;
 import 'mailbox_settings.dart' show editSignature, manageSignatures;
 import '../../../i18n/i18n.dart';
 import '../../../core/json.dart';
+import '../../widgets/file_drop.dart';
 
 /// Ouvre la fenêtre de rédaction. [mode] : new, reply, reply_all, forward.
 Future<void> openComposer(BuildContext context, MailStore store, {String mode = 'new', Map<String, dynamic>? original, List<Map<String, String>>? to, String? subject, String? bodyText}) {
@@ -299,11 +299,10 @@ class _ComposeViewState extends State<ComposeView> {
   }
 
   /// Fichiers glissés-déposés dans le message (les dossiers sont ignorés).
-  Future<void> _dropFiles(DropDoneDetails d) async {
+  Future<void> _dropFiles(List<DroppedFile> files) async {
     setState(() => _dragging = false);
-    final files = [for (final f in d.files) if (f is! DropItemDirectory) f];
     if (files.isEmpty) return;
-    await _attach([for (final f in files) (f.name, f.readAsBytes)]);
+    await _attach(files);
   }
 
   Future<void> _attach(List<(String, Future<Uint8List> Function())> files) async {
@@ -532,10 +531,9 @@ class _ComposeViewState extends State<ComposeView> {
         ),
         // Feuille de rédaction (on peut y glisser-déposer des fichiers à joindre)
         Expanded(
-          child: DropTarget(
-            onDragEntered: (_) => setState(() => _dragging = true),
-            onDragExited: (_) => setState(() => _dragging = false),
-            onDragDone: _dropFiles,
+          child: FileDropZone(
+            onHover: (h) { if (mounted) setState(() => _dragging = h); },
+            onFiles: _dropFiles,
             child: Stack(children: [
               Positioned.fill(child: Container(
             margin: EdgeInsets.fromLTRB(narrow ? 0 : 12, 0, narrow ? 0 : 12, narrow ? 0 : 12),
