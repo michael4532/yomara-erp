@@ -153,6 +153,15 @@ class _AdminUpdatesScreenState extends State<AdminUpdatesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_error != null && _error!.contains('ERP_UPDATE_PUBLISHER')) {
+      // Installation chez un client : cet écran sert à l'éditeur pour publier les versions
+      return EmptyState(
+        icon: Icons.system_update_alt,
+        title: tr('Mises à jour de cette installation'),
+        message: tr('Cet écran sert à l\'éditeur pour publier les versions. Ici, les mises à jour arrivent toutes seules de Yomara une fois l\'installation reliée à un compte Yomara (Société › Compte Yomara & modules) : '
+            'le bouton de mise à jour apparaît alors en haut de l\'écran. Sans lien, installez le paquet de mise à jour avec le gestionnaire de fichiers de l\'hébergement, puis « Mettre à jour la base de données ».'),
+      );
+    }
     if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(tr(_error!), textAlign: TextAlign.center)));
     if (_d == null) return const Center(child: CircularProgressIndicator());
     final hint = Theme.of(context).hintColor;
