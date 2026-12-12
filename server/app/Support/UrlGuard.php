@@ -50,6 +50,11 @@ class UrlGuard
     {
         $ips = self::resolve('https://'.trim($host, '[] '));
         if ($ips === null) {
+            $h = strtolower(trim($host, '[] '));
+            // Nom qui n'existe pas (aucune adresse) : le dire clairement plutôt que « adresse interne »
+            if (! filter_var($h, FILTER_VALIDATE_IP) && ! app()->runningUnitTests() && ! @dns_get_record($h, DNS_A | DNS_AAAA) && ! gethostbynamel($h)) {
+                throw new \DomainException('Serveur introuvable : « '.$host.' » n\'existe pas (aucune adresse dans le DNS). Vérifiez le nom du serveur auprès de votre hébergeur.');
+            }
             throw new \DomainException('Serveur refusé : '.$host.' désigne une adresse interne.');
         }
 

@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.99.106 — YoMail : message clair pour un serveur introuvable
+
+- Un serveur de messagerie dont le nom n'existe pas (ex. : « mail.domaine » non créé chez l'hébergeur) affiche désormais « Serveur introuvable : … n'existe pas » au lieu de « désigne une adresse interne », qui laissait croire à un blocage de sécurité.
+
 ## 0.99.105 — Mot de passe personnel à la première connexion
 
 - **Compte créé par un administrateur** (ou mot de passe réinitialisé par lui, ou responsable d'une société créée par la plateforme) : à sa première connexion, l'employé doit choisir son propre mot de passe avant d'accéder à l'ERP. Écran dédié : mot de passe reçu, nouveau mot de passe et confirmation, règles affichées (8 caractères, une lettre et un chiffre, différent de celui reçu).
