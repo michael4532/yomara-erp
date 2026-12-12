@@ -52,6 +52,8 @@ Route::middleware('installed')->group(function () {
     Route::post('license/activate', [\App\Http\Controllers\Api\Licensing\LicenseServerController::class, 'activate'])->middleware('throttle:20,1');
     Route::post('license/link', [\App\Http\Controllers\Api\Licensing\LicenseServerController::class, 'link'])->middleware('throttle:10,1');
     Route::post('license/heartbeat', [\App\Http\Controllers\Api\Licensing\LicenseServerController::class, 'heartbeat'])->middleware('throttle:60,1');
+    // Messagerie entre entreprises : relais pour les installations sous licence (plateforme SaaS)
+    Route::post('hub/xchat', [\App\Http\Controllers\Api\HubController::class, 'xchat'])->middleware('throttle:300,1');
     // Live chat du site de présentation (visiteurs)
     Route::post('livechat', [\App\Http\Controllers\Api\LiveChatController::class, 'start'])->middleware('throttle:10,10');
     Route::get('livechat/{token}', [\App\Http\Controllers\Api\LiveChatController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:120,1');

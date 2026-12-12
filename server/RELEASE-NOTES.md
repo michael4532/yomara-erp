@@ -1,5 +1,13 @@
 # Notes de version
 
+## 0.99.109 — Messagerie entre entreprises, icône des notifications
+
+- **Messagerie entre entreprises** (Discussions › bouton « Autres entreprises ») : messages privés avec les personnes d'autres entreprises qui utilisent Yomara ERP, qu'elles soient sur la plateforme ou sur leur propre serveur relié à leur compte Yomara. Annuaire par nom, fonction ou entreprise, conversations avec non lus et accusés de lecture.
+- **L'administrateur choisit qui y participe** (bouton « Employés » de l'écran) : seuls les employés cochés apparaissent dans l'annuaire des autres entreprises (nom, fonction, nom de l'entreprise) et peuvent leur écrire. Décocher un employé le rend aussitôt injoignable.
+- Les installations chez les clients passent par la plateforme Yomara avec leur licence : il faut d'abord relier l'installation au compte Yomara.
+- Première version : messages écrits (pas encore de fichiers ni de vocaux entre entreprises).
+- **Android : icône des notifications** à la silhouette du « Y » Yomara au lieu d'un carré blanc (avec la prochaine version de l'application Android).
+
 ## 0.99.108 — Discussions : conversation dans la bulle, ondes du micro, vocaux sur iPhone
 
 - **Bulle de discussions** : un clic sur une conversation non lue l'ouvre dans une fenêtre flottante au-dessus de la bulle, sans quitter l'écran en cours (lire, répondre, envoyer un vocal ou un fichier). Boutons « Ouvrir dans Discussions » et « Fermer » ; un clic sur la bulle referme la fenêtre.

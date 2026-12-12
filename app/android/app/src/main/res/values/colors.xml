@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="yomara_night">#0B1530</color>
+    <!-- Notifications : couleur du « Y » (icône blanche sur fond transparent, teintée par Android) -->
+    <color name="yomara_notification">#1652C4</color>
 </resources>

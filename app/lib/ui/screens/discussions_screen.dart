@@ -16,6 +16,7 @@ import '../widgets/voice/voice.dart';
 import '../widgets/my_profile.dart' show PersonAvatar;
 import 'chat_wallpaper.dart';
 import 'chat_files.dart';
+import 'xchat_screen.dart' show openExternalChat, refreshExternalUnread, xchatUnread;
 import 'visio_screen.dart' show openVisioRoom;
 
 /// Discussions d'équipe : la messagerie interne de l'entreprise (conversations privées et groupes).
@@ -178,7 +179,11 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
     _load();
     ChatLive.acquire(context.read<Session>());
     ChatLive.rev.addListener(_onLive);
-    _poll = Timer.periodic(const Duration(seconds: 60), (_) => _load(quiet: true)); // filet de sécurité
+    _poll = Timer.periodic(const Duration(seconds: 60), (_) {
+      _load(quiet: true); // filet de sécurité
+      refreshExternalUnread(context);
+    });
+    refreshExternalUnread(context);
   }
 
   void _onLive() => _load(quiet: true);
@@ -262,6 +267,17 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
             children: [
               Expanded(
                 child: Text(tr('Discussions'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: xchatUnread,
+                builder: (_, n, _) => IconButton(
+                  tooltip: tr('Autres entreprises'),
+                  onPressed: () async {
+                    await openExternalChat(context);
+                    if (context.mounted) refreshExternalUnread(context);
+                  },
+                  icon: Badge(isLabelVisible: n > 0, label: Text('$n'), child: const Icon(Icons.business_outlined)),
+                ),
               ),
               IconButton(tooltip: tr('Fichiers partagés (toutes les discussions)'), onPressed: () => showChatArchive(context), icon: const Icon(Icons.folder_shared_outlined)),
               IconButton(tooltip: tr('Fond d\'écran des discussions'), onPressed: () => chooseChatWallpaper(context), icon: const Icon(Icons.wallpaper_outlined)),

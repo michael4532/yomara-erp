@@ -100,7 +100,7 @@ class Push
             'token' => $token,
             'notification' => array_filter(['title' => mb_substr($title, 0, 200), 'body' => $body !== null ? mb_substr($body, 0, 500) : null]),
             'data' => (object) $data,
-            'android' => ['priority' => 'HIGH', 'notification' => ['sound' => 'default', 'color' => '#1652C4']],
+            'android' => ['priority' => 'HIGH', 'notification' => ['sound' => 'default', 'color' => '#1652C4', 'icon' => 'ic_stat_yomara']],
             'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
         ];
         if (static::$sender) {

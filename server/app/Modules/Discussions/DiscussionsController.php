@@ -286,4 +286,104 @@ class DiscussionsController extends Controller
             'Cache-Control' => 'private, max-age=43200', 'X-Content-Type-Options' => 'nosniff',
         ]);
     }
+
+    // ------------------------------------------------------------------ entre entreprises
+
+    protected function x(callable $fn)
+    {
+        try {
+            return $fn(app(ExternalChat::class));
+        } catch (\DomainException $e) {
+            abort(422, $e->getMessage());
+        }
+    }
+
+    protected function xUser(Request $r): \App\Models\User
+    {
+        $u = $r->user();
+        abort_unless($u->xchat, 403, 'Votre administrateur ne vous a pas ouvert la messagerie entre entreprises.');
+
+        return $u;
+    }
+
+    public function xStatus(Request $r)
+    {
+        $u = $r->user();
+        $why = ExternalChat::unavailable();
+        $unread = 0;
+        if (! $why && $u->xchat) {
+            $unread = (int) \Illuminate\Support\Facades\Cache::remember('xchat-unread-'.$u->id, 30, fn () => rescue(fn () => app(ExternalChat::class)->call($u, 'unread')['total'] ?? 0, 0, false));
+        }
+
+        return ['available' => $why === null, 'reason' => $why, 'enabled' => (bool) $u->xchat, 'admin' => $u->hasPermission('core.users.manage'), 'unread' => $unread];
+    }
+
+    public function xSettings(Request $r)
+    {
+        return ['data' => \App\Models\User::where('company_id', $r->user()->company_id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'xchat'])
+            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'job_title' => $u->job_title, 'xchat' => (bool) $u->xchat])->all(),
+            'available' => ExternalChat::unavailable() === null, 'reason' => ExternalChat::unavailable()];
+    }
+
+    public function xSaveSettings(Request $r)
+    {
+        $v = $r->validate(['user_ids' => 'present|array|max:2000', 'user_ids.*' => 'integer']);
+        $cid = (int) $r->user()->company_id;
+        $ids = \App\Models\User::where('company_id', $cid)->whereIn('id', $v['user_ids'])->pluck('id')->all();
+        // Rien n'est enregistré si le relais refuse : l'administrateur voit pourquoi
+        return $this->x(function (ExternalChat $x) use ($cid, $ids, $r) {
+            $before = \App\Models\User::where('company_id', $cid)->where('xchat', true)->pluck('id')->all();
+            \App\Models\User::where('company_id', $cid)->update(['xchat' => false]);
+            \App\Models\User::where('company_id', $cid)->whereIn('id', $ids)->update(['xchat' => true]);
+            try {
+                $res = $x->sync($cid, (string) ($r->user()->company?->name ?? config('erp.name')));
+            } catch (\DomainException $e) {
+                \App\Models\User::where('company_id', $cid)->update(['xchat' => false]);
+                \App\Models\User::where('company_id', $cid)->whereIn('id', $before)->update(['xchat' => true]);
+                throw $e;
+            }
+
+            return ['enabled' => count($ids), 'synced' => $res['synced'] ?? count($ids)];
+        });
+    }
+
+    public function xPeople(Request $r)
+    {
+        $u = $this->xUser($r);
+        $v = $r->validate(['q' => 'nullable|string|max:100']);
+
+        return $this->x(fn ($x) => $x->call($u, 'directory', ['q' => $v['q'] ?? null]));
+    }
+
+    public function xList(Request $r)
+    {
+        $u = $this->xUser($r);
+
+        return $this->x(fn ($x) => $x->call($u, 'list'));
+    }
+
+    public function xOpen(Request $r)
+    {
+        $u = $this->xUser($r);
+        $v = $r->validate(['member_id' => 'required|integer']);
+
+        return $this->x(fn ($x) => $x->call($u, 'open', ['member_id' => (int) $v['member_id']]));
+    }
+
+    public function xMessages(Request $r, string $id)
+    {
+        $u = $this->xUser($r);
+        $v = $r->validate(['after' => 'nullable|integer|min:0']);
+        \Illuminate\Support\Facades\Cache::forget('xchat-unread-'.$u->id);
+
+        return $this->x(fn ($x) => $x->call($u, 'messages', ['conversation_id' => $id] + (isset($v['after']) ? ['after' => (int) $v['after']] : [])));
+    }
+
+    public function xSend(Request $r, string $id)
+    {
+        $u = $this->xUser($r);
+        $v = $r->validate(['body' => 'required|string|max:4000']);
+
+        return response()->json($this->x(fn ($x) => $x->call($u, 'send', ['conversation_id' => $id, 'body' => $v['body']])), 201);
+    }
 }

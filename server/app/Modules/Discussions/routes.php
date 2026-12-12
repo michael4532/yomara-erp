@@ -23,3 +23,13 @@ Route::post('conversations/{id}/meet', [C::class, 'meet'])->whereUuid('id')->mid
 Route::put('messages/{mid}', [C::class, 'edit'])->whereNumber('mid');
 Route::delete('messages/{mid}', [C::class, 'destroy'])->whereNumber('mid');
 Route::post('messages/{mid}/join', [C::class, 'joinMeet'])->whereNumber('mid');
+
+// Messagerie entre entreprises (plateforme Yomara et installations reliées) : employés ouverts par l'administrateur
+Route::get('external/status', [C::class, 'xStatus']);
+Route::get('external/settings', [C::class, 'xSettings'])->middleware('perm:core.users.manage');
+Route::put('external/settings', [C::class, 'xSaveSettings'])->middleware(['perm:core.users.manage', 'throttle:20,1']);
+Route::get('external/people', [C::class, 'xPeople'])->middleware('throttle:60,1');
+Route::get('external/conversations', [C::class, 'xList'])->middleware('throttle:120,1');
+Route::post('external/conversations', [C::class, 'xOpen'])->middleware('throttle:30,1');
+Route::get('external/conversations/{id}/messages', [C::class, 'xMessages'])->whereUuid('id')->middleware('throttle:240,1');
+Route::post('external/conversations/{id}/messages', [C::class, 'xSend'])->whereUuid('id')->middleware('throttle:60,1');

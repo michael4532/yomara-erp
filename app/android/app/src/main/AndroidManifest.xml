@@ -45,6 +45,9 @@
                 <data android:scheme="yomara" android:host="ecran" />
             </intent-filter>
         </activity>
+        <!-- Icône des notifications : silhouette du « Y » (une icône en couleur s'afficherait comme un carré blanc) -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_yomara" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/yomara_notification" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

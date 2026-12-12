@@ -27,6 +27,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_super_admin' => 'boolean',
             'must_change_password' => 'boolean',
+            'xchat' => 'boolean',
             'is_active' => 'boolean',
             'permission_grants' => 'array',
             'permission_denies' => 'array',

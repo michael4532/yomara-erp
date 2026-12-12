@@ -24,23 +24,7 @@ class UpdateController extends Controller
      */
     protected function license(Request $r): array
     {
-        $key = trim((string) $r->header('X-License-Key'));
-        $fp = trim((string) $r->header('X-License-Fingerprint'));
-        if ($key === '' || $fp === '') {
-            return [null, 'Mises à jour réservées aux installations sous licence : reliez cette installation à votre compte Yomara (Paramètres › Licence).'];
-        }
-        $l = License::where('key', LicenseIssuer::normalize($key))->first();
-        if (! $l) {
-            return [null, 'Clé de licence inconnue : vérifiez la licence de cette installation.'];
-        }
-        if ($l->status !== 'active') {
-            return [null, $l->status === 'unused' ? 'Licence pas encore activée sur cette installation.' : 'Licence suspendue ou révoquée : contactez Yomara pour recevoir les mises à jour.'];
-        }
-        if (! $l->fingerprint || ! hash_equals((string) $l->fingerprint, $fp)) {
-            return [null, 'Cette licence est utilisée sur un autre appareil : les mises à jour lui sont réservées.'];
-        }
-
-        return [$l, null];
+        return \App\Licensing\LicenseAuth::resolve($r);
     }
 
     public function latest(Request $r, Publisher $p)
