@@ -1,5 +1,12 @@
 # Notes de version
 
+## 0.99.110 — Transfert d'une société vers son propre serveur
+
+- **Plateforme › Sociétés › une société › « Transférer vers son serveur »** : prépare un paquet avec toutes ses données (ventes, stock, comptabilité, événements, discussions, RH…), ses fichiers et ses comptes employés. Vous obtenez un lien valable 24 heures et un code de transfert.
+- **Serveur du client › Configuration du serveur › « Importer une société »** : collez le lien et le code, vérifiez le paquet, tapez REMPLACER : la société remplace celle créée à l'installation. Les employés se connectent avec leurs identifiants habituels ; l'administrateur de l'installation devient super administrateur de la société.
+- Les secrets (mots de passe de boîtes mail, clés d'API…) sont rechiffrés pour le serveur du client ; ils ne sont pas lisibles dans le paquet sans le code de transfert.
+- Le serveur du client doit être à la même version que la plateforme, ou plus récente.
+
 ## 0.99.109 — Messagerie entre entreprises, icône des notifications
 
 - **Messagerie entre entreprises** (Discussions › bouton « Autres entreprises ») : messages privés avec les personnes d'autres entreprises qui utilisent Yomara ERP, qu'elles soient sur la plateforme ou sur leur propre serveur relié à leur compte Yomara. Annuaire par nom, fonction ou entreprise, conversations avec non lus et accusés de lecture.

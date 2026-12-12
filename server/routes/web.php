@@ -340,6 +340,9 @@ Route::get('woocommerce/connecte', function (\Illuminate\Http\Request $r) {
 // Authenticité d'un document de vente : page publique ouverte par le code QR imprimé
 Route::middleware('throttle:portal')->get('v/{doc}/{t}', [\App\Support\DocVerify::class, 'show'])->where(['doc' => '[0-9a-fA-F-]{36}', 't' => '[0-9a-f]{20}']);
 
+// Paquet de transfert d'une société (lien secret, 24 h)
+Route::get('transfer/{token}', [\App\Http\Controllers\Api\Admin\CompanyTransferController::class, 'download'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:20,1');
+
 // Interface web absente (dossier public/app non envoyé, ex. installation depuis le code source GitHub) :
 // le serveur web sert les fichiers de public/app avant Laravel ; on n'arrive ici que s'ils manquent.
 Route::get('app/{any?}', function () {

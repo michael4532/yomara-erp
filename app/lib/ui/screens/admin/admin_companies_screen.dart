@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/filter_bar.dart';
 import '../../widgets/pdf_viewer.dart';
 import 'admin_common.dart';
+import 'company_transfer.dart';
 import 'admin_store_demo.dart';
 import '../../../i18n/i18n.dart';
 
@@ -379,6 +380,15 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
                         icon: const Icon(Icons.bolt),
                         label: Text(tr('Activer')),
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: () => exportCompanyForServer(context, widget.companyId, '${c['name']}'),
+                      icon: const Icon(Icons.dns_outlined, size: 18),
+                      label: Text(tr('Transférer vers son serveur')),
                     ),
                   ),
                   const SizedBox(height: 12),

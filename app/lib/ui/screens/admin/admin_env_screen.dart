@@ -7,6 +7,7 @@ import '../../../state/session.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../../i18n/i18n.dart';
+import 'company_transfer.dart' show CompanyImportCard;
 
 /// Configuration du serveur : les réglages du fichier .env modifiables depuis l'application.
 class AdminEnvScreen extends StatefulWidget {
@@ -179,6 +180,7 @@ class _AdminEnvScreenState extends State<AdminEnvScreen> {
             : d == null
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(padding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width < 700 ? 16 : 24, vertical: 8), children: [
+                    if (context.read<Session>().mode == 'single') ...[const CompanyImportCard(), const SizedBox(height: 12)],
                     SectionCard(
                       title: tr('Fixé dans le fichier .env'),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

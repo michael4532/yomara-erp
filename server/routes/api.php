@@ -515,6 +515,9 @@ Route::middleware('installed')->group(function () {
             Route::get('companies/{id}/modules', [CompanyAdminController::class, 'modules']);
             Route::put('companies/{id}/modules/{key}', [CompanyAdminController::class, 'setModule']);
             Route::post('companies/{id}/grant', [CompanyAdminController::class, 'grant'])->whereNumber('id');
+            // Déménagement d'une société vers le serveur du client (export ici, import là-bas)
+            Route::post('companies/{id}/export', [\App\Http\Controllers\Api\Admin\CompanyTransferController::class, 'export'])->whereNumber('id')->middleware('throttle:6,10');
+            Route::post('company-import', [\App\Http\Controllers\Api\Admin\CompanyTransferController::class, 'import'])->middleware('throttle:6,10');
             Route::get('store/orders/{order}/receipt', [CompanyAdminController::class, 'receipt'])->whereNumber('order');
 
             Route::post('modules/{key}/screenshots', [StoreAdminController::class, 'uploadScreenshot']);
