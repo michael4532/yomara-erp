@@ -27,7 +27,7 @@ function send(t, a, b) { window.flutter_inappwebview.callHandler('rec', t, a || 
 async function startRec() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const types = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'];
+    const types = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'];
     const type = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
     chunks = [];
@@ -41,10 +41,23 @@ async function startRec() {
     };
     rec.start();
     send('started');
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const an = ctx.createAnalyser(); an.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(512);
+      window._lvl = setInterval(() => {
+        an.getByteTimeDomainData(buf);
+        let s = 0; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; s += x * x; }
+        send('lvl', String(Math.min(1, Math.sqrt(s / buf.length) * 3.2)));
+      }, 90);
+      window._ctx = ctx;
+    } catch (e) {}
   } catch (e) { send('error', String(e && e.name || e)); }
 }
-function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); else send('data', '', ''); }
-function cancelRec() { try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} }
+function stopMeter() { try { clearInterval(window._lvl); if (window._ctx) window._ctx.close(); } catch (e) {} }
+function stopRec() { stopMeter(); if (rec && rec.state !== 'inactive') rec.stop(); else send('data', '', ''); }
+function cancelRec() { stopMeter(); try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} }
 </script></body></html>''';
 
 class VoiceRecorder {
@@ -60,6 +73,9 @@ class VoiceRecorder {
   WebViewEnvironment? _env;
   bool _envReady = !Platform.isWindows;
   final _rebuild = ValueNotifier<int>(0);
+
+  /// Niveau sonore du micro (0 à 1) : ondes affichées pendant l'enregistrement.
+  final level = ValueNotifier<double>(0);
 
   /// Vue (invisible, 1 pixel) à placer dans l'écran pendant l'enregistrement : elle porte le micro.
   Widget? get host => ValueListenableBuilder<int>(
@@ -82,7 +98,9 @@ class VoiceRecorder {
                     handlerName: 'rec',
                     callback: (a) {
                       final t = a.isNotEmpty ? '${a[0]}' : '';
-                      if (t == 'started') {
+                      if (t == 'lvl') {
+                        level.value = double.tryParse(a.length > 1 ? '${a[1]}' : '') ?? 0;
+                      } else if (t == 'started') {
                         if (!(_started?.isCompleted ?? true)) _started!.complete();
                       } else if (t == 'error') {
                         if (!(_started?.isCompleted ?? true)) _started!.completeError(StateError('micro : ${a.length > 1 ? a[1] : ''}'));
@@ -143,14 +161,92 @@ class VoiceRecorder {
   }
 }
 
-/// Lecture des vocaux dans les applications installées : lecteur du système (voir openAudioPlayer).
+/// Lecture des vocaux dans les applications installées : lecteur audio d'une vue web invisible (sans fenêtre),
+/// piloté par la bulle du message (lecture, pause, avancement) comme sur la version web.
 class VoicePlayer {
   VoicePlayer(this.url);
   final String url;
-  static bool get supported => false;
+  static bool get supported => _embedded;
+
+  /// Appelé si le fichier ne peut pas être lu ici (format non pris en charge, réseau).
+  void Function()? onError;
+
   final StreamController<(double, double, bool)> _c = StreamController.broadcast();
   Stream<(double, double, bool)> get state => _c.stream;
-  Future<void> toggle() async {}
-  void seek(double s) {}
-  void dispose() => _c.close();
+  HeadlessInAppWebView? _hv;
+  InAppWebViewController? _wc;
+  Completer<void>? _ready;
+  bool _disposed = false;
+
+  String get _html {
+    final src = const HtmlEscape(HtmlEscapeMode.attribute).convert(url);
+    return '''<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body>
+<audio id="a" src="$src" preload="auto" playsinline></audio>
+<script>
+const a = document.getElementById('a');
+function send(t, x, y, z) { window.flutter_inappwebview.callHandler('au', t, x || 0, y || 0, z || 0); }
+function st() { const d = isFinite(a.duration) ? a.duration : 0; send('st', a.currentTime, d, a.paused ? 0 : 1); }
+['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'durationchange'].forEach(e => a.addEventListener(e, st));
+a.addEventListener('error', () => send('err'));
+function toggle() { if (a.paused) { a.play().catch(() => send('err')); } else { a.pause(); } }
+function seek(s) { try { a.currentTime = s; } catch (e) {} }
+</script></body></html>''';
+  }
+
+  Future<void> _init() async {
+    if (_ready != null) return _ready!.future;
+    final ready = _ready = Completer<void>();
+    WebViewEnvironment? env;
+    if (Platform.isWindows) {
+      env = await windowsWebViewEnvironment();
+      if (env == null) throw StateError('WebView2 absent');
+    }
+    _hv = HeadlessInAppWebView(
+      webViewEnvironment: env,
+      initialData: InAppWebViewInitialData(data: _html, baseUrl: WebUri(_origin(url))),
+      initialSettings: InAppWebViewSettings(
+        javaScriptEnabled: true,
+        mediaPlaybackRequiresUserGesture: false,
+        allowsInlineMediaPlayback: true,
+        isInspectable: false,
+      ),
+      onWebViewCreated: (c) {
+        _wc = c;
+        c.addJavaScriptHandler(
+          handlerName: 'au',
+          callback: (a) {
+            final t = a.isNotEmpty ? '${a[0]}' : '';
+            double n(int i) => a.length > i ? (double.tryParse('${a[i]}') ?? 0) : 0;
+            if (t == 'st' && !_disposed) {
+              _c.add((n(1), n(2), n(3) == 1));
+            } else if (t == 'err') {
+              onError?.call();
+            }
+            return null;
+          },
+        );
+      },
+      onLoadStop: (_, _) {
+        if (!ready.isCompleted) ready.complete();
+      },
+    );
+    await _hv!.run();
+    await ready.future.timeout(const Duration(seconds: 15));
+  }
+
+  Future<void> toggle() async {
+    await _init();
+    await _wc?.evaluateJavascript(source: 'toggle()');
+  }
+
+  void seek(double s) => _wc?.evaluateJavascript(source: 'seek($s)');
+
+  void dispose() {
+    _disposed = true;
+    try {
+      _wc?.evaluateJavascript(source: 'a.pause()');
+    } catch (_) {}
+    _hv?.dispose();
+    _c.close();
+  }
 }

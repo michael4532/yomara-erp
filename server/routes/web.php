@@ -339,3 +339,15 @@ Route::get('woocommerce/connecte', function (\Illuminate\Http\Request $r) {
 
 // Authenticité d'un document de vente : page publique ouverte par le code QR imprimé
 Route::middleware('throttle:portal')->get('v/{doc}/{t}', [\App\Support\DocVerify::class, 'show'])->where(['doc' => '[0-9a-fA-F-]{36}', 't' => '[0-9a-f]{20}']);
+
+// Interface web absente (dossier public/app non envoyé, ex. installation depuis le code source GitHub) :
+// le serveur web sert les fichiers de public/app avant Laravel ; on n'arrive ici que s'ils manquent.
+Route::get('app/{any?}', function () {
+    return response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        .'<title>Interface web absente</title><div style="font-family:system-ui,sans-serif;max-width:620px;margin:12vh auto;padding:0 20px;color:#1b2a44">'
+        .'<h1 style="font-size:22px">L\'interface web n\'est pas installée sur ce serveur</h1>'
+        .'<p>Le serveur répond (version '.e((string) config('erp.version')).'), mais le dossier <code>public/app</code> est absent ou incomplet.</p>'
+        .'<p>Il n\'est pas dans le code source (GitHub) : il est fourni dans le paquet d\'installation complet de Yomara ERP. '
+        .'Envoyez le dossier <code>public/app</code> de ce paquet sur l\'hébergement, puis rechargez cette page.</p></div>', 503)
+        ->header('Content-Type', 'text/html; charset=utf-8')->header('Retry-After', '300');
+})->where('any', '.*');

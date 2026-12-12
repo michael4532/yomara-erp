@@ -1,5 +1,13 @@
 # Notes de version
 
+## 0.99.108 — Discussions : conversation dans la bulle, ondes du micro, vocaux sur iPhone
+
+- **Bulle de discussions** : un clic sur une conversation non lue l'ouvre dans une fenêtre flottante au-dessus de la bulle, sans quitter l'écran en cours (lire, répondre, envoyer un vocal ou un fichier). Boutons « Ouvrir dans Discussions » et « Fermer » ; un clic sur la bulle referme la fenêtre.
+- **Enregistrement d'un vocal** : les ondes du micro s'affichent en direct à côté de la durée.
+- **Lecture des vocaux dans les applications (iPhone, Android, Mac, Windows)** : lecture directement dans le message (lecture, pause, avancement), comme sur la version web, au lieu d'un lecteur séparé.
+- Les nouveaux vocaux sont enregistrés en AAC (M4A) quand le navigateur le permet : lisibles sur iPhone. Un ancien vocal dans un format que l'appareil ne lit pas affiche un message clair.
+- **Serveur sans interface web** (dossier public/app absent, par exemple après une installation depuis le code source) : page explicative au lieu d'une erreur 404.
+
 ## 0.99.107 — E-mail de bienvenue : savoir s'il est parti
 
 - **Création d'un employé** : l'ERP indique si l'e-mail de bienvenue a bien été envoyé (« e-mail de bienvenue envoyé à … »). S'il n'a pas pu partir, une fenêtre « Compte créé, e-mail non envoyé » donne la raison exacte (serveur d'envoi refusé, identifiants, méthode « journal » sans envoi réel…) au lieu d'un échec silencieux.

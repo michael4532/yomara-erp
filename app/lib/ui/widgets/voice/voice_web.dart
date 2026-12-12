@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/widgets.dart' show Widget;
 import 'package:web/web.dart' as web;
 
@@ -16,10 +18,15 @@ class VoiceRecorder {
   web.MediaStream? _stream;
   final List<web.Blob> _chunks = [];
   Completer<void>? _stopped;
+  web.AudioContext? _ctx;
+  Timer? _lvlT;
+
+  /// Niveau sonore du micro (0 à 1), mis à jour une dizaine de fois par seconde : ondes affichées pendant l'enregistrement.
+  final level = ValueNotifier<double>(0);
 
   Future<void> start() async {
     _stream = await web.window.navigator.mediaDevices.getUserMedia(web.MediaStreamConstraints(audio: true.toJS)).toDart;
-    final type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].firstWhere((t) => web.MediaRecorder.isTypeSupported(t), orElse: () => '');
+    final type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].firstWhere((t) => web.MediaRecorder.isTypeSupported(t), orElse: () => '');
     _rec = type.isEmpty ? web.MediaRecorder(_stream!) : web.MediaRecorder(_stream!, web.MediaRecorderOptions(mimeType: type));
     _chunks.clear();
     _rec!.ondataavailable = ((web.BlobEvent e) {
@@ -28,6 +35,27 @@ class VoiceRecorder {
     _stopped = Completer();
     _rec!.onstop = ((web.Event _) => _stopped?.complete()).toJS;
     _rec!.start(250);
+    _meter();
+  }
+
+  void _meter() {
+    try {
+      final ctx = web.AudioContext();
+      _ctx = ctx;
+      final an = ctx.createAnalyser()..fftSize = 512;
+      ctx.createMediaStreamSource(_stream!).connect(an);
+      final buf = JSUint8Array.withLength(512);
+      _lvlT = Timer.periodic(const Duration(milliseconds: 80), (_) {
+        an.getByteTimeDomainData(buf);
+        final d = buf.toDart;
+        var sum = 0.0;
+        for (final v in d) {
+          final x = (v - 128) / 128;
+          sum += x * x;
+        }
+        level.value = (math.sqrt(sum / d.length) * 3.2).clamp(0.0, 1.0);
+      });
+    } catch (_) {}
   }
 
   /// Fin de l'enregistrement : (octets, nom de fichier, type).
@@ -54,6 +82,13 @@ class VoiceRecorder {
   }
 
   void _release() {
+    _lvlT?.cancel();
+    _lvlT = null;
+    try {
+      _ctx?.close();
+    } catch (_) {}
+    _ctx = null;
+    level.value = 0;
     final tracks = _stream?.getTracks().toDart ?? const [];
     for (final t in tracks) {
       t.stop();
@@ -75,10 +110,14 @@ class VoicePlayer {
     _a.onpause = ((web.Event _) => emit()).toJS;
     _a.onended = ((web.Event _) => emit()).toJS;
     _a.onloadedmetadata = ((web.Event _) => emit()).toJS;
+    _a.onerror = ((web.Event _) => onError?.call()).toJS;
   }
 
   final String url;
   late final web.HTMLAudioElement _a;
+
+  /// Appelé si le fichier ne peut pas être lu ici.
+  void Function()? onError;
   static bool get supported => true;
   final StreamController<(double, double, bool)> _c = StreamController.broadcast();
   Stream<(double, double, bool)> get state => _c.stream;

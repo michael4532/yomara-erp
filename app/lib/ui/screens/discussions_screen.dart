@@ -16,7 +16,6 @@ import '../widgets/voice/voice.dart';
 import '../widgets/my_profile.dart' show PersonAvatar;
 import 'chat_wallpaper.dart';
 import 'chat_files.dart';
-import '../widgets/media/video_view.dart' show inlineAudio, audioView;
 import 'visio_screen.dart' show openVisioRoom;
 
 /// Discussions d'équipe : la messagerie interne de l'entreprise (conversations privées et groupes).
@@ -524,8 +523,12 @@ class _NewConversationState extends State<_NewConversation> {
 // ======================================================================= Conversation
 
 class _ConversationView extends StatefulWidget {
-  const _ConversationView({super.key, required this.id, required this.convs, required this.onChanged, this.onClose});
+  const _ConversationView({super.key, required this.id, required this.convs, required this.onChanged, this.onClose, this.onExpand, this.compact = false});
   final String id;
+
+  /// Fenêtre flottante (bulle) : en-tête réduit, bouton fermer et « ouvrir en grand ».
+  final bool compact;
+  final VoidCallback? onExpand;
   final List<Map<String, dynamic>> Function() convs;
   final Future<void> Function({bool quiet}) onChanged;
   final VoidCallback? onClose;
@@ -873,7 +876,7 @@ class _ConversationViewState extends State<_ConversationView> {
           mine: m['user_id'] != null && toDouble(m['user_id']).toInt() == me,
           showName: group && !sameAuthor,
           group: group,
-        onWall: wall,
+          onWall: wall,
           read: toDouble(m['id']).toInt() <= _readUpTo,
           onMenu: (o) => _messageMenu(m, o),
           onReplyTap: null,
@@ -907,9 +910,9 @@ class _ConversationViewState extends State<_ConversationView> {
           ),
           child: Row(
             children: [
-              if (widget.onClose != null) IconButton(onPressed: widget.onClose, icon: const Icon(Icons.arrow_back)),
+              if (widget.onClose != null && !widget.compact) IconButton(onPressed: widget.onClose, icon: const Icon(Icons.arrow_back)),
               const SizedBox(width: 4),
-              _Avatar(conv, size: 38),
+              _Avatar(conv, size: widget.compact ? 32 : 38),
               const SizedBox(width: 10),
               Expanded(
                 child: InkWell(
@@ -921,7 +924,7 @@ class _ConversationViewState extends State<_ConversationView> {
                         ('${conv['name']}'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: widget.compact ? 14 : 16),
                       ),
                       ValueListenableBuilder<List<String>>(
                         valueListenable: ChatLive.typing,
@@ -936,18 +939,26 @@ class _ConversationViewState extends State<_ConversationView> {
                   ),
                 ),
               ),
-              if (context.read<Session>().hasModule('visio')) IconButton(tooltip: tr('Réunion vidéo Yomeet'), onPressed: _meet, icon: const Icon(Icons.videocam_outlined)),
-              IconButton(
-                tooltip: tr('Rechercher, filtrer'),
-                onPressed: () => setState(() => (_searching = !_searching, _results = _searching ? _results : null)),
-                icon: Icon(_searching ? Icons.search_off : Icons.search),
-              ),
-              IconButton(
-                tooltip: tr('Fond d\'écran'),
-                onPressed: () => chooseChatWallpaper(context, convId: widget.id, convName: '${conv['name']}'),
-                icon: const Icon(Icons.wallpaper_outlined),
-              ),
-              IconButton(tooltip: tr('Informations'), onPressed: _settings, icon: const Icon(Icons.info_outline)),
+              if (widget.compact) ...[
+                if (context.read<Session>().hasModule('visio'))
+                  IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Réunion vidéo Yomeet'), onPressed: _meet, icon: const Icon(Icons.videocam_outlined, size: 20)),
+                if (widget.onExpand != null)
+                  IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Ouvrir dans Discussions'), onPressed: widget.onExpand, icon: const Icon(Icons.open_in_full, size: 18)),
+                if (widget.onClose != null) IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Fermer'), onPressed: widget.onClose, icon: const Icon(Icons.close, size: 20)),
+              ] else ...[
+                if (context.read<Session>().hasModule('visio')) IconButton(tooltip: tr('Réunion vidéo Yomeet'), onPressed: _meet, icon: const Icon(Icons.videocam_outlined)),
+                IconButton(
+                  tooltip: tr('Rechercher, filtrer'),
+                  onPressed: () => setState(() => (_searching = !_searching, _results = _searching ? _results : null)),
+                  icon: Icon(_searching ? Icons.search_off : Icons.search),
+                ),
+                IconButton(
+                  tooltip: tr('Fond d\'écran'),
+                  onPressed: () => chooseChatWallpaper(context, convId: widget.id, convName: '${conv['name']}'),
+                  icon: const Icon(Icons.wallpaper_outlined),
+                ),
+                IconButton(tooltip: tr('Informations'), onPressed: _settings, icon: const Icon(Icons.info_outline)),
+              ],
             ],
           ),
         ),
@@ -1056,9 +1067,10 @@ class _ConversationViewState extends State<_ConversationView> {
                       ),
                       const Icon(Icons.fiber_manual_record, color: YColors.danger, size: 14),
                       const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(tr('Enregistrement… ${recSecs ~/ 60}:${(recSecs % 60).toString().padLeft(2, '0')}'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                      ),
+                      Text('${recSecs ~/ 60}:${(recSecs % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+                      const SizedBox(width: 12),
+                      Expanded(child: RecordingWave(level: _rec!.level)),
+                      const SizedBox(width: 8),
                       IconButton.filled(tooltip: tr('Envoyer le vocal'), onPressed: _recordToggle, icon: const Icon(Icons.send)),
                     ],
                   )
@@ -1168,15 +1180,22 @@ class _Bubble extends StatelessWidget {
               width: 260,
               height: 150,
               color: const Color(0xFF1B1B2F),
-              child: Stack(children: [
-                const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 56)),
-                Positioned(
-                  left: 10,
-                  right: 10,
-                  bottom: 8,
-                  child: Text('${m['file_name']} · ${_size(m['file_size'])}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                ),
-              ]),
+              child: Stack(
+                children: [
+                  const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 56)),
+                  Positioned(
+                    left: 10,
+                    right: 10,
+                    bottom: 8,
+                    child: Text(
+                      '${m['file_name']} · ${_size(m['file_size'])}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1301,22 +1320,19 @@ class _ChatVoiceTileState extends State<ChatVoiceTile> {
     super.dispose();
   }
 
+  void _unplayable() {
+    if (!mounted) return;
+    setState(() => _playing = false);
+    toast(context, tr('Ce vocal ne peut pas être lu sur cet appareil (format enregistré par un autre navigateur).'), error: true);
+  }
+
   Future<void> _toggle() async {
     if (!VoicePlayer.supported) {
-      // Applications : lecteur de la vue web intégrée ; sinon lecteur du système
-      if (inlineAudio) {
-        await showModalBottomSheet(
-          context: context,
-          backgroundColor: Colors.black,
-          builder: (_) => SizedBox(height: 120, child: audioView(widget.url)),
-        );
-      } else {
-        await safeLaunchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
-      }
+      await safeLaunchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
       return;
     }
     if (_p == null) {
-      _p = VoicePlayer(widget.url);
+      _p = VoicePlayer(widget.url)..onError = _unplayable;
       _p!.state.listen((s) {
         if (mounted) setState(() => (_pos = s.$1, _len = s.$2, _playing = s.$3));
       });
@@ -1698,6 +1714,8 @@ class _ChatBubbleState extends State<ChatBubble> {
   Timer? _t;
   bool _open = false;
   int _lastTotal = 0;
+  String? _conv; // conversation ouverte dans la fenêtre flottante
+  List<Map<String, dynamic>> _convs = [];
 
   @override
   void initState() {
@@ -1726,9 +1744,51 @@ class _ChatBubbleState extends State<ChatBubble> {
   }
 
   void _go(String? id) {
-    setState(() => _open = false);
+    setState(() => (_open = false, _conv = null));
     chatOpenRequest.value = id;
     widget.onOpen();
+  }
+
+  /// Ouvre la conversation dans une fenêtre flottante au-dessus de la bulle, sans quitter l'écran en cours.
+  void _float(String id) {
+    setState(() => (_open = false, _conv = id));
+    _loadConvs(quiet: true);
+  }
+
+  Future<void> _loadConvs({bool quiet = false}) async {
+    try {
+      final r = await context.read<Session>().api.get('discussions/conversations');
+      if (!mounted) return;
+      setState(() => _convs = [for (final c in (r['data'] as List? ?? const [])) asMap(c)]);
+      final unread = _convs.where((c) => toDouble(c['unread']) > 0 && c['muted'] != true).toList();
+      chatUnread.value = {'total': unread.fold<int>(0, (a, c) => a + toDouble(c['unread']).toInt()), 'conversations': unread.take(8).toList()};
+    } catch (_) {}
+  }
+
+  Widget _floating(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final w = (size.width - 32).clamp(280.0, 380.0);
+    final h = (size.height - 330).clamp(300.0, 540.0);
+    final id = _conv!;
+    final fallback = [for (final c in (chatUnread.value['conversations'] as List? ?? const [])) asMap(c)];
+    return Material(
+      elevation: 12,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: w,
+        height: h,
+        child: _ConversationView(
+          key: ValueKey('float-$id'),
+          id: id,
+          compact: true,
+          convs: () => _convs.isNotEmpty ? _convs : fallback,
+          onChanged: _loadConvs,
+          onClose: () => setState(() => _conv = null),
+          onExpand: () => _go(id),
+        ),
+      ),
+    );
   }
 
   @override
@@ -1742,6 +1802,8 @@ class _ChatBubbleState extends State<ChatBubble> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (_conv != null && !_open) _floating(context),
+            if (_conv != null && !_open) const SizedBox(height: 10),
             if (_open)
               Material(
                 elevation: 10,
@@ -1780,7 +1842,7 @@ class _ChatBubbleState extends State<ChatBubble> {
                         ),
                       for (final c in convs)
                         ListTile(
-                          onTap: () => _go('${c['id']}'),
+                          onTap: () => _float('${c['id']}'),
                           leading: _Avatar(c, size: 36),
                           title: Text(
                             ('${c['name']}'),
@@ -1816,6 +1878,7 @@ class _ChatBubbleState extends State<ChatBubble> {
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () {
+                    if (_conv != null) return setState(() => _conv = null); // la bulle referme la conversation flottante
                     setState(() => _open = !_open);
                     if (_open) _refresh();
                   },
@@ -1860,4 +1923,70 @@ class _ChatBubbleState extends State<ChatBubble> {
       },
     );
   }
+}
+
+
+/// Ondes du micro pendant l'enregistrement : les derniers niveaux défilent de droite à gauche.
+class RecordingWave extends StatefulWidget {
+  const RecordingWave({super.key, required this.level});
+  final ValueNotifier<double> level;
+
+  @override
+  State<RecordingWave> createState() => _RecordingWaveState();
+}
+
+class _RecordingWaveState extends State<RecordingWave> {
+  final List<double> _bars = [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.level.addListener(_push);
+  }
+
+  @override
+  void dispose() {
+    widget.level.removeListener(_push);
+    super.dispose();
+  }
+
+  void _push() {
+    if (!mounted) return;
+    setState(() {
+      _bars.add(widget.level.value);
+      if (_bars.length > 120) _bars.removeAt(0);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 32,
+        child: CustomPaint(painter: _WavePainter(List.of(_bars), YColors.blue, Theme.of(context).hintColor.withValues(alpha: .25))),
+      );
+}
+
+class _WavePainter extends CustomPainter {
+  _WavePainter(this.bars, this.color, this.idle);
+  final List<double> bars;
+  final Color color, idle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const w = 3.0, gap = 2.0;
+    final n = (size.width / (w + gap)).floor();
+    final mid = size.height / 2;
+    final on = Paint()..color = color;
+    final off = Paint()..color = idle;
+    for (var i = 0; i < n; i++) {
+      // la barre la plus récente est à droite
+      final k = bars.length - n + i;
+      final v = k >= 0 ? bars[k] : 0.0;
+      final h = (v * size.height).clamp(3.0, size.height);
+      final x = i * (w + gap);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, mid - h / 2, w, h), const Radius.circular(2)), k >= 0 ? on : off);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter o) => true;
 }
