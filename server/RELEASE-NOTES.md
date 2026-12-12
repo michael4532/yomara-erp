@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.111 — Société transférée : les appareils reçoivent toutes les fiches
+
+- **Correction du transfert de société** : après l'import, les fiches (événements et salons, ventes, produits, clients…) étaient bien dans la base du serveur mais n'arrivaient pas sur les appareils, car le journal de synchronisation n'était pas recréé. L'import le reconstruit désormais.
+- **Installations déjà transférées** : « Mettre à jour la base de données » complète le journal ; rechargez ensuite l'ERP, les fiches réapparaissent.
+- Écran « Mises à jour » sur une installation chez un client : explication claire au lieu du message réservé à l'éditeur.
+
 ## 0.99.110 — Transfert d'une société vers son propre serveur
 
 - **Plateforme › Sociétés › une société › « Transférer vers son serveur »** : prépare un paquet avec toutes ses données (ventes, stock, comptabilité, événements, discussions, RH…), ses fichiers et ses comptes employés. Vous obtenez un lien valable 24 heures et un code de transfert.

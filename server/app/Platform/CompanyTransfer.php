@@ -469,9 +469,47 @@ class CompanyTransfer
         }
         $zip->close();
         app(\App\Support\ModuleRegistry::class)->flush();
+        self::rebuildSyncLog($companyId);
         rescue(fn () => \Illuminate\Support\Facades\Cache::flush(), null, false);
 
         return ['company' => (string) ($m['company_name'] ?? ''), 'counts' => array_filter($counts), 'files' => $nFiles, 'super_admin' => $superName ?? ''];
+    }
+
+    /**
+     * Journal de synchronisation : les appareils (web, PC, téléphones) reçoivent les fiches en le rejouant.
+     * Après un import, il est reconstruit : une ligne par fiche existante de chaque entité synchronisée.
+     */
+    public static function rebuildSyncLog(int $companyId, bool $onlyMissing = false): int
+    {
+        $n = 0;
+        $now = now()->toDateTimeString();
+        foreach (app(\App\Support\ModuleRegistry::class)->syncEntities() as $entity => $class) {
+            try {
+                $m = new $class;
+                $table = $m->getTable();
+                $key = $m->getKeyName();
+                if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'company_id')) {
+                    continue;
+                }
+                // Requête du modèle (sans le filtre société, sans contexte ici) : garde ses autres filtres (ventes/achats, corbeille)
+                $q = $class::query()->withoutGlobalScope('company')->where($table.'.company_id', $companyId)->toBase();
+                if ($onlyMissing && DB::table('sync_changes')->where('company_id', $companyId)->where('entity', $entity)->exists()) {
+                    continue; // journal déjà présent pour cette entité
+                }
+                $count = (clone $q)->count();
+                if ($count === 0) {
+                    continue;
+                }
+                $g = DB::getQueryGrammar();
+                DB::table('sync_changes')->insertUsing(['company_id', 'entity', 'record_id', 'op', 'created_at'],
+                    (clone $q)->selectRaw($g->wrap($table.'.company_id').', ?, '.$g->wrap($table.'.'.$key).", 'upsert', ?", [$entity, $now]));
+                $n += $count;
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $n;
     }
 
     protected function unwalk(string $v, Encrypter $enc, int $depth): string

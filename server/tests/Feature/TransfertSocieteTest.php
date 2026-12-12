@@ -88,6 +88,18 @@ class TransfertSocieteTest extends TestCase
         $sa = DB::table('users')->where('email', $installer->email)->first();
         $this->assertSame([$nsi->id, 1], [(int) $sa->company_id, (int) $sa->is_super_admin]);
         $this->assertSame(0, (int) DB::table('users')->where('email', 'awa@nsi.ci')->value('is_super_admin'));
+        // Les appareils reçoivent les fiches importées (journal de synchronisation recréé)
+        $pull = $this->api($TS)->getJson('/api/sync/pull?cursor=0&limit=2000')->assertOk()->json();
+        $names = collect($pull['changes']['products']['upserts'] ?? [])->pluck('name')->all();
+        $this->assertContains('Stand SELAB', $names);
+        $docs = collect($pull['changes']['sales_documents']['upserts'] ?? [])->pluck('number')->all();
+        $this->assertContains('FAC-001', $docs);
+        // Rattrapage des imports d'avant la 0.99.111 : rien n'est ajouté quand le journal existe déjà
+        $before = DB::table('sync_changes')->count();
+        CompanyTransfer::rebuildSyncLog($nsi->id, true);
+        $this->assertSame($before, DB::table('sync_changes')->count());
+        DB::table('sync_changes')->where('company_id', $nsi->id)->delete();
+        $this->assertGreaterThan(1, CompanyTransfer::rebuildSyncLog($nsi->id, true));
         @unlink($copy);
     }
 }
