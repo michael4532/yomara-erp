@@ -117,6 +117,19 @@ class _UserEditorState extends State<_UserEditor> {
     toast(context, tr('Mot de passe généré et copié : transmettez-le à l\'employé.'));
   }
 
+  Future<void> _resendWelcome() async {
+    setState(() => _busy = true);
+    try {
+      final r = await context.read<Session>().api.post('users/${widget.user!['id']}/welcome');
+      final w = r is Map && r['welcome'] is Map ? r['welcome'] as Map : const {};
+      if (mounted) toast(context, tr('E-mail de bienvenue envoyé à ${w['email'] ?? _email.text.trim()}.'));
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _save() async {
     if (_name.text.trim().isEmpty || _email.text.trim().isEmpty) return toast(context, tr('Indiquez le nom et l\'e-mail.'), error: true);
     if (_isNew && _pwd.text.length < 8) return toast(context, tr('Mot de passe : 8 caractères au moins.'), error: true);
@@ -137,10 +150,26 @@ class _UserEditorState extends State<_UserEditor> {
     };
     setState(() => _busy = true);
     try {
-      _isNew ? await session.api.post('users', body) : await session.api.put('users/${widget.user!['id']}', body);
+      final res = _isNew ? await session.api.post('users', body) : await session.api.put('users/${widget.user!['id']}', body);
+      final w = _isNew && res is Map && res['welcome'] is Map ? Map<String, dynamic>.from(res['welcome'] as Map) : null;
+      // E-mail de bienvenue non parti : l'administrateur le sait tout de suite, avec la raison
+      if (w != null && w['sent'] != true && mounted) {
+        await showDialog(
+          context: context,
+          builder: (d) => YAlertDialog(
+            title: Text(tr('Compte créé, e-mail non envoyé')),
+            content: Text(tr('Le compte de ${_name.text.trim()} est créé, mais l\'e-mail de bienvenue n\'est pas parti :\n\n${w['error'] ?? 'raison inconnue'}\n\n'
+                'Transmettez-lui son e-mail de connexion et son mot de passe provisoire (il devra le changer à sa première connexion), '
+                'ou réglez l\'envoi d\'e-mails puis utilisez « Renvoyer l\'e-mail de bienvenue » sur sa fiche.')),
+            actions: [FilledButton(onPressed: () => Navigator.pop(d), child: Text(tr('Compris')))],
+          ),
+        );
+      }
       if (mounted) {
         Navigator.pop(context, true);
-        toast(context, tr(_isNew ? 'Accès créé pour ${_name.text.trim()}.' : 'Modifications enregistrées.'));
+        toast(context, tr(_isNew
+            ? (w?['sent'] == true ? 'Accès créé pour ${_name.text.trim()} : e-mail de bienvenue envoyé à ${w?['email']}.' : 'Accès créé pour ${_name.text.trim()}.')
+            : 'Modifications enregistrées.'));
       }
     } catch (e) {
       if (mounted) toast(context, errorText(e), error: true);
@@ -257,6 +286,15 @@ class _UserEditorState extends State<_UserEditor> {
             ]),
           ),
         ),
+        if (!_isNew && !_isMe)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _busy ? null : _resendWelcome,
+              icon: const Icon(Icons.forward_to_inbox_outlined, size: 18),
+              label: Text(tr('Renvoyer l\'e-mail de bienvenue')),
+            ),
+          ),
       ]),
       _section('Fonction et hiérarchie', Icons.account_tree_outlined, [
         DropdownButtonFormField<int>(

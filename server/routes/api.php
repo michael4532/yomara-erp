@@ -353,6 +353,7 @@ Route::middleware('installed')->group(function () {
                 Route::get('users/form-meta', [UserController::class, 'formMeta']);
                 Route::post('users', [UserController::class, 'store']);
                 Route::put('users/{id}', [UserController::class, 'update'])->whereNumber('id');
+                Route::post('users/{id}/welcome', [UserController::class, 'welcome'])->whereNumber('id')->middleware('throttle:10,1');
                 Route::delete('users/{id}', [UserController::class, 'destroy'])->whereNumber('id');
                 Route::get('users/{id}/access', [UserController::class, 'access'])->whereNumber('id');
                 Route::put('users/{id}/access', [UserController::class, 'updateAccess'])->whereNumber('id');

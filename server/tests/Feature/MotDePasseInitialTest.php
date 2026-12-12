@@ -32,4 +32,23 @@ class MotDePasseInitialTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($T)->putJson("/api/users/$id", ['password' => 'Provisoire2028'])->assertOk()->assertJsonPath('data.must_change_password', true);
     }
+
+    public function test_l_administrateur_sait_si_l_e_mail_de_bienvenue_est_parti(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        config(['mail.default' => 'array']);
+        [$company, $admin, $T] = $this->makeCompany('Bienvenue');
+        $role = \App\Models\Role::where('company_id', $company->id)->orderBy('id')->first();
+        $r = $this->withToken($T)->postJson('/api/users', ['name' => 'Yao', 'email' => 'yao@bienvenue.ci', 'password' => 'Bienvenue2027', 'role_id' => $role->id])->assertCreated()->json();
+        $this->assertTrue($r['welcome']['sent']);
+        $this->assertSame('yao@bienvenue.ci', $r['welcome']['email']);
+        $this->withToken($T)->postJson("/api/users/{$r['data']['id']}/welcome")->assertOk()->assertJsonPath('welcome.sent', true);
+
+        // Aucun serveur d'envoi réglé : l'échec est signalé (au lieu d'un silence)
+        config(['mail.default' => 'log']);
+        $r2 = $this->withToken($T)->postJson('/api/users', ['name' => 'Ama', 'email' => 'ama@bienvenue.ci', 'password' => 'Bienvenue2027', 'role_id' => $role->id])->assertCreated()->json();
+        $this->assertFalse($r2['welcome']['sent']);
+        $this->assertStringContainsString('journal', $r2['welcome']['error']);
+        $this->withToken($T)->postJson("/api/users/{$r2['data']['id']}/welcome")->assertStatus(422);
+    }
 }

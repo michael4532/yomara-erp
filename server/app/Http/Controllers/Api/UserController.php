@@ -58,11 +58,23 @@ class UserController extends Controller
         }
         ActivityLog::record('user.created', $user);
         // Bienvenue : e-mail (lien pour choisir son mot de passe, applications) et notification
+        $welcome = null;
         if ($request->boolean('send_welcome', true)) {
-            \App\Support\EmployeeWelcome::send($user, $request->user());
+            $welcome = \App\Support\EmployeeWelcome::send($user, $request->user());
         }
 
-        return response()->json(['data' => $this->row($user->refresh())], 201);
+        // Résultat de l'e-mail de bienvenue : affiché à l'administrateur (envoyé, ou pourquoi il n'est pas parti)
+        return response()->json(['data' => $this->row($user->refresh()), 'welcome' => $welcome], 201);
+    }
+
+    /** Renvoie l'e-mail de bienvenue (lien pour choisir son mot de passe) à un employé. */
+    public function welcome(Request $request, int $id)
+    {
+        $user = $this->query()->findOrFail($id);
+        $r = \App\Support\EmployeeWelcome::send($user, $request->user());
+        abort_unless($r['sent'], 422, 'E-mail de bienvenue non envoyé : '.($r['error'] ?? 'erreur inconnue'));
+
+        return ['welcome' => $r];
     }
 
     public function update(Request $request, int $id)

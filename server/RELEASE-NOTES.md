@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.107 — E-mail de bienvenue : savoir s'il est parti
+
+- **Création d'un employé** : l'ERP indique si l'e-mail de bienvenue a bien été envoyé (« e-mail de bienvenue envoyé à … »). S'il n'a pas pu partir, une fenêtre « Compte créé, e-mail non envoyé » donne la raison exacte (serveur d'envoi refusé, identifiants, méthode « journal » sans envoi réel…) au lieu d'un échec silencieux.
+- **Fiche d'un employé : bouton « Renvoyer l'e-mail de bienvenue »** (nouveau lien pour choisir son mot de passe, valable 7 jours).
+- L'envoi passe d'abord par la messagerie réglée pour la société, sinon par le serveur d'envoi de la plateforme.
+
 ## 0.99.106 — YoMail : message clair pour un serveur introuvable
 
 - Un serveur de messagerie dont le nom n'existe pas (ex. : « mail.domaine » non créé chez l'hébergeur) affiche désormais « Serveur introuvable : … n'existe pas » au lieu de « désigne une adresse interne », qui laissait croire à un blocage de sécurité.
