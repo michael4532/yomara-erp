@@ -266,6 +266,51 @@ class LicenseClient
         return self::activate($key, $company);
     }
 
+    /**
+     * Enregistre cette installation auprès de la plateforme (accord de l'administrateur) : licence gratuite
+     * liée à cet appareil, sans compte en ligne. Les modules s'achètent ensuite depuis l'ERP.
+     */
+    public static function register(string $company, string $email, ?string $name = null, ?string $phone = null): array
+    {
+        try {
+            $r = Http::timeout(25)->acceptJson()->post(self::server().'/api/license/register', array_filter([
+                'company_name' => $company, 'email' => $email, 'admin_name' => $name, 'phone' => $phone,
+                'fingerprint' => self::fingerprint(), 'device' => self::device($company), 'consent' => true,
+            ], fn ($v) => $v !== null && $v !== ''));
+        } catch (\Throwable) {
+            throw new \RuntimeException('Impossible de joindre '.self::server().'. Vérifiez la connexion internet de ce serveur.');
+        }
+        if (! $r->successful()) {
+            throw new \RuntimeException((string) ($r->json('message') ?: 'Enregistrement refusé (code '.$r->status().').'));
+        }
+        $info = self::activate((string) $r->json('key'), $company);
+        $s = self::state();
+        $s['registered'] = true;
+        self::save($s);
+
+        return self::info();
+    }
+
+    /** Appel signé par la licence vers la plateforme (boutique, etc.). */
+    public static function hub(string $method, string $path, array $data = []): array
+    {
+        $s = self::state();
+        if (empty($s['key'])) {
+            throw new \RuntimeException('Cette installation n\'est pas encore enregistrée : activez d\'abord sa licence gratuite.');
+        }
+        try {
+            $r = Http::timeout(30)->acceptJson()->withHeaders(['X-License-Key' => (string) $s['key'], 'X-License-Fingerprint' => self::fingerprint()])
+                ->send($method, self::server().'/api/hub/'.ltrim($path, '/'), ['json' => $data]);
+        } catch (\Throwable) {
+            throw new \RuntimeException('Plateforme Yomara injoignable : vérifiez la connexion internet du serveur.');
+        }
+        if (! $r->successful()) {
+            throw new \RuntimeException((string) ($r->json('message') ?: 'Refusé par la plateforme Yomara (code '.$r->status().').'));
+        }
+
+        return (array) $r->json();
+    }
+
     public static function info(): array
     {
         $s = self::state();
@@ -287,6 +332,7 @@ class LicenseClient
         return [
             'enforced' => self::enforced(),
             'linked' => ! empty($s['key']),
+            'registered' => ! empty($s['registered']), // enregistrée automatiquement (licence tenue par Yomara, sans compte en ligne)
             'status' => $status,
             'key' => isset($s['key']) ? substr($s['key'], 0, 9).'…'.substr($s['key'], -5) : null,
             'company_name' => $p['company_name'] ?? null,

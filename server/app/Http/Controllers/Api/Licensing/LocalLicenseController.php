@@ -41,4 +41,88 @@ class LocalLicenseController extends Controller
 
         return ['data' => LicenseClient::check()];
     }
+
+    /** Enregistrement de cette installation (licence gratuite, sans compte en ligne), à la demande de l'administrateur. */
+    public function register(Request $r)
+    {
+        abort_if(config('erp.mode') === 'saas', 404);
+        $r->validate(['consent' => 'accepted', 'phone' => 'nullable|string|max:40']);
+        $u = $r->user();
+        try {
+            $info = LicenseClient::register((string) app('tenant')->name, (string) $u->email, (string) $u->name, $r->input('phone'));
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        ActivityLog::record('license.registered');
+
+        return ['data' => $info];
+    }
+
+    /** La plateforme signale un changement de modules : la licence est relue tout de suite (rien n'est reçu ici). */
+    public function poke()
+    {
+        abort_if(config('erp.mode') === 'saas', 404);
+        if (LicenseClient::key() && \Illuminate\Support\Facades\Cache::add('license-poke', 1, 15)) {
+            app()->terminating(function () {
+                LicenseClient::check();
+                rescue(fn () => app(\App\Services\Updates\Updater::class)->check(), null, false);
+            });
+        }
+
+        return ['ok' => true];
+    }
+
+    // ------------------------------------------------------------------ boutique (via la plateforme)
+
+    protected function hub(string $method, string $path, array $data = [])
+    {
+        abort_if(config('erp.mode') === 'saas', 404);
+        try {
+            return LicenseClient::hub($method, $path, $data);
+        } catch (\RuntimeException $e) {
+            abort(422, $e->getMessage());
+        }
+    }
+
+    /** Après un paiement confirmé : les modules sont relus aussitôt. */
+    protected function afterOrder(array $res): array
+    {
+        if (($res['activated'] ?? false) || data_get($res, 'order.status') === 'paid') {
+            LicenseClient::check();
+            $res['license'] = LicenseClient::info();
+        }
+
+        return $res;
+    }
+
+    public function store()
+    {
+        return $this->hub('POST', 'store/catalog');
+    }
+
+    public function order(Request $r)
+    {
+        $d = $r->validate(['module' => 'required|string|max:60', 'billing' => 'required|in:one_time,monthly,yearly', 'gateway_id' => 'nullable|integer', 'promo_code' => 'nullable|string|max:40']);
+        $u = $r->user();
+        $d['buyer'] = ['name' => $u->name, 'email' => $u->email, 'phone' => $u->phone ?? null];
+
+        return response()->json($this->afterOrder($this->hub('POST', 'store/orders', $d)), 201);
+    }
+
+    public function declare(Request $r, int $id)
+    {
+        $d = $r->validate(['reference' => 'required|string|max:120', 'notes' => 'nullable|string|max:1000']);
+
+        return $this->hub('POST', "store/orders/{$id}/declare", $d);
+    }
+
+    public function verify(int $id)
+    {
+        return $this->afterOrder($this->hub('POST', "store/orders/{$id}/verify"));
+    }
+
+    public function cancel(int $id)
+    {
+        return $this->hub('POST', "store/orders/{$id}/cancel");
+    }
 }

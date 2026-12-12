@@ -75,6 +75,11 @@ class PublicPaymentController extends Controller
             $order = ModuleOrder::find($tx->purpose_id);
             $title = $order?->module?->name;
             $back = url('/app/');
+            // Commande d'une installation chez le client : retour dans son propre ERP
+            $lic = $order ? \App\Models\License::where('company_id', $order->company_id)->first() : null;
+            if ($lic && preg_match('#^https://#', (string) $lic->install_url)) {
+                $back = rtrim((string) $lic->install_url, '/').'/app/?ecran=store';
+            }
         }
 
         return view('pay.result', ['tx' => $tx, 'cancelled' => $request->boolean('cancel') && $tx->status !== 'paid', 'back' => $back, 'title' => $title]);

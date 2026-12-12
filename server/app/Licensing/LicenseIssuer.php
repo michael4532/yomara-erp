@@ -44,9 +44,9 @@ class LicenseIssuer
         return strtoupper(preg_replace('/\s+/', '', trim($key)));
     }
 
-    public function create(Company $owner, ?User $by, string $companyName, string $target, ?string $notes = null): License
+    public function create(Company $owner, ?User $by, string $companyName, string $target, ?string $notes = null, bool $unlimited = false): License
     {
-        if (License::where('owner_company_id', $owner->id)->count() >= self::MAX_PER_ACCOUNT) {
+        if (! $unlimited && License::where('owner_company_id', $owner->id)->count() >= self::MAX_PER_ACCOUNT) {
             throw new \DomainException('Nombre maximal de licences atteint pour ce compte. Contactez-nous.');
         }
 

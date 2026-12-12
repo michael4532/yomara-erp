@@ -83,7 +83,7 @@ class StoreController extends Controller
             'can_buy' => $request->user()->hasPermission('core.settings.manage'),
             'mode' => config('erp.mode'),
             // Installation autonome : les modules s'achètent sur le compte Yomara en ligne, pas dans cette copie
-            'self_host' => $this->selfHosted() ? \Illuminate\Support\Arr::only(\App\Licensing\LicenseClient::info(), ['linked', 'status', 'company_name', 'server', 'buy_url', 'next_expiry']) : null,
+            'self_host' => $this->selfHosted() ? \Illuminate\Support\Arr::only(\App\Licensing\LicenseClient::info(), ['linked', 'registered', 'status', 'company_name', 'server', 'buy_url', 'next_expiry']) : null,
         ];
     }
 

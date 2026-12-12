@@ -91,6 +91,16 @@ class LicenseServerController extends Controller
             return response()->json(['message' => 'Seul un administrateur du compte peut relier une installation.'], 403);
         }
         $l = \App\Models\License::where('owner_company_id', $owner->id)->where('fingerprint', $d['fingerprint'])->where('status', '!=', 'revoked')->first();
+        // Installation enregistrée automatiquement (licence gratuite tenue par Yomara) : elle passe sur ce compte avec ses modules
+        $registered = $l ? null : \App\Models\License::where('owner_company_id', self::registryOwner()?->id ?? 0)->where('fingerprint', $d['fingerprint'])->where('status', '!=', 'revoked')->first();
+        if ($registered && $registered->owner_company_id !== $owner->id) {
+            $registered->forceFill(['owner_company_id' => $owner->id, 'created_by' => $user->id])->save();
+            if ($registered->company) {
+                $registered->company->forceFill(['settings' => array_merge((array) $registered->company->settings, ['license_owner_id' => $owner->id])])->save();
+            }
+            $registered->log('transferred', ['to' => $owner->name, 'by' => $user->name], $r->ip());
+            $l = $registered;
+        }
         if (! $l) {
             $dev = (array) ($d['device'] ?? []);
             $target = match (strtolower((string) ($dev['os'] ?? ''))) { 'darwin' => 'mac', 'windows' => 'windows', default => 'server' };
@@ -105,6 +115,64 @@ class LicenseServerController extends Controller
         [$code, $body] = $this->issuer->activate($l->key, $d['fingerprint'], (array) ($d['device'] ?? []), $r->ip());
         if ($code !== 200) {
             return response()->json($body, $code);
+        }
+
+        return ['key' => $l->key, 'installation' => $l->company_name];
+    }
+
+    /** Compte Yomara qui tient les licences des installations enregistrées automatiquement : celui de l'éditeur. */
+    public static function registryOwner(): ?\App\Models\Company
+    {
+        $id = (int) \App\Models\PlatformSetting::get('license.registry_owner_id', 0);
+        if ($id && ($c = \App\Models\Company::withoutGlobalScopes()->find($id))) {
+            return $c;
+        }
+        $admin = \App\Models\User::withoutGlobalScopes()->where('is_super_admin', true)->where('is_active', true)->orderBy('id')->first();
+
+        return $admin ? \App\Models\Company::withoutGlobalScopes()->find($admin->company_id) : null;
+    }
+
+    /**
+     * Installation qui s'enregistre d'elle-même (fin d'installation, avec l'accord de l'administrateur) :
+     * licence gratuite liée à cet appareil, sans compte en ligne. L'éditeur est prévenu.
+     */
+    public function register(Request $r)
+    {
+        abort_unless(config('erp.mode') === 'saas', 404);
+        if (! LicenseSigner::ready()) {
+            return response()->json(['message' => 'La plateforme Yomara n\'a pas encore activé la signature des licences. Réessayez plus tard.'], 503);
+        }
+        $d = $r->validate([
+            'company_name' => 'required|string|max:160', 'admin_name' => 'nullable|string|max:160', 'email' => 'required|email|max:190',
+            'phone' => 'nullable|string|max:40', 'fingerprint' => 'required|string|size:64', 'device' => 'nullable|array', 'consent' => 'accepted',
+        ]);
+        $owner = self::registryOwner();
+        abort_unless($owner, 503, 'Plateforme Yomara pas encore configurée.');
+        $dev = (array) ($d['device'] ?? []);
+        $dev['company'] = $d['company_name'];
+        // Déjà enregistrée (réinstallation sur le même serveur) : même licence
+        $l = \App\Models\License::where('fingerprint', $d['fingerprint'])->where('status', '!=', 'revoked')->orderByDesc('id')->first();
+        $new = false;
+        if (! $l) {
+            $target = match (strtolower((string) ($dev['os'] ?? ''))) { 'darwin' => 'mac', 'windows' => 'windows', default => 'server' };
+            $l = $this->issuer->create($owner, null, $d['company_name'], $target, 'Enregistrée automatiquement à l\'installation', true);
+            $new = true;
+        }
+        // Coordonnées du client : reçus et notifications de ses achats
+        if ($l->company) {
+            $l->company->forceFill(['email' => strtolower($d['email']), 'phone' => $d['phone'] ?? $l->company->phone,
+                'settings' => array_merge((array) $l->company->settings, ['contact_name' => $d['admin_name'] ?? null, 'registered' => true])])->save();
+        }
+        [$code, $body] = $this->issuer->activate($l->key, $d['fingerprint'], $dev, $r->ip());
+        if ($code !== 200) {
+            return response()->json($body, $code);
+        }
+        if ($new) {
+            $url = (string) ($dev['url'] ?? '');
+            rescue(fn () => \App\Platform\PlatformNotifier::admins('Nouvelle installation : '.$d['company_name'],
+                $d['company_name'].' a installé Yomara ERP'.($url ? ' sur '.$url : '').'.', 'license:'.$l->id,
+                ['Entreprise' => $d['company_name'], 'Contact' => trim(($d['admin_name'] ?? '').' — '.$d['email'], ' —'), 'Adresse' => $url ?: '—', 'Version' => (string) ($dev['version'] ?? '—')],
+                'admin_licenses'), null, false);
         }
 
         return ['key' => $l->key, 'installation' => $l->company_name];

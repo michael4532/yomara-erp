@@ -11,7 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/pdf_viewer.dart';
 import '../../i18n/i18n.dart';
-import '../navigation.dart';
+import 'self_host_store.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 const billingLabels = {'monthly': 'par mois', 'yearly': 'par an', 'one_time': 'achat définitif'};
@@ -110,7 +110,7 @@ class _StoreScreenState extends State<StoreScreen> with TickerProviderStateMixin
   Widget build(BuildContext context) {
     if (_error != null && _data == null) return OnlineOnlyNotice(error: _error!, onRetry: _load);
     if (_data == null) return const Center(child: CircularProgressIndicator());
-    if (_data!['self_host'] is Map) return _SelfHostStore(info: asMap(_data!['self_host']), store: _data!, onRefresh: _changed);
+    if (_data!['self_host'] is Map) return SelfHostStore(info: asMap(_data!['self_host']), store: _data!, onRefresh: _changed);
     final modules = List<Map<String, dynamic>>.from((_data!['modules'] as List).map((e) => Map<String, dynamic>.from(e)));
     final present = {for (final m in modules) '${m['category'] ?? 'Autres'}'};
     final cats = ['Tous', 'Actifs', ..._catOrder.where(present.contains), ...present.where((c) => !_catOrder.contains(c))];
@@ -2992,128 +2992,6 @@ class _PackTile extends StatelessWidget {
   }
 }
 
-
-/// Installation chez le client : rien ne s'achète dans cette copie. Les modules se prennent sur le compte Yomara
-/// en ligne (« Acheter pour : cette installation ») et arrivent ici à la vérification suivante.
-class _SelfHostStore extends StatefulWidget {
-  const _SelfHostStore({required this.info, required this.store, required this.onRefresh});
-
-  final Map<String, dynamic> info;
-  final Map<String, dynamic> store;
-  final Future<void> Function() onRefresh;
-
-  @override
-  State<_SelfHostStore> createState() => _SelfHostStoreState();
-}
-
-class _SelfHostStoreState extends State<_SelfHostStore> {
-  bool _busy = false;
-
-  Future<void> _buy() async {
-    final url = '${widget.info['buy_url'] ?? ''}';
-    if (url.isEmpty) return;
-    if (!await safeLaunchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
-      toast(context, 'Ouvrez $url dans votre navigateur.', error: true);
-      return;
-    }
-    final name = '${widget.info['company_name'] ?? ''}';
-    if (mounted) toast(context, name.isEmpty ? 'Dans la boutique, choisissez cette installation dans « Acheter pour », puis payez.' : 'Dans la boutique, choisissez « Acheter pour : $name », puis payez.');
-  }
-
-  Future<void> _check() async {
-    setState(() => _busy = true);
-    try {
-      await context.read<Session>().api.post('license/check', {});
-      await widget.onRefresh();
-      if (mounted) toast(context, tr('Modules mis à jour depuis votre compte Yomara.'));
-    } catch (e) {
-      if (mounted) toast(context, errorText(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hint = Theme.of(context).hintColor;
-    final linked = widget.info['linked'] == true;
-    final server = '${widget.info['server'] ?? ''}'.replaceFirst(RegExp(r'^https?://'), '');
-    final active = [for (final m in (widget.store['modules'] as List? ?? const [])) asMap(m)].where((m) => m['active'] == true).toList();
-    final nav = ShellNav.of(context);
-    final pad = MediaQuery.sizeOf(context).width < 700 ? 16.0 : 24.0;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, 0, pad, 24),
-      children: [
-        PageHeader(title: tr('Boutique de modules'), subtitle: tr('Les modules de cette installation s\'achètent sur votre compte Yomara en ligne')),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(colors: [Color(0xFF0B1530), Color(0xFF1E3A8A)]),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                const Icon(Icons.storefront_rounded, color: Color(0xFFFFC531), size: 28),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    tr(linked ? 'Achetez en ligne, recevez ici' : 'Reliez d\'abord cette installation à votre compte'),
-                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              Text(
-                tr(linked
-                    ? 'Ouvrez votre compte sur $server, allez dans « Boutique de modules », choisissez « Acheter pour : ${widget.info['company_name'] ?? 'cette installation'} » puis payez. Le module arrive ici à la prochaine vérification (toutes les 6 h) ou tout de suite avec « Vérifier maintenant ».'
-                    : 'Cette installation fonctionne gratuitement avec les fonctions de base. Pour lui ajouter des modules, reliez-la à votre compte Yomara (l\'e-mail et le mot de passe de votre compte sur $server), puis achetez-les en ligne.'),
-                style: const TextStyle(color: Color(0xFFD5DEF5), height: 1.45),
-              ),
-              const SizedBox(height: 16),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                if (linked) ...[
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC531), foregroundColor: const Color(0xFF0B1530)),
-                    onPressed: _buy,
-                    icon: const Icon(Icons.open_in_new_rounded),
-                    label: Text(tr('Acheter sur mon compte Yomara')),
-                  ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38)),
-                    onPressed: _busy ? null : _check,
-                    icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync_rounded),
-                    label: Text(tr('Vérifier maintenant')),
-                  ),
-                ] else if (nav?.available.contains('license') == true)
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC531), foregroundColor: const Color(0xFF0B1530)),
-                    onPressed: () => nav!.go('license'),
-                    icon: const Icon(Icons.link_rounded),
-                    label: Text(tr('Relier à mon compte Yomara')),
-                  ),
-              ]),
-            ],
-          ),
-        ),
-        const SizedBox(height: 22),
-        Text(tr('Modules actifs sur cette installation (${active.length})'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final m in active)
-              Chip(avatar: const Icon(Icons.check_circle_rounded, size: 18, color: YColors.success), label: Text('${m['name']}')),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(tr('Pas encore de compte ? Créez-le gratuitement sur $server : le même compte sert à toutes vos installations.'), style: TextStyle(color: hint, fontSize: 13)),
-      ],
-    );
-  }
-}
 
 /// Ouvre directement la fiche d'achat d'un module de la boutique (ex. modèle de document premium).
 Future<void> buyModule(BuildContext context, String key) async {

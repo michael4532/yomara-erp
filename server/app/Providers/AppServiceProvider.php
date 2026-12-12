@@ -17,6 +17,29 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Plateforme : les modules d'une installation changent → son serveur est prévenu (activation en moins d'une minute)
+        {
+            $poke = function ($m) {
+                if (config('erp.mode') !== 'saas') {
+                    return;
+                }
+                if (\App\Licensing\LicensePoke::isLicenseCompany((int) $m->company_id)) {
+                    \App\Licensing\LicensePoke::company((int) $m->company_id);
+                }
+            };
+            \App\Models\CompanyModule::saved($poke);
+            \App\Models\CompanyModule::deleted($poke);
+            \App\Models\Company::saved(function ($c) {
+                if (config('erp.mode') === 'saas' && $c->status === 'license' && $c->wasChanged(['plan_id', 'subscription_ends_at'])) {
+                    \App\Licensing\LicensePoke::company((int) $c->id);
+                }
+            });
+            \App\Models\License::saved(function ($l) {
+                if (config('erp.mode') === 'saas' && $l->wasChanged('status') && in_array($l->status, ['active', 'suspended', 'revoked'], true)) {
+                    \App\Licensing\LicensePoke::company((int) $l->company_id);
+                }
+            });
+        }
         // E-mails sans expéditeur (adresse d'envoi pas encore réglée) : expéditeur de secours au lieu d'un échec
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, function ($e) {
             if (! $e->message->getFrom()) {

@@ -20,12 +20,19 @@
       <div><label>Mot de passe</label><input type="password" name="admin_password" minlength="8" required></div>
       <div><label>Confirmation</label><input type="password" name="admin_password_confirmation" minlength="8" required></div>
     </div>
+    <div id="reg">
+      <label class="check" style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:14px">
+        <input type="checkbox" name="register" value="1" @checked(! isset($values['mode']) || ($values['register'] ?? '') === '1') style="width:auto;margin-top:4px">
+        <span>Enregistrer cette installation auprès de Yomara (recommandé) : licence gratuite, mises à jour automatiques et achat de modules directement depuis l'ERP.
+        Sont transmis : le nom de la société, votre nom, votre e-mail et l'adresse de ce site.</span>
+      </label>
+    </div>
     <div id="edk"><label>Clé éditeur</label><input type="password" name="editor_key" autocomplete="off" placeholder="Réservée à l'éditeur de la plateforme"></div>
     <p class="hint">L'installation crée les tables : cela peut prendre une minute.</p>
     <button class="btn" type="submit" id="go">Installer</button>
   </form>
 @endsection
 @push('scripts')
-<script>(() => { const sync = () => { const saas = document.querySelector('input[name=mode]:checked')?.value === 'saas'; document.getElementById('edk').style.display = saas ? '' : 'none'; }; document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', sync)); sync(); })();</script>
+<script>(() => { const sync = () => { const saas = document.querySelector('input[name=mode]:checked')?.value === 'saas'; document.getElementById('edk').style.display = saas ? '' : 'none'; document.getElementById('reg').style.display = saas ? 'none' : ''; }; document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', sync)); sync(); })();</script>
 <script>document.getElementById('f').addEventListener('submit', () => { const b = document.getElementById('go'); b.disabled = true; b.textContent = 'Installation en cours…'; });</script>
 @endpush

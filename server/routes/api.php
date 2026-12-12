@@ -51,6 +51,15 @@ Route::middleware('installed')->group(function () {
     // Licences : activation et vérification périodique des installations chez les clients (plateforme SaaS)
     Route::post('license/activate', [\App\Http\Controllers\Api\Licensing\LicenseServerController::class, 'activate'])->middleware('throttle:20,1');
     Route::post('license/link', [\App\Http\Controllers\Api\Licensing\LicenseServerController::class, 'link'])->middleware('throttle:10,1');
+    // Installation qui s'enregistre d'elle-même (licence gratuite) et boutique par licence, sans compte en ligne
+    Route::post('license/register', [\App\Http\Controllers\Api\Licensing\LicenseServerController::class, 'register'])->middleware('throttle:10,60');
+    // Installation chez le client : la plateforme signale un changement de ses modules
+    Route::post('license/poke', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'poke'])->middleware('throttle:20,1');
+    Route::post('hub/store/catalog', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'catalog'])->middleware('throttle:60,1');
+    Route::post('hub/store/orders', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'order'])->middleware('throttle:20,1');
+    Route::post('hub/store/orders/{id}/declare', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'declare'])->whereNumber('id')->middleware('throttle:20,1');
+    Route::post('hub/store/orders/{id}/verify', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'verify'])->whereNumber('id')->middleware('throttle:60,1');
+    Route::post('hub/store/orders/{id}/cancel', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'cancel'])->whereNumber('id')->middleware('throttle:20,1');
     Route::post('license/heartbeat', [\App\Http\Controllers\Api\Licensing\LicenseServerController::class, 'heartbeat'])->middleware('throttle:60,1');
     // Messagerie entre entreprises : relais pour les installations sous licence (plateforme SaaS)
     Route::post('hub/xchat', [\App\Http\Controllers\Api\HubController::class, 'xchat'])->middleware('throttle:300,1');
@@ -312,6 +321,13 @@ Route::middleware('installed')->group(function () {
             Route::middleware('perm:core.settings.manage')->group(function () {
                 Route::post('license/activate-local', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'activate'])->middleware('throttle:10,1');
                 Route::post('license/check', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'check'])->middleware('throttle:10,1');
+                // Installation chez le client : licence gratuite et achat des modules sans quitter l'ERP
+                Route::post('license/register-local', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'register'])->middleware('throttle:5,1');
+                Route::get('license/store', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'store'])->middleware('throttle:60,1');
+                Route::post('license/store/orders', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'order'])->middleware('throttle:20,1');
+                Route::post('license/store/orders/{id}/declare', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'declare'])->whereNumber('id')->middleware('throttle:20,1');
+                Route::post('license/store/orders/{id}/verify', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'verify'])->whereNumber('id')->middleware('throttle:60,1');
+                Route::post('license/store/orders/{id}/cancel', [\App\Http\Controllers\Api\Licensing\LocalLicenseController::class, 'cancel'])->whereNumber('id')->middleware('throttle:20,1');
                 // « Mes licences » (plateforme SaaS)
                 Route::get('licenses', [\App\Http\Controllers\Api\Licensing\LicenseController::class, 'index']);
                 Route::post('licenses', [\App\Http\Controllers\Api\Licensing\LicenseController::class, 'store'])->middleware('throttle:30,1');

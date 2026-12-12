@@ -7,6 +7,7 @@ import '../../core/json.dart';
 import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
+import '../navigation.dart';
 import '../widgets/common.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
@@ -227,13 +228,32 @@ class _LicenseLocalScreenState extends State<LicenseLocalScreen> {
     }
   }
 
+  /// Boutique de l'ERP : achat et paiement sans quitter l'application.
   Future<void> _buy() async {
-    final name = '${_info?['company_name'] ?? ''}';
+    final nav = ShellNav.of(context);
+    if (nav != null && nav.available.contains('store')) {
+      nav.go('store');
+      return;
+    }
     await _open('${_info?['buy_url'] ?? ''}');
-    if (mounted) {
-      toast(context, name.isEmpty
-          ? 'Dans la boutique, choisissez cette installation dans « Acheter pour », puis payez.'
-          : 'Dans la boutique, choisissez « Acheter pour : $name », puis payez.');
+  }
+
+  /// Licence gratuite sans compte en ligne (accord de l'administrateur).
+  Future<void> _register() async {
+    final ok = await confirm(
+      context,
+      tr('Activer la licence gratuite ?'),
+      tr('Cette installation s\'enregistre auprès de Yomara : licence gratuite, mises à jour automatiques et achat de modules depuis l\'ERP. '
+          'Sont transmis : le nom de la société, votre nom, votre e-mail et l\'adresse de ce site.'),
+      ok: tr('Activer'),
+    );
+    if (!ok || !mounted) return;
+    try {
+      final r = await context.read<Session>().api.post('license/register-local', {'consent': true});
+      if (mounted) setState(() => _info = asMap(asMap(r)['data']));
+      if (mounted) toast(context, tr('Licence gratuite activée.'));
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
     }
   }
 
@@ -273,7 +293,7 @@ class _LicenseLocalScreenState extends State<LicenseLocalScreen> {
 
     final mods = [for (final m in (i['modules'] is List ? i['modules'] as List : const [])) asMap(m)];
     final linked = i['linked'] == true && status != 'free';
-    final hasBuy = '${i['buy_url'] ?? ''}'.isNotEmpty && !AppConfig.purchasesHidden;
+    final hasBuy = !AppConfig.purchasesHidden;
     final spinner = const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white));
 
     final linkButton = FilledButton.icon(
@@ -288,7 +308,10 @@ class _LicenseLocalScreenState extends State<LicenseLocalScreen> {
     );
 
     final actions = <Widget>[
-      if (status == 'free') linkButton,
+      if (status == 'free') ...[
+        FilledButton.icon(onPressed: _register, icon: const Icon(Icons.verified_rounded), label: Text(tr('Activer la licence gratuite'))),
+        OutlinedButton.icon(onPressed: _link, icon: const Icon(Icons.link_rounded), label: Text(tr('J\'ai déjà un compte Yomara'))),
+      ],
       if (status == 'valid' || status == 'missing') ...[
         checkButton,
         if (hasBuy) OutlinedButton.icon(onPressed: _buy, icon: const Icon(Icons.shopping_cart_outlined), label: Text(tr('Acheter des modules'))),

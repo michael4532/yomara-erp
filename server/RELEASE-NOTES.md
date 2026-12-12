@@ -1,5 +1,15 @@
 # Notes de version
 
+## 0.99.112 — Installations chez les clients : licence gratuite, achat des modules dans l'ERP, activation immédiate
+
+- **Enregistrement à l'installation** (case cochée par défaut) : l'ERP s'enregistre auprès de Yomara et reçoit sa licence gratuite, sans compte en ligne. Mises à jour automatiques et boutique disponibles tout de suite. Yomara reçoit une notification « Nouvelle installation » (entreprise, contact, adresse du site). Installations existantes : Société › Compte Yomara & modules › « Activer la licence gratuite ».
+- **Boutique de modules dans l'ERP du client** : choix du module, de la durée et du moyen de paiement sans quitter l'ERP.
+  - Paiement en ligne : la page de paiement s'ouvre, le module s'active dès la confirmation et le client revient dans son propre ERP.
+  - Paiement manuel (Wave, virement…) : instructions affichées, le client saisit la référence ; Yomara valide dans « Ventes de modules » et le module s'active.
+  - Suivi des commandes (en attente, validée, refusée avec le motif).
+- **Activation immédiate** : quand un module change sur une licence (achat validé, activation manuelle, formule, suspension), la plateforme prévient le serveur du client, qui relit sa licence dans la minute au lieu d'attendre la vérification de 6 h.
+- Un client qui relie plus tard son compte Yomara récupère son installation avec ses modules.
+
 ## 0.99.111 — Société transférée : les appareils reçoivent toutes les fiches
 
 - **Correction du transfert de société** : après l'import, les fiches (événements et salons, ventes, produits, clients…) étaient bien dans la base du serveur mais n'arrivaient pas sur les appareils, car le journal de synchronisation n'était pas recréé. L'import le reconstruit désormais.

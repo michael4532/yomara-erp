@@ -170,6 +170,15 @@ class InstallController extends Controller
 
             Installation::markInstalled(['mode' => $d['mode']]);
             Artisan::call('optimize:clear');
+            // Enregistrement auprès de Yomara (case cochée) : licence gratuite, mises à jour et boutique dans l'ERP
+            if ($d['mode'] === 'single' && $request->boolean('register')) {
+                try {
+                    \App\Licensing\LicenseClient::register($d['company_name'], strtolower($d['admin_email']), $d['admin_name']);
+                    $registered = true;
+                } catch (\Throwable $e) {
+                    $registered = $e->getMessage();
+                }
+            }
         } catch (\Throwable $e) {
             report($e);
 
@@ -181,7 +190,8 @@ class InstallController extends Controller
             'appUrl' => url('/app/'),
             'apiUrl' => url('/'),
             'email' => strtolower($d['admin_email']),
-            'cron' => '* * * * * php '.base_path('artisan').' schedule:run >> /dev/null 2>&1',
+            'cron' => '* * * * * cd '.base_path().' && php artisan schedule:run >> /dev/null 2>&1',
+            'registered' => $registered ?? null,
         ]);
     }
 }
