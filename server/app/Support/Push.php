@@ -23,6 +23,13 @@ class Push
     /** Remplacé dans les tests pour observer les envois. */
     public static $sender = null;
 
+    /** Vide la file (tests : chaque test démarre une nouvelle application). */
+    public static function reset(): void
+    {
+        static::$pending = [];
+        static::$hooked = false;
+    }
+
     public static function account(): ?array
     {
         $raw = config('erp.push.fcm_service_account');

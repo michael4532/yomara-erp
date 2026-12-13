@@ -18,6 +18,7 @@ class AlertesSuperAdminTest extends TestCase
     protected function tearDown(): void
     {
         File::delete(LicenseClient::statePath());
+        \App\Support\Push::reset();
         parent::tearDown();
     }
 
