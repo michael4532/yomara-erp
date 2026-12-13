@@ -60,6 +60,8 @@ Route::middleware('installed')->group(function () {
     Route::post('hub/store/orders/{id}/declare', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'declare'])->whereNumber('id')->middleware('throttle:20,1');
     Route::post('hub/store/orders/{id}/verify', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'verify'])->whereNumber('id')->middleware('throttle:60,1');
     Route::post('hub/store/orders/{id}/cancel', [\App\Http\Controllers\Api\Licensing\HubStoreController::class, 'cancel'])->whereNumber('id')->middleware('throttle:20,1');
+    // Notifications push des installations sans compte Firebase (relais de la plateforme)
+    Route::post('hub/push', [\App\Http\Controllers\Api\Licensing\HubPushController::class, 'send'])->middleware('throttle:120,1');
     // Support Yomara pour les installations sous licence (plateforme SaaS)
     Route::prefix('hub/support')->controller(\App\Http\Controllers\Api\Licensing\HubSupportController::class)->group(function () {
         Route::post('status', 'status')->middleware('throttle:120,1');

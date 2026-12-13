@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.114 — Notifications push pour les installations chez les clients
+
+- **Push activé sans configuration** sur les installations chez les clients (ex. crm.nsi.ci) : quand l'installation n'a pas son propre compte Firebase, ses notifications partent par la plateforme Yomara grâce à sa licence. Les téléphones des utilisateurs reçoivent les mêmes alertes que sur l'ERP en ligne (réponses du support, discussions, tâches…).
+- La plateforme ne garde aucun jeton d'appareil des clients ; envoi limité à 3 000 notifications par heure et par installation.
+- Pour revenir à un compte Firebase propre : renseigner FCM_SERVICE_ACCOUNT ; pour couper le relais : ERP_PUSH_RELAY=false.
+
 ## 0.99.113 — Alertes du super admin par push et e-mail, support des installations, YoMail par boîte
 
 - **Le super admin est prévenu de toutes les actions importantes**, sur le téléphone (push) et par e-mail (adresse de contact de la boutique + super admins) :

@@ -123,4 +123,54 @@ class AlertesSuperAdminTest extends TestCase
         \App\Http\Controllers\Api\SupportController::hubPoked();
         $this->assertSame(1, AppNotification::where('user_id', $admin->id)->where('title', 'Le support Yomara vous a répondu')->count());
     }
+
+    public function test_push_relaye_par_la_plateforme(): void
+    {
+        // Côté installation : pas de compte Firebase, licence présente → envoi via la plateforme
+        config(['erp.mode' => 'single', 'erp.license_server' => 'https://erp.example.test', 'erp.push.fcm_service_account' => null]);
+        [$company, $admin] = $this->makeCompany('NSI');
+        File::ensureDirectoryExists(dirname(LicenseClient::statePath()));
+        File::put(LicenseClient::statePath(), json_encode(['key' => 'YLK-TEST']));
+        if (! LicenseClient::key()) {
+            $this->markTestSkipped('État de licence non pris en compte dans ce mode de test.');
+        }
+        $this->assertTrue(\App\Support\Push::enabled());
+        DB::table('push_tokens')->insert([
+            ['user_id' => $admin->id, 'token' => str_repeat('a', 40), 'token_hash' => hash('sha256', 'a'), 'platform' => 'android', 'created_at' => now(), 'updated_at' => now()],
+            ['user_id' => $admin->id, 'token' => str_repeat('b', 40), 'token_hash' => hash('sha256', 'b'), 'platform' => 'ios', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $sent = null;
+        Http::fake(function ($req) use (&$sent) {
+            $sent = [$req->url(), $req->data(), $req->header('X-License-Key')[0] ?? null];
+
+            return Http::response(['results' => ['ok', 'gone']]);
+        });
+        $this->assertSame(1, \App\Support\Push::toUsers([$admin->id], 'Bonjour', 'Test', ['screen' => 'support']));
+        $this->assertStringEndsWith('/api/hub/push', $sent[0]);
+        $this->assertSame([str_repeat('a', 40), str_repeat('b', 40)], $sent[1]['tokens']);
+        $this->assertSame('YLK-TEST', $sent[2]);
+        $this->assertSame(1, DB::table('push_tokens')->count()); // appareil désinstallé retiré
+
+        // Côté plateforme : envoi avec son compte Firebase, licence obligatoire
+        File::delete(LicenseClient::statePath());
+        config(['erp.mode' => 'saas']);
+        $got = [];
+        \App\Support\Push::$sender = function ($m) use (&$got) {
+            $got[] = $m;
+
+            return str_starts_with($m['token'], 'z') ? 'gone' : 'ok';
+        };
+        try {
+            $this->postJson('/api/hub/push', ['title' => 'x', 'tokens' => [str_repeat('a', 40)]])->assertForbidden();
+            $this->makeCompany('Yomara', 'entreprise', superAdmin: true);
+            $fp = str_repeat('d', 64);
+            $key = $this->postJson('/api/license/register', ['company_name' => 'NSI', 'email' => 'dg@nsi.ci', 'fingerprint' => $fp, 'device' => ['url' => 'https://93.184.216.34'], 'consent' => true])->json('key');
+            $this->withHeaders(['X-License-Key' => $key, 'X-License-Fingerprint' => $fp])
+                ->postJson('/api/hub/push', ['title' => 'Salut', 'body' => 'Corps', 'data' => ['screen' => 'support'], 'tokens' => [str_repeat('a', 40), str_repeat('z', 40)]])
+                ->assertOk()->assertJson(['results' => ['ok', 'gone']]);
+            $this->assertSame(['Salut', 'support'], [$got[0]['notification']['title'], $got[0]['data']->screen ?? $got[0]['data']['screen']]);
+        } finally {
+            \App\Support\Push::$sender = null;
+        }
+    }
 }

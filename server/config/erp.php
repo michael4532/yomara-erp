@@ -13,7 +13,7 @@ return [
 
     'name' => env('ERP_NAME', 'Yomara ERP'),
 
-    'version' => '0.99.113',
+    'version' => '0.99.114',
 
     // Discussions d'équipe : durée d'attente d'une connexion temps réel (secondes ; 0 = rafraîchissement simple)
     'chat' => ['long_poll' => (int) env('ERP_CHAT_LONG_POLL', 20)],
@@ -43,6 +43,8 @@ return [
     // Notifications push (Firebase Cloud Messaging) : clé JSON du compte de service du projet Firebase
     'push' => [
         'fcm_service_account' => env('FCM_SERVICE_ACCOUNT'),
+        // Installation chez un client sans compte Firebase : envoi par la plateforme Yomara (licence requise)
+        'relay' => (bool) env('ERP_PUSH_RELAY', true),
     ],
     // Connexion des boîtes mail par Google (Gmail, Workspace) et Microsoft (Outlook, 365) : désactivables par le super admin
     'mailbox_oauth' => [

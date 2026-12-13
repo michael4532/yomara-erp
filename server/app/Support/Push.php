@@ -33,7 +33,17 @@ class Push
 
     public static function enabled(): bool
     {
-        return static::$sender !== null || static::account() !== null;
+        return static::$sender !== null || static::account() !== null || static::relay();
+    }
+
+    /**
+     * Installation chez un client sans compte Firebase : les push passent par la plateforme Yomara
+     * (même application mobile, donc même projet Firebase), avec la licence de l'installation.
+     */
+    public static function relay(): bool
+    {
+        return static::$sender === null && config('erp.mode') !== 'saas' && config('erp.push.relay', true)
+            && static::account() === null && (bool) \App\Licensing\LicenseClient::key();
     }
 
     /** Met des destinataires en file ; envoi groupé à la fin de la requête (ou du job). */
@@ -80,11 +90,38 @@ class Push
         }
         $rows = DB::table('push_tokens')->whereIn('user_id', $userIds)->where('updated_at', '>=', now()->subDays(90))->limit(200)->get(['id', 'token', 'platform']);
         $ok = 0;
+        if (static::relay()) {
+            return static::viaPlatform($rows, $title, $body, $data);
+        }
         foreach ($rows as $r) {
             $res = static::send((string) $r->token, $title, $body, $data);
             if ($res === 'gone') {
                 DB::table('push_tokens')->where('id', $r->id)->delete(); // appareil désinstallé ou jeton expiré
             } elseif ($res === 'ok') {
+                $ok++;
+            }
+        }
+
+        return $ok;
+    }
+
+    /** Envoi par la plateforme Yomara ; les appareils désinstallés sont retirés comme en envoi direct. */
+    protected static function viaPlatform($rows, string $title, ?string $body, array $data): int
+    {
+        if ($rows->isEmpty()) {
+            return 0;
+        }
+        $data = array_map(fn ($v) => (string) $v, array_filter($data, fn ($v) => $v !== null && $v !== '' && is_scalar($v)));
+        $res = \App\Licensing\LicenseClient::hub('POST', 'push', [
+            'title' => mb_substr($title, 0, 200), 'body' => $body !== null ? mb_substr($body, 0, 500) : null, 'data' => (object) $data,
+            'tokens' => $rows->pluck('token')->values()->all(),
+        ]);
+        $ok = 0;
+        foreach ($rows->values() as $i => $r) {
+            $st = $res['results'][$i] ?? 'error';
+            if ($st === 'gone') {
+                DB::table('push_tokens')->where('id', $r->id)->delete();
+            } elseif ($st === 'ok') {
                 $ok++;
             }
         }
