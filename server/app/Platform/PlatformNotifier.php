@@ -28,9 +28,17 @@ class PlatformNotifier
         foreach ($admins->groupBy('company_id') as $companyId => $users) {
             rescue(fn () => AppNotification::send((int) $companyId, $users->pluck('id'), 'store', $title, $body, 'admin_store', $ref), null, false);
         }
+        self::mailAdmins($title, $body, $rows, $cta ?? 'admin_store', $admins);
+    }
+
+    /** E-mail à l'adresse de l'éditeur + aux super administrateurs (sans notification dans l'app). */
+    public static function mailAdmins(string $title, ?string $body, array $rows = [], string $cta = 'admin_console', $admins = null): void
+    {
+        $admins ??= self::superAdmins();
+        $body = (string) $body;
         $to = collect([ModuleStore::contact()['email'] ?? null])->merge($admins->pluck('email'))->filter()->map(fn ($e) => mb_strtolower(trim($e)))->unique()->values();
-        $html = self::layout($title, '<p style="margin:0 0 16px;font-size:15px;line-height:1.6">'.e($body).'</p>'.self::table($rows)
-            .'<p style="margin:22px 0 0"><a href="'.e(url('/app/?ecran='.($cta ?? 'admin_store'))).'" style="display:inline-block;background:#0A1633;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px">Ouvrir la console</a></p>');
+        $html = self::layout($title, '<p style="margin:0 0 16px;font-size:15px;line-height:1.6">'.nl2br(e($body)).'</p>'.self::table($rows)
+            .'<p style="margin:22px 0 0"><a href="'.e(url('/app/?ecran='.$cta)).'" style="display:inline-block;background:#0A1633;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px">Ouvrir la console</a></p>');
         foreach ($to as $email) {
             try {
                 ClientComms::mail($email, null, '['.config('erp.name', 'Yomara ERP').'] '.$title, $html, $title."\n\n".$body);

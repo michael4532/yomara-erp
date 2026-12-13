@@ -166,6 +166,7 @@ class AuthController extends Controller
         );
         // Même suite que l'inscription sur le site : parrainage, prospect chez l'éditeur, e-mail de bienvenue
         \App\Store\Referrals::attach($company, $data['referral'] ?? null);
+        \App\Support\AdminAlerts::newCompany($company, $user, $plan, 'app');
         \App\Services\SiteTraffic::record($request, 'signup', $plan?->code);
         \App\Services\SiteTraffic::capture('signup', ['name' => $data['name'], 'email' => $email, 'phone' => $data['phone'] ?? null, 'company' => $data['company_name'], 'tags' => array_filter([$plan?->code, 'app'])]);
         rescue(fn () => app(\App\Http\Controllers\LandingController::class)->sendWelcome($user->name, $email, '', $data['company_name'], $plan), false, false);

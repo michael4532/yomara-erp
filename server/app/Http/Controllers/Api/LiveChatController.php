@@ -86,14 +86,12 @@ class LiveChatController extends Controller
             'last_message_at' => now(), 'updated_at' => now(),
             $from === 'visitor' ? 'unread_admin' : 'unread_visitor' => DB::raw(($from === 'visitor' ? 'unread_admin' : 'unread_visitor').' + 1'),
         ]);
-        // Prévenir l'éditeur au premier message non lu
+        // Prévenir l'éditeur (push + e-mail) au premier message non lu ; e-mail au plus toutes les 10 min par discussion
         if ($from === 'visitor' && (int) $chat->unread_admin === 0) {
-            rescue(function () use ($chat, $body) {
-                $admins = User::where('is_super_admin', true)->where('is_active', true)->get();
-                foreach ($admins->groupBy('company_id') as $companyId => $users) {
-                    \App\Models\AppNotification::send((int) $companyId, $users->pluck('id')->all(), 'livechat', 'Live chat : '.($chat->name ?: 'un visiteur du site'), mb_substr($body, 0, 140), 'admin_livechat', (string) $chat->id);
-                }
-            }, null, false);
+            \App\Support\AdminAlerts::notify('livechat', 'Live chat : '.($chat->name ?: 'un visiteur du site'), mb_substr(trim($body), 0, 600), (string) $chat->id, [
+                'module' => 'admin_livechat', 'throttle' => 10, 'throttle_key' => 'livechat:'.$chat->id,
+                'rows' => array_filter(['Visiteur' => $chat->name, 'E-mail' => $chat->email, 'Téléphone' => $chat->phone, 'Page' => $chat->page]),
+            ]);
         }
     }
 }

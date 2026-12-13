@@ -1,5 +1,19 @@
 # Notes de version
 
+## 0.99.113 — Alertes du super admin par push et e-mail, support des installations, YoMail par boîte
+
+- **Le super admin est prévenu de toutes les actions importantes**, sur le téléphone (push) et par e-mail (adresse de contact de la boutique + super admins) :
+  - demande d'aide d'une entreprise (nouvelle conversation et chaque réponse ; un e-mail au plus toutes les 10 min par conversation, le push reste immédiat) ;
+  - nouvelle inscription d'une entreprise (site ou application) ;
+  - message dans le live chat du site ;
+  - installation reliée à un compte Yomara ;
+  - abonnements et essais arrivés à échéance ;
+  - nouvelle version publiée (ou bloquée faute de clé de signature).
+  Déjà en place : formulaire de contact, demandes de suppression, commandes, paiements déclarés, activations, nouvelles installations.
+- **Support des installations chez les clients** : le bouton Support d'une installation (ex. crm.nsi.ci) écrit désormais au support Yomara au lieu de rester sur le serveur du client. Les demandes arrivent dans « Support clients » avec le nom de l'installation, et l'auteur est prévenu quand Yomara répond.
+- Entreprises en ligne : l'auteur d'une demande reçoit une notification quand le support répond.
+- **YoMail** : chaque boîte connectée a son propre espace dans la colonne de gauche, avec tous ses dossiers. Un espace se replie d'un appui sur son nom (mémorisé sur l'appareil) ; ses réglages et la création de dossier sont sur sa ligne.
+
 ## 0.99.112 — Installations chez les clients : licence gratuite, achat des modules dans l'ERP, activation immédiate
 
 - **Enregistrement à l'installation** (case cochée par défaut) : l'ERP s'enregistre auprès de Yomara et reçoit sa licence gratuite, sans compte en ligne. Mises à jour automatiques et boutique disponibles tout de suite. Yomara reçoit une notification « Nouvelle installation » (entreprise, contact, adresse du site). Installations existantes : Société › Compte Yomara & modules › « Activer la licence gratuite ».

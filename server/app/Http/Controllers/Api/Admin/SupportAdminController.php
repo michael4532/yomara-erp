@@ -24,7 +24,7 @@ class SupportAdminController extends Controller
             $q->where('subject', 'like', '%'.$t.'%');
         }
         $rows = $q->orderByRaw('unread_platform = 0')->orderByDesc('last_message_at')->limit(200)->get();
-        $companies = Company::whereIn('id', $rows->pluck('company_id')->unique())->pluck('name', 'id');
+        $companies = Company::withoutGlobalScopes()->whereIn('id', $rows->pluck('company_id')->unique())->pluck('name', 'id');
 
         return [
             'data' => $rows->map(fn ($c) => S::row($c, true) + ['company_id' => $c->company_id, 'company' => $companies[$c->company_id] ?? '—'])->values(),
@@ -51,7 +51,7 @@ class SupportAdminController extends Controller
         if ($c->unread_platform > 0) {
             DB::table('support_conversations')->where('id', $id)->update(['unread_platform' => 0]);
         }
-        $company = Company::find($c->company_id);
+        $company = Company::withoutGlobalScopes()->find($c->company_id);
 
         return ['data' => S::row($this->conv($id), true) + ['company_id' => $c->company_id, 'company' => $company?->name,
             'company_info' => $company ? ['status' => $company->status, 'email' => $company->email ?? null, 'phone' => $company->phone ?? null,
@@ -66,6 +66,7 @@ class SupportAdminController extends Controller
         S::insert($id, $r->user()->id, true, $d['body']);
         DB::table('support_conversations')->where('id', $id)->update(['status' => $d['status'] ?? 'waiting', 'unread_company' => DB::raw('unread_company + 1'),
             'assigned_to' => $r->user()->id, 'last_message_at' => now(), 'updated_at' => now()]);
+        $this->tellCompany($this->conv($id), $d['body']);
 
         return ['data' => S::row($this->conv($id), true), 'messages' => S::messages($id, (int) $r->input('after', 0))];
     }
@@ -77,5 +78,21 @@ class SupportAdminController extends Controller
         DB::table('support_conversations')->where('id', $id)->update(array_filter($d) + ['updated_at' => now()]);
 
         return ['data' => S::row($this->conv($id), true)];
+    }
+
+    /** Réponse de l'éditeur : l'auteur de la demande est prévenu (push), ou l'installation chez le client est avertie. */
+    protected function tellCompany(object $c, string $body): void
+    {
+        $company = Company::withoutGlobalScopes()->find($c->company_id);
+        if (! $company) {
+            return;
+        }
+        if ($company->status === 'license') {
+            \App\Licensing\LicensePoke::company($company->id); // le serveur du client relit son support et prévient l'auteur
+
+            return;
+        }
+        $ids = collect([$c->user_id])->merge(S::contactsOf($company))->filter()->unique()->values()->all();
+        rescue(fn () => \App\Models\AppNotification::send($company->id, $ids, 'support', 'Le support Yomara vous a répondu', $c->subject.' — '.\Illuminate\Support\Str::limit($body, 140), 'support', (string) $c->id), null, false);
     }
 }

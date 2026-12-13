@@ -170,8 +170,15 @@ Artisan::command('erp:license-check', function () {
 })->purpose('Vérifie la licence de cette installation');
 Artisan::command('erp:plans-downgrade', function () {
     $n = 0;
+    $names = [];
     foreach (\App\Models\Company::whereIn('status', ['trial', 'active'])->get() as $c) {
-        $n += \App\Store\ModuleStore::downgradeIfExpired($c) ? 1 : 0;
+        if (\App\Store\ModuleStore::downgradeIfExpired($c)) {
+            $n++;
+            $names[] = $c->name;
+        }
+    }
+    if ($n) {
+        \App\Support\AdminAlerts::notify('subscription', $n.' abonnement(s) ou essai(s) arrivé(s) à échéance', 'Repassé(s) en formule gratuite : '.implode(', ', array_slice($names, 0, 15)).($n > 15 ? '…' : '').'. Bon moment pour les relancer.', now()->toDateString(), ['module' => 'admin_companies']);
     }
     $this->info($n.' société(s) repassée(s) en formule gratuite');
 })->purpose('Essais et abonnements échus : formule gratuite');
@@ -683,11 +690,15 @@ Artisan::command('erp:auto-publish', function () {
     $rel = app(\App\Services\Updates\Publisher::class)->packageSelf('stable', $notes, false);
     if (empty($rel['signature'])) {
         $this->warn('Version '.$v.' empaquetée mais non publiée : activez la clé de signature (Installations › Activer).');
+        if (\Illuminate\Support\Facades\Cache::add('alert-unsigned:'.$v, 1, now()->addDay())) {
+            \App\Support\AdminAlerts::notify('updates', 'Version '.$v.' non publiée', 'La version '.$v.' est prête mais n\'a pas pu être publiée pour les installations : activez la clé de signature (Installations › Activer).', $v, ['module' => 'admin_updates']);
+        }
 
         return 0;
     }
     \Illuminate\Support\Facades\DB::table('upd_releases')->where('id', $rel['id'])->update(['published' => true, 'published_at' => now()]);
     $this->info('Version '.$v.' publiée pour les installations.');
+    \App\Support\AdminAlerts::notify('updates', 'Version '.$v.' publiée', 'La version '.$v.' est disponible pour toutes les installations chez les clients : elles l\'installeront d\'elles-mêmes la nuit prochaine (02:40).', $v, ['module' => 'admin_updates']);
 
     return 0;
 })->purpose('Plateforme : publie automatiquement la version installée pour les installations clientes (édition libre)');
@@ -934,3 +945,7 @@ Artisan::command('erp:2fa-reset {email : adresse du compte}', function (string $
 
     return 0;
 })->purpose('Retire la double authentification d\'un compte (téléphone et codes de secours perdus)');
+
+// Installation chez le client : réponses du support Yomara (filet si la plateforme n'a pas pu joindre ce serveur)
+Schedule::call(fn () => \App\Http\Controllers\Api\SupportController::hubPoked())->name('support-hub-check')->everyTenMinutes()
+    ->when(fn () => \App\Http\Controllers\Api\SupportController::viaHub())->withoutOverlapping();

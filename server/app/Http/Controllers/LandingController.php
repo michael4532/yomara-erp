@@ -377,6 +377,7 @@ class LandingController extends Controller
             $plan?->is_free || ($plan && $plan->price_monthly <= 0) ? 'active' : 'trial',
         );
         ActivityLog::record('landing.signup', $company ?? null);
+        \App\Support\AdminAlerts::newCompany($company, $user, $plan, 'site');
         \App\Store\Referrals::attach($company, $data['parrain'] ?? null);
 
         SiteTraffic::record($request, 'signup', $plan?->code);
@@ -422,7 +423,7 @@ class LandingController extends Controller
         $id = \Illuminate\Support\Facades\DB::table('landing_requests')->insertGetId($d + ['status' => 'new', 'ip' => $request->ip(), 'created_at' => now(), 'updated_at' => now()]);
 
         SiteTraffic::record($request, 'contact', $d['type']);
-        \App\Support\AdminAlerts::notify('landing_request', 'Nouvelle demande : '.(self::REQUEST_TYPES[$d['type']] ?? $d['type']).' — '.$d['name'].($d['company'] ? ' ('.$d['company'].')' : ''), \Illuminate\Support\Str::limit($d['message'], 160), (string) $id);
+        \App\Support\AdminAlerts::notify('landing_request', 'Nouvelle demande : '.(self::REQUEST_TYPES[$d['type']] ?? $d['type']).' — '.$d['name'].($d['company'] ? ' ('.$d['company'].')' : ''), \Illuminate\Support\Str::limit($d['message'], 160), (string) $id, ['mail' => false]); // l'e-mail complet part juste après
         SiteTraffic::capture('contact', $d + ['label' => self::REQUEST_TYPES[$d['type']], 'tags' => [$d['type']]]);
         $to = ModuleStore::contact()['email'] ?: config('mail.from.address');
         if ($to) {

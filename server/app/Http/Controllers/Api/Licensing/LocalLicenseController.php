@@ -62,10 +62,17 @@ class LocalLicenseController extends Controller
     public function poke()
     {
         abort_if(config('erp.mode') === 'saas', 404);
-        if (LicenseClient::key() && \Illuminate\Support\Facades\Cache::add('license-poke', 1, 15)) {
-            app()->terminating(function () {
-                LicenseClient::check();
-                rescue(fn () => app(\App\Services\Updates\Updater::class)->check(), null, false);
+        if (LicenseClient::key()) {
+            $license = \Illuminate\Support\Facades\Cache::add('license-poke', 1, 15);
+            $support = \Illuminate\Support\Facades\Cache::add('support-poke', 1, 5);
+            app()->terminating(function () use ($license, $support) {
+                if ($license) {
+                    LicenseClient::check();
+                    rescue(fn () => app(\App\Services\Updates\Updater::class)->check(), null, false);
+                }
+                if ($support) {
+                    rescue(fn () => \App\Http\Controllers\Api\SupportController::hubPoked(), null, false); // réponse du support Yomara ?
+                }
             });
         }
 

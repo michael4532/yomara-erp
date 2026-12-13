@@ -101,6 +101,7 @@ class LicenseServerController extends Controller
             $registered->log('transferred', ['to' => $owner->name, 'by' => $user->name], $r->ip());
             $l = $registered;
         }
+        $fresh = (bool) $registered || ! $l;
         if (! $l) {
             $dev = (array) ($d['device'] ?? []);
             $target = match (strtolower((string) ($dev['os'] ?? ''))) { 'darwin' => 'mac', 'windows' => 'windows', default => 'server' };
@@ -115,6 +116,12 @@ class LicenseServerController extends Controller
         [$code, $body] = $this->issuer->activate($l->key, $d['fingerprint'], (array) ($d['device'] ?? []), $r->ip());
         if ($code !== 200) {
             return response()->json($body, $code);
+        }
+
+        if ($fresh) {
+            \App\Support\AdminAlerts::notify('license', 'Installation reliée : '.$l->company_name, $owner->name.' a relié son installation à son compte Yomara ('.$user->name.').', (string) $l->id, [
+                'module' => 'admin_licenses', 'rows' => ['Installation' => $l->company_name, 'Compte' => $owner->name, 'Par' => $user->name.' ('.$user->email.')', 'Adresse' => $l->install_url ?: '—'],
+            ]);
         }
 
         return ['key' => $l->key, 'installation' => $l->company_name];

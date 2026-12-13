@@ -68,7 +68,13 @@ class _MailboxScreenState extends State<MailboxScreen> {
   double _wFolders = (LocalDb.meta.get('mb_w_folders') as num?)?.toDouble() ?? 250;
   double _wList = (LocalDb.meta.get('mb_w_list') as num?)?.toDouble() ?? 400;
   bool _foldersOpen = LocalDb.meta.get('mb_folders_open') as bool? ?? true;
-  int? _accId; // compte affiché dans « Dossiers »
+  /// Espaces de boîtes repliés dans la colonne des dossiers (mémorisé sur l'appareil)
+  final Set<int> _collapsed = {...((LocalDb.meta.get('mb_acc_collapsed') as List?) ?? const []).map((e) => (e as num).toInt())};
+
+  void _toggleAccount(int id) {
+    setState(() => _collapsed.contains(id) ? _collapsed.remove(id) : _collapsed.add(id));
+    LocalDb.meta.put('mb_acc_collapsed', _collapsed.toList());
+  }
   bool _showRcpt = false; // détail des destinataires du message ouvert
 
   void _saveLayout() {
@@ -688,7 +694,6 @@ class _MailboxScreenState extends State<MailboxScreen> {
 
   // ------------------------------------------------------------------ dossiers
 
-  Map<String, dynamic> get _account => _s.accounts.firstWhere((a) => a['id'] == _accId, orElse: () => _s.accounts.first);
 
   Widget _folders({bool drawer = false}) {
     final p = _p;
@@ -783,28 +788,6 @@ class _MailboxScreenState extends State<MailboxScreen> {
       );
     }
 
-    Widget section(String title, {VoidCallback? onAdd, String? addTip}) => Padding(
-      padding: const EdgeInsets.fromLTRB(12, 14, 2, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              tr(title),
-              style: TextStyle(color: p.muted, fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-          ),
-          if (onAdd != null)
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              iconSize: 20,
-              tooltip: tr(addTip ?? 'Ajouter'),
-              icon: Icon(Icons.add_rounded, color: p.muted),
-              onPressed: onAdd,
-            ),
-        ],
-      ),
-    );
-
     IconData roleIcon(String r) => switch (r) {
       'inbox' => Icons.inbox_outlined,
       'sent' => Icons.send_outlined,
@@ -815,13 +798,96 @@ class _MailboxScreenState extends State<MailboxScreen> {
       _ => Icons.folder_rounded,
     };
 
-    final acc = _account;
     final multi = _s.accounts.length > 1;
     final hasRole = {for (final f in _s.folders) '${f['role']}'};
-    // Dossiers du compte : ceux que les vues unifiées ne couvrent pas déjà (tous si plusieurs comptes)
-    final accFolders = _s.foldersOf(acc['id'] as int).where((f) => multi || !const ['inbox', 'sent', 'drafts', 'junk', 'trash'].contains(f['role'])).toList();
     final unreadAll = _s.folders.where((f) => !const ['sent', 'drafts', 'trash'].contains(f['role'])).fold<int>(0, (n, f) => n + ((f['unread'] as num?)?.toInt() ?? 0));
     final outboxN = _s.pending.length + _s.outbox.where((o) => o['status'] != 'sent').length;
+
+    List<Widget> accountSpace(Map<String, dynamic> a) {
+      final id = a['id'] as int;
+      final open = !_collapsed.contains(id);
+      // Plusieurs boîtes : chaque espace montre tous ses dossiers ; une seule : ceux que les vues unifiées ne couvrent pas
+      final folders = _s.foldersOf(id).where((f) => multi || !const ['inbox', 'sent', 'drafts', 'junk', 'trash'].contains(f['role'])).toList();
+      final unread = _s.foldersOf(id).where((f) => !const ['sent', 'drafts', 'trash'].contains(f['role'])).fold<int>(0, (n, f) => n + ((f['unread'] as num?)?.toInt() ?? 0));
+      return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+          child: Divider(height: 1, color: p.line),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 8, 0, 2),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _toggleAccount(id),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
+                child: Row(
+                  children: [
+                    AccountAvatar(account: a, radius: 12),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Tooltip(
+                        message: '${a['email'] ?? ''} · ${a['provider_label'] ?? ''}${a['last_sync_at'] != null ? ' · synchro ${dateTimeFr(a['last_sync_at'])}' : ''}',
+                        child: Text(
+                          tr('${a['display_name'] ?? a['email']}'),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: p.ink),
+                        ),
+                      ),
+                    ),
+                    if (a['status'] == 'error')
+                      Tooltip(
+                        message: '${a['error']}',
+                        child: const Icon(Icons.error_outline, size: 16, color: YColors.danger),
+                      ),
+                    if (a['shared'] == true)
+                      Tooltip(
+                        message: tr('Boîte partagée'),
+                        child: Icon(Icons.group_outlined, size: 15, color: p.muted),
+                      ),
+                    if (!open && unread > 0) ...[const SizedBox(width: 6), pill(unread, false)],
+                    Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: p.muted),
+                    if (!_s.offline)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        tooltip: tr('Nouveau dossier'),
+                        icon: Icon(Icons.create_new_folder_outlined, color: p.muted),
+                        onPressed: () => _newFolder(id),
+                      ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      tooltip: tr('Réglages du compte'),
+                      icon: Icon(Icons.more_horiz, color: p.muted),
+                      onPressed: () => editAccount(context, _s, a),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (open) ...[
+          for (final f in folders)
+            item(
+              f['role'] == 'other' || f['custom'] == true ? Icon(Icons.folder_rounded, color: MailPalette.folderColor('${f['name']}')) : Icon(roleIcon('${f['role']}')),
+              '${f['name']}',
+              _View(folderId: f['id'] as int, title: multi ? '${f['name']} · ${a['display_name'] ?? a['email']}' : '${f['name']}'),
+              count: f['role'] == 'sent' || f['role'] == 'trash' || f['role'] == 'drafts' ? 0 : ((f['unread'] as num?)?.toInt() ?? 0),
+              folder: f,
+            ),
+          if (folders.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Text(tr('Créez un dossier avec l\'icône dossier, puis glissez-y vos discussions.'), style: TextStyle(color: p.muted, fontSize: 12)),
+            ),
+        ],
+      ];
+    }
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -887,86 +953,8 @@ class _MailboxScreenState extends State<MailboxScreen> {
                 padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
                 child: Divider(height: 1, color: p.line),
               ),
-              // Compte affiché (sélecteur compact)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 10, 0, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: PopupMenuButton<int>(
-                        enabled: multi,
-                        tooltip: tr(multi ? 'Changer de compte' : '${acc['provider_label'] ?? ''}'),
-                        onSelected: (id) => setState(() => _accId = id),
-                        itemBuilder: (_) => [
-                          for (final a in _s.accounts)
-                            PopupMenuItem(
-                              value: a['id'] as int,
-                              child: Row(
-                                children: [
-                                  AccountAvatar(account: a, radius: 11),
-                                  const SizedBox(width: 10),
-                                  Flexible(child: Text(tr('${a['display_name'] ?? a['email']}'), overflow: TextOverflow.ellipsis)),
-                                ],
-                              ),
-                            ),
-                        ],
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                          decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(20)),
-                          child: Row(
-                            children: [
-                              AccountAvatar(account: acc, radius: 11),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Tooltip(
-                                  message: '${acc['provider_label']}${acc['last_sync_at'] != null ? ' · synchro ${dateTimeFr(acc['last_sync_at'])}' : ''}',
-                                  child: Text(
-                                    tr('${acc['display_name'] ?? acc['email']}'),
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: p.ink),
-                                  ),
-                                ),
-                              ),
-                              if (acc['status'] == 'error')
-                                Tooltip(
-                                  message: '${acc['error']}',
-                                  child: const Icon(Icons.error_outline, size: 16, color: YColors.danger),
-                                ),
-                              if (acc['shared'] == true)
-                                Tooltip(
-                                  message: tr('Boîte partagée'),
-                                  child: Icon(Icons.group_outlined, size: 15, color: p.muted),
-                                ),
-                              if (multi) Icon(Icons.expand_more_rounded, size: 18, color: p.muted),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 18,
-                      tooltip: tr('Réglages du compte'),
-                      icon: Icon(Icons.more_horiz, color: p.muted),
-                      onPressed: () => editAccount(context, _s, acc),
-                    ),
-                  ],
-                ),
-              ),
-              section('Dossiers', addTip: 'Nouveau dossier', onAdd: _s.offline ? null : () => _newFolder(acc['id'] as int)),
-              for (final f in accFolders)
-                item(
-                  f['role'] == 'other' || f['custom'] == true ? Icon(Icons.folder_rounded, color: MailPalette.folderColor('${f['name']}')) : Icon(roleIcon('${f['role']}')),
-                  '${f['name']}',
-                  _View(folderId: f['id'] as int, title: '${f['name']}'),
-                  count: f['role'] == 'sent' || f['role'] == 'trash' || f['role'] == 'drafts' ? 0 : ((f['unread'] as num?)?.toInt() ?? 0),
-                  folder: f,
-                ),
-              if (accFolders.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                  child: Text(tr('Créez un dossier avec « + », puis glissez-y vos discussions.'), style: TextStyle(color: p.muted, fontSize: 12)),
-                ),
+              // Un espace par boîte connectée, avec ses propres dossiers (repliable)
+              for (final a in _s.accounts) ...accountSpace(a),
             ],
           ),
         ),
