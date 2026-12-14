@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/session.dart';
+import 'nav_badges.dart';
 import '../../core/local_db.dart';
 import '../screens/achats_screen.dart' show openPurchaseRequest, openPurchaseDocument;
 import '../screens/interventions_screen.dart' show openIntervention;
@@ -57,6 +58,7 @@ class _NotificationBellState extends State<NotificationBell> {
   Future<void> _load() async {
     try {
       final r = await context.read<Session>().api.get('notifications');
+      NavBadges.take(Map<String, dynamic>.from(r as Map));
       if (!mounted) return;
       setState(() {
         _unread = (r['unread'] as num?)?.toInt() ?? 0;

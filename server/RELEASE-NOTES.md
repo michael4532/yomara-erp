@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.119 — Pastilles du menu
+
+- Chaque entrée du menu porte une pastille rouge avec le nombre de messages ou de notifications non lus qui la concernent (Discussions, YoMail, CRM, Tickets, Support…). Un espace replié additionne celles de ses écrans ; même chose en mode réduit et dans la barre du bas sur téléphone.
+- Ouvrir l'écran marque ses notifications comme lues et la pastille disparaît (Discussions : elle suit les conversations non lues).
+
 ## 0.99.118 — Connexion d'un site de salon (SELAB Fisheries Expo) au CRM
 
 - **Sites connectés · formulaires par API** :

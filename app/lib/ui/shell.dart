@@ -153,6 +153,7 @@ import 'screens/document_editor.dart';
 import 'theme.dart';
 import '../core/local_db.dart';
 import 'widgets/common.dart';
+import 'widgets/nav_badges.dart';
 import '../i18n/i18n.dart';
 import '../core/json.dart';
 
@@ -190,6 +191,8 @@ class _AppShellState extends State<AppShell> {
     DeepLinks.screen.addListener(_onDeepScreen);
     // Tutos vidéo YouTube publiés (proposés écran par écran, sur ordinateur et en version web)
     TutorialVideos.refresh(_session.api);
+    // Pastilles du menu : non lus par écran
+    NavBadges.start(_session.api);
     // Téléphone : notification push reçue (appli ouverte) ou touchée (ouvre l'écran concerné)
     FirebaseSetup.listen(
       onForeground: (m) {
@@ -217,6 +220,7 @@ class _AppShellState extends State<AppShell> {
     _unlisten();
     DeepLinks.screen.removeListener(_onDeepScreen);
     _session.modulesChanged.removeListener(_onModulesChanged);
+    NavBadges.stop();
     super.dispose();
   }
 
@@ -548,6 +552,7 @@ class _AppShellState extends State<AppShell> {
 
   void _go(String id, {bool record = true}) {
     rememberScreen(id);
+    NavBadges.seen(_session.api, id);
     setState(() {
       if (record && id != _current) {
         _history.remove(id);
@@ -975,7 +980,11 @@ class _AppShellState extends State<AppShell> {
                   selectedIndex: idx < 0 ? tabs.length : idx,
                   onDestinationSelected: (i) => i == tabs.length ? _scaffold.currentState?.openDrawer() : _go(tabs[i].id),
                   destinations: [
-                    for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: shortLabel(t)),
+                    for (final t in tabs)
+                      NavigationDestination(
+                        icon: ListenableBuilder(listenable: NavBadges.listenable, builder: (_, _) => _Pastille(n: NavBadges.of(t.id), child: Icon(t.icon))),
+                        label: shortLabel(t),
+                      ),
                     NavigationDestination(icon: const Icon(Icons.apps_rounded), label: tr('Plus')),
                   ],
                   ),
@@ -1194,7 +1203,7 @@ class _Sidebar extends StatelessWidget {
       for (final (g, its) in groups) {
         final isOpen = open.contains(g.key);
         final active = its.any((i) => i.id == current);
-        children.add(_GroupHeader(group: g, count: its.length, open: isOpen, active: active, onTap: () => onToggleGroup(g.key)));
+        children.add(_GroupHeader(group: g, count: its.length, open: isOpen, active: active, onTap: () => onToggleGroup(g.key), ids: [for (final i in its) i.id]));
         children.add(
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
@@ -1360,9 +1369,10 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.group, required this.count, required this.open, required this.active, required this.onTap});
+  const _GroupHeader({required this.group, required this.count, required this.open, required this.active, required this.onTap, this.ids = const []});
 
   final NavGroup group;
+  final List<String> ids;
   final int count;
   final bool open;
   final bool active;
@@ -1382,7 +1392,12 @@ class _GroupHeader extends StatelessWidget {
             child: Row(
               children: [
                 const SizedBox(width: 12),
-                Icon(group.icon, size: 20, color: active ? SbColors.accent : SbColors.icon),
+                // Espace replié : somme des pastilles de ses écrans
+                ListenableBuilder(
+                  listenable: NavBadges.listenable,
+                  builder: (_, icon) => _Pastille(n: open ? 0 : NavBadges.ofAll(ids), child: icon!),
+                  child: Icon(group.icon, size: 20, color: active ? SbColors.accent : SbColors.icon),
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
@@ -1438,7 +1453,7 @@ class _RailMenu extends StatelessWidget {
                 value: it.id,
                 child: Row(
                   children: [
-                    Icon(it.icon, size: 19, color: it.id == current ? YColors.blue : null),
+                    _Pastille(n: NavBadges.of(it.id), child: Icon(it.icon, size: 19, color: it.id == current ? YColors.blue : null)),
                     const SizedBox(width: 12),
                     Text(tr(it.label), style: TextStyle(fontWeight: it.id == current ? FontWeight.w700 : null)),
                   ],
@@ -1449,7 +1464,11 @@ class _RailMenu extends StatelessWidget {
             width: 48,
             height: 44,
             decoration: BoxDecoration(color: active ? SbColors.sel : null, borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, size: 21, color: active || accent ? SbColors.accent : SbColors.icon),
+            child: ListenableBuilder(
+              listenable: NavBadges.listenable,
+              builder: (_, ic) => _Pastille(n: NavBadges.ofAll(items.map((i) => i.id)), child: ic!),
+              child: Icon(icon, size: 21, color: active || accent ? SbColors.accent : SbColors.icon),
+            ),
           ),
         ),
       ),
@@ -1484,6 +1503,24 @@ class _RailButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Pastille rouge sur l'icône d'une entrée du menu : messages ou notifications non lus de cet écran.
+class _Pastille extends StatelessWidget {
+  const _Pastille({required this.n, required this.child});
+  final int n;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => n <= 0
+      ? child
+      : Badge(
+          label: Text(n > 99 ? '99+' : '$n', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+          backgroundColor: YColors.danger,
+          textColor: Colors.white,
+          offset: const Offset(8, -6),
+          child: child,
+        );
 }
 
 /// Entrée du menu : survol animé, barre jaune de l'élément actif, étoile des favoris au survol.
@@ -1536,7 +1573,11 @@ class _NavTileState extends State<_NavTile> {
                       margin: EdgeInsets.only(right: widget.indent ? 10 : 13),
                       decoration: BoxDecoration(color: SbColors.accent, borderRadius: BorderRadius.circular(3)),
                     ),
-                    Icon(widget.item.icon, size: widget.indent ? 18 : 20, color: sel ? (SbColors.light ? SbColors.accent : Colors.white) : SbColors.icon),
+                    ListenableBuilder(
+                      listenable: NavBadges.listenable,
+                      builder: (_, icon) => _Pastille(n: NavBadges.of(widget.item.id), child: icon!),
+                      child: Icon(widget.item.icon, size: widget.indent ? 18 : 20, color: sel ? (SbColors.light ? SbColors.accent : Colors.white) : SbColors.icon),
+                    ),
                     SizedBox(width: widget.indent ? 12 : 16),
                     Expanded(
                       child: Text(
