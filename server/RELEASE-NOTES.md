@@ -1,5 +1,15 @@
 # Notes de version
 
+## 0.99.117 — Mises à jour silencieuses
+
+- Plus aucun message « Mise à jour téléchargée » ni compte à rebours : la nouvelle version se télécharge en arrière-plan et s'installe toute seule au bon moment.
+  - Navigateur : à l'ouverture, quand l'onglet n'est pas regardé, ou après 5 minutes sans activité.
+  - Ordinateur (Windows, Mac, Linux) : à la prochaine ouverture, ou relance automatique quand l'application est en arrière-plan ou inutilisée depuis 15 minutes.
+  - Téléphone : à la prochaine ouverture de l'application.
+  - Jamais pendant un travail : fenêtre ouverte, texte en cours de saisie, message en rédaction, réunion vidéo.
+- Super admin › Sociétés : barre de recherche dans « Modules de la société » (et dans les modules d'une installation), sans tenir compte des accents.
+- Windows : la relance de l'application ne provoque plus l'erreur « Impossible de trouver '\\' ».
+
 ## 0.99.116 — Discussions : coller une image, accusés de réception
 
 - **Coller dans le chat (Cmd+V / Ctrl+V)** : une capture d'écran, une image ou des fichiers copiés se collent directement dans la zone de saisie. Un aperçu s'affiche, Entrée pour envoyer. Le texte se colle comme avant. (Navigateur et ERP web ; dans les applications, utilisez le trombone.)

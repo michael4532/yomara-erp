@@ -28,7 +28,14 @@ Future<bool> restartApp({Future<void> Function()? beforeExit}) async {
   try {
     final exe = Platform.environment['APPIMAGE'] ?? Platform.resolvedExecutable; // AppImage : le fichier lui-même, pas son point de montage temporaire
     if (Platform.isWindows) {
-      await Process.start('cmd', ['/c', 'timeout /t 2 /nobreak >nul & start "" "$exe"'], mode: ProcessStartMode.detached);
+      // PowerShell (et non « cmd /c start "" … ») : les guillemets passés par Dart y sont compris, cmd les
+      // recevait échappés et Windows cherchait « \\ » (« Impossible de trouver '\\' »)
+      final path = exe.replaceAll("'", "''");
+      await Process.start(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', "Start-Sleep -Seconds 2; Start-Process -FilePath '$path'"],
+        mode: ProcessStartMode.detached,
+      );
     } else if (Platform.isMacOS && exe.contains('.app/')) {
       final app = exe.substring(0, exe.indexOf('.app/') + 4);
       await Process.start('/bin/sh', ['-c', 'sleep 2; open -n "\$0"', app], mode: ProcessStartMode.detached);

@@ -220,6 +220,7 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
   Map<String, dynamic>? _billing;
   List<Map<String, dynamic>> _users = [];
   List<Map<String, dynamic>> _modules = [];
+  String _modQ = ''; // recherche dans les modules
   List<dynamic> _plans = [];
   Object? _error;
 
@@ -460,7 +461,8 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
                   SectionCard(
                     title: tr('Modules de la société'),
                     child: Column(children: [
-                      for (final m in _modules.where((m) => m['is_core'] != true))
+                      _ModuleSearch(onChanged: (v) => setState(() => _modQ = v)),
+                      for (final m in _modules.where((m) => m['is_core'] != true && _moduleMatches(m, _modQ)))
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: Icon(Icons.extension_outlined, color: m['enabled'] == true ? YColors.blue : Colors.grey),
@@ -523,6 +525,7 @@ class _CompanyModulesEditor extends StatefulWidget {
 
 class _CompanyModulesEditorState extends State<_CompanyModulesEditor> {
   List<Map<String, dynamic>>? _modules;
+  String _q = '';
   Object? _error;
   String? _busy;
 
@@ -589,13 +592,14 @@ class _CompanyModulesEditorState extends State<_CompanyModulesEditor> {
     final hint = Theme.of(context).hintColor;
     if (_error != null && _modules == null) return OnlineOnlyNotice(error: _error!, onRetry: _load);
     if (_modules == null) return const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()));
-    final mods = _modules!.where((m) => m['is_core'] != true).toList();
+    final mods = _modules!.where((m) => m['is_core'] != true && _moduleMatches(m, _q)).toList();
     return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 8, 16, 20), children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
         child: Text(tr('Les changements sont transmis à l\'installation lors de sa prochaine vérification (toutes les 6 h) ou dès que le client clique « Vérifier maintenant ».'),
             style: TextStyle(color: hint, fontSize: 12.5)),
       ),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _ModuleSearch(onChanged: (v) => setState(() => _q = v))),
       for (final m in mods)
         ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -838,4 +842,71 @@ class _GrantDialogState extends State<_GrantDialog> {
       ]),
     );
   }
+}
+
+
+String _fold(String v) {
+  const from = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ';
+  const to = 'aaaaaaceeeeiiiinooooouuuuyyoa';
+  final b = StringBuffer();
+  for (final ch in v.toLowerCase().split('')) {
+    final i = from.indexOf(ch);
+    b.write(i >= 0 ? to[i] : ch);
+  }
+  return b.toString();
+}
+
+/// Un module correspond à la recherche (nom, clé, description, catégorie ; sans tenir compte des accents).
+bool _moduleMatches(Map<String, dynamic> m, String q) {
+  final words = _fold(q).split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  if (words.isEmpty) return true;
+  final hay = _fold('${m['name'] ?? ''} ${m['key'] ?? ''} ${m['description'] ?? ''} ${m['category'] ?? ''}');
+  return words.every(hay.contains);
+}
+
+/// Barre de recherche au-dessus d'une liste de modules.
+class _ModuleSearch extends StatefulWidget {
+  const _ModuleSearch({required this.onChanged});
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_ModuleSearch> createState() => _ModuleSearchState();
+}
+
+class _ModuleSearchState extends State<_ModuleSearch> {
+  final _c = TextEditingController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: TextField(
+          controller: _c,
+          onChanged: (v) {
+            setState(() {});
+            widget.onChanged(v);
+          },
+          decoration: InputDecoration(
+            hintText: tr('Rechercher un module…'),
+            prefixIcon: const Icon(Icons.search, size: 20),
+            isDense: true,
+            suffixIcon: _c.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: tr('Effacer'),
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () {
+                      _c.clear();
+                      setState(() {});
+                      widget.onChanged('');
+                    },
+                  ),
+          ),
+        ),
+      );
 }
