@@ -26,7 +26,7 @@ class MailHtml extends StatelessWidget {
     // Lecture d'un e-mail sur téléphone et Mac : vrai moteur web (feuilles de style, boutons colorés, mises en page de
     // lettres d'information), comme Gmail et Outlook. Le contenu est déjà nettoyé par le serveur (aucun script).
     if (scroll != null && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) {
-      return Padding(padding: const EdgeInsets.fromLTRB(0, 4, 0, 12), child: _WebMail(html: shown, darkText: darkText, paper: paper));
+      return Padding(padding: const EdgeInsets.fromLTRB(0, 4, 0, 12), child: _WebMail(html: shown, darkText: darkText, paper: paper, scroll: scroll!));
     }
     final content = Container(
         padding: paper ? const EdgeInsets.all(12) : EdgeInsets.zero,
@@ -51,10 +51,11 @@ class MailHtml extends StatelessWidget {
 
 /// E-mail affiché dans une vue web à hauteur automatique, intégrée à la page qui défile.
 class _WebMail extends StatefulWidget {
-  const _WebMail({required this.html, required this.darkText, required this.paper});
+  const _WebMail({required this.html, required this.darkText, required this.paper, required this.scroll});
 
   final String html;
   final bool darkText, paper;
+  final ScrollController scroll;
 
   @override
   State<_WebMail> createState() => _WebMailState();
@@ -98,14 +99,32 @@ class _WebMailState extends State<_WebMail> {
                 "new ResizeObserver(s).observe(document.body);window.addEventListener('load',s);s();})();",
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
           ),
+          // Molette ou pavé tactile au-dessus de l'e-mail (ordinateur) : la vue web ne défile pas elle-même, le
+          // mouvement est transmis à la page qui la contient (sinon il fallait viser les bords pour faire défiler)
+          UserScript(
+            source: "(function(){window.addEventListener('wheel',function(e){if(Math.abs(e.deltaY)<Math.abs(e.deltaX))return;"
+                "var d=e.deltaY*(e.deltaMode===1?16:(e.deltaMode===2?window.innerHeight:1));"
+                "window.flutter_inappwebview&&window.flutter_inappwebview.callHandler('w',d);e.preventDefault();},{passive:false});})();",
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+          ),
         ]),
-        onWebViewCreated: (c) => c.addJavaScriptHandler(
-          handlerName: 'h',
-          callback: (a) {
-            final v = a.isNotEmpty && a.first is num ? (a.first as num).toDouble() : null;
-            if (v != null && v > 0 && mounted && (v - _h).abs() > 2) setState(() => _h = v.clamp(40, 60000).toDouble());
-          },
-        ),
+        onWebViewCreated: (c) {
+          c.addJavaScriptHandler(
+            handlerName: 'h',
+            callback: (a) {
+              final v = a.isNotEmpty && a.first is num ? (a.first as num).toDouble() : null;
+              if (v != null && v > 0 && mounted && (v - _h).abs() > 2) setState(() => _h = v.clamp(40, 60000).toDouble());
+            },
+          );
+          c.addJavaScriptHandler(
+            handlerName: 'w',
+            callback: (a) {
+              final d = a.isNotEmpty && a.first is num ? (a.first as num).toDouble() : 0.0;
+              final s = widget.scroll;
+              if (d != 0 && mounted && s.hasClients) s.jumpTo((s.offset + d).clamp(0.0, s.position.maxScrollExtent));
+            },
+          );
+        },
         shouldOverrideUrlLoading: (c, nav) async {
           final uri = nav.request.url;
           if (uri == null || uri.toString().startsWith('about:')) return NavigationActionPolicy.ALLOW;
