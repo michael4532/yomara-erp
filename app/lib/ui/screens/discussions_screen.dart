@@ -18,6 +18,7 @@ import 'chat_wallpaper.dart';
 import 'chat_files.dart';
 import 'xchat_screen.dart' show openExternalChat, refreshExternalUnread, xchatUnread;
 import 'visio_screen.dart' show openVisioRoom;
+import '../../core/paste/paste_files.dart';
 
 /// Discussions d'équipe : la messagerie interne de l'entreprise (conversations privées et groupes).
 
@@ -563,6 +564,7 @@ class _ConversationViewState extends State<_ConversationView> {
   Map<String, dynamic>? _reply;
   Map<String, dynamic>? _editing;
   int _readUpTo = 0;
+  int _deliveredUpTo = 0; // arrivé sur un appareil des autres membres
   DateTime _typingSent = DateTime(2000);
   // Recherche et filtres
   bool _searching = false;
@@ -577,11 +579,14 @@ class _ConversationViewState extends State<_ConversationView> {
   Timer? _recTick;
 
   Map<String, dynamic> get c => widget.convs().where((x) => x['id'] == widget.id).firstOrNull ?? {'id': widget.id, 'name': '…', 'type': 'direct', 'members': []};
+  void Function()? _unpaste;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Cmd+V / Ctrl+V dans la zone de saisie : images et fichiers du presse-papiers (le texte se colle normalement)
+    _unpaste = PasteFiles.listen(() => mounted && _focus.hasFocus && _rec == null && !_sending, _pasted);
     ChatLive.openConv = widget.id;
     ChatLive.typing.value = const [];
     ChatLive.rev.addListener(_fetchNew);
@@ -594,6 +599,7 @@ class _ConversationViewState extends State<_ConversationView> {
 
   @override
   void dispose() {
+    _unpaste?.call();
     _poll?.cancel();
     ChatLive.rev.removeListener(_fetchNew);
     ChatWall.changed.removeListener(_repaint);
@@ -614,6 +620,7 @@ class _ConversationViewState extends State<_ConversationView> {
           ..clear()
           ..addAll([for (final m in (r['data'] as List? ?? const [])) asMap(m)]);
         _readUpTo = toDouble(r['read_up_to']).toInt();
+        _deliveredUpTo = toDouble(r['delivered_up_to'] ?? r['read_up_to']).toInt();
         _loading = false;
         _older = _msgs.length >= 60;
       });
@@ -634,12 +641,14 @@ class _ConversationViewState extends State<_ConversationView> {
       final add = [for (final m in (r['data'] as List? ?? const [])) asMap(m)];
       if (!mounted) return;
       final read = toDouble(r['read_up_to']).toInt();
-      if (add.isNotEmpty || read != _readUpTo) {
+      final delivered = toDouble(r['delivered_up_to'] ?? r['read_up_to']).toInt();
+      if (add.isNotEmpty || read != _readUpTo || delivered != _deliveredUpTo) {
         setState(() {
           for (final m in add) {
             if (!_msgs.any((x) => x['id'] == m['id'])) _msgs.add(m);
           }
           _readUpTo = read;
+          _deliveredUpTo = delivered;
         });
         if (add.isNotEmpty) {
           await context.read<Session>().api.post('discussions/conversations/${widget.id}/read', {});
@@ -720,6 +729,46 @@ class _ConversationViewState extends State<_ConversationView> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _pasted(List<PastedFile> files) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(files.length == 1 ? (files.first.mime.startsWith('image/') ? 'Envoyer cette image ?' : 'Envoyer ce fichier ?') : 'Envoyer ces ${files.length} fichiers ?')),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final f in files)
+                  f.mime.startsWith('image/') && f.mime != 'image/svg+xml'
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: files.length == 1 ? 320 : 120, maxWidth: files.length == 1 ? 420 : 120),
+                            child: Image.memory(f.bytes, fit: BoxFit.contain),
+                          ),
+                        )
+                      : Chip(avatar: const Icon(Icons.insert_drive_file_outlined, size: 18), label: Text(f.name, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton.icon(autofocus: true, onPressed: () => Navigator.pop(ctx, true), icon: const Icon(Icons.send, size: 18), label: Text(tr('Envoyer'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    for (final f in files) {
+      await _upload(f.bytes, f.name);
+      if (!mounted) return;
+    }
+    _focus.requestFocus();
   }
 
   Future<void> _attach() async {
@@ -894,6 +943,7 @@ class _ConversationViewState extends State<_ConversationView> {
           group: group,
           onWall: wall,
           read: toDouble(m['id']).toInt() <= _readUpTo,
+          delivered: toDouble(m['id']).toInt() <= _deliveredUpTo,
           onMenu: (o) => _messageMenu(m, o),
           onReplyTap: null,
         ),
@@ -1137,9 +1187,9 @@ class _ConversationViewState extends State<_ConversationView> {
 // ======================================================================= Bulle de message
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m, required this.mine, required this.showName, required this.read, required this.onMenu, this.onReplyTap, this.group = false, this.onWall = false});
+  const _Bubble({required this.m, required this.mine, required this.showName, required this.read, this.delivered = false, required this.onMenu, this.onReplyTap, this.group = false, this.onWall = false});
   final Map<String, dynamic> m;
-  final bool mine, showName, read, group, onWall;
+  final bool mine, showName, read, delivered, group, onWall;
   final void Function(Offset at) onMenu;
   final VoidCallback? onReplyTap;
 
@@ -1291,7 +1341,18 @@ class _Bubble extends StatelessWidget {
               children: [
                 if (m['edited'] == true && !deleted) Text(tr('modifié · '), style: TextStyle(fontSize: 10.5, color: fg.withValues(alpha: .65))),
                 Text(_hm(m['created_at']), style: TextStyle(fontSize: 10.5, color: fg.withValues(alpha: .65))),
-                if (mine) ...[const SizedBox(width: 4), Icon(read ? Icons.done_all : Icons.done, size: 14, color: read ? const Color(0xFF9BE7FF) : fg.withValues(alpha: .65))],
+                if (mine) ...[
+                  const SizedBox(width: 4),
+                  // Accusés : ✓ envoyé · ✓✓ distribué (gris) · ✓✓ lu (couleur)
+                  Tooltip(
+                    message: tr(read ? (group ? 'Lu par tous' : 'Lu') : (delivered || read ? (group ? 'Distribué à tous' : 'Distribué') : 'Envoyé')),
+                    child: Icon(
+                      read || delivered ? Icons.done_all : Icons.done,
+                      size: 15,
+                      color: read ? const Color(0xFF7CF7FF) : fg.withValues(alpha: .6),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],

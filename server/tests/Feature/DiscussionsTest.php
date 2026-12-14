@@ -34,13 +34,18 @@ class DiscussionsTest extends TestCase
         $this->assertSame($d['id'], $api($A)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $admin->id])->json('data.id'));
         $m1 = $api($T)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => 'Bonjour Awa, le devis est prêt ?'])->assertCreated()->json('data');
         $api($T)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => '   '])->assertStatus(422);
+        // Accusés : envoyé (rien chez Awa) → distribué (son appli a chargé ses non-lus) → lu
+        $state = fn () => $api($T)->getJson("/api/discussions/conversations/{$d['id']}/messages")->json();
+        $this->assertSame([0, 0], [$state()['delivered_up_to'], $state()['read_up_to']]);
         $this->assertSame(1, $api($A)->getJson('/api/discussions/unread')->json('data.total'));
+        $this->assertSame([$m1['id'], 0], [$state()['delivered_up_to'], $state()['read_up_to']]);
         $api($K)->getJson("/api/discussions/conversations/{$d['id']}/messages")->assertNotFound(); // pas membre
 
         // Awa lit, répond en citant, envoie un vocal
         $msgs = $api($A)->getJson("/api/discussions/conversations/{$d['id']}/messages")->assertOk()->json('data');
         $this->assertSame('Bonjour Awa, le devis est prêt ?', $msgs[0]['body']);
         $this->assertSame(0, $api($A)->getJson('/api/discussions/unread')->json('data.total'));
+        $this->assertSame([$m1['id'], $m1['id']], [$state()['delivered_up_to'], $state()['read_up_to']]);
         $r = $api($A)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => 'Oui, envoyé.', 'reply_to' => $m1['id']])->json('data');
         $this->assertSame('Bonjour Awa, le devis est prêt ?', $r['reply_to']['text']);
         $voc = $api($A)->post("/api/discussions/conversations/{$d['id']}/messages", ['kind' => 'audio', 'duration' => 7, 'file' => UploadedFile::fake()->create('vocal.webm', 40, 'audio/webm')])->assertCreated()->json('data');

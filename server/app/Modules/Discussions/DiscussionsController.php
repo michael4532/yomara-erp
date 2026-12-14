@@ -82,9 +82,12 @@ class DiscussionsController extends Controller
         if (empty($v['q']) && empty($v['day']) && empty($v['kind']) && empty($v['before'])) {
             $this->svc->read($c, $r->user());
         }
-        $others = DB::table('chat_members')->where('conversation_id', $id)->whereNull('left_at')->where('user_id', '!=', $r->user()->id)->pluck('last_read_id');
+        $others = DB::table('chat_members')->where('conversation_id', $id)->whereNull('left_at')->where('user_id', '!=', $r->user()->id)->get(['last_read_id', 'last_delivered_id']);
+        $read = (int) ($others->min('last_read_id') ?? 0);
+        // distribué = arrivé chez tous les autres (lu vaut aussi distribué)
+        $delivered = (int) ($others->map(fn ($o) => max((int) $o->last_read_id, (int) $o->last_delivered_id))->min() ?? 0);
 
-        return ['data' => $rows, 'read_up_to' => (int) ($others->min() ?? 0), 'read_by_all' => (int) ($others->min() ?? 0)];
+        return ['data' => $rows, 'read_up_to' => $read, 'read_by_all' => $read, 'delivered_up_to' => $delivered];
     }
 
     public function send(Request $r, string $id)

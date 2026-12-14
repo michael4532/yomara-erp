@@ -55,9 +55,10 @@ class ChatService
     {
         $rows = DB::table('chat_conversations as c')->join('chat_members as m', 'm.conversation_id', '=', 'c.id')
             ->where('c.company_id', $this->companyId())->where('m.user_id', $u->id)->whereNull('m.left_at')
-            ->select('c.*', 'm.last_read_id', 'm.muted', 'm.pinned')
+            ->select('c.*', 'm.last_read_id', 'm.last_delivered_id', 'm.muted', 'm.pinned')
             ->orderByDesc('m.pinned')->orderByRaw('coalesce(c.last_message_at, c.created_at) desc')->limit(500)->get();
         $ids = $rows->pluck('id')->all();
+        $this->delivered($u, $rows);
         $members = DB::table('chat_members as m')->join('users as u', 'u.id', '=', 'm.user_id')->whereIn('m.conversation_id', $ids)->whereNull('m.left_at')
             ->get(['m.conversation_id', 'u.id', 'u.name', 'u.job_title', 'u.avatar_path', 'u.last_seen_at'])->groupBy('conversation_id');
         $last = DB::table('chat_messages as x')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->whereIn('x.id', $rows->pluck('last_message_id')->filter()->all())
@@ -281,9 +282,30 @@ class ChatService
         return $out;
     }
 
+    /**
+     * Les messages sont arrivés sur un appareil de l'utilisateur (sa liste ou son badge vient d'être chargé) :
+     * « distribué » chez les expéditeurs (deux coches grises).
+     */
+    public function delivered(User $u, $rows): void
+    {
+        $late = collect($rows)->filter(fn ($c) => $c->last_message_id && (int) $c->last_message_id > (int) ($c->last_delivered_id ?? 0));
+        if ($late->isEmpty()) {
+            return;
+        }
+        $bump = [];
+        foreach ($late as $c) {
+            if (DB::table('chat_members')->where('conversation_id', $c->id)->where('user_id', $u->id)->where('last_delivered_id', '<', (int) $c->last_message_id)
+                ->update(['last_delivered_id' => (int) $c->last_message_id])) {
+                $bump = array_merge($bump, $this->memberIds($c->id));
+            }
+        }
+        $this->bump(array_diff($bump, [$u->id]));
+    }
+
     public function read(object $c, User $me, ?int $lastId = null): void
     {
         $max = (int) ($lastId ?? DB::table('chat_messages')->where('conversation_id', $c->id)->max('id'));
+        DB::table('chat_members')->where('conversation_id', $c->id)->where('user_id', $me->id)->where('last_delivered_id', '<', $max)->update(['last_delivered_id' => $max]);
         if (DB::table('chat_members')->where('conversation_id', $c->id)->where('user_id', $me->id)->where('last_read_id', '<', $max)->update(['last_read_id' => $max])) {
             $this->bump($this->memberIds($c->id)); // « Vu » chez les autres, non lus chez moi
         }

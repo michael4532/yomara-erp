@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.116 — Discussions : coller une image, accusés de réception
+
+- **Coller dans le chat (Cmd+V / Ctrl+V)** : une capture d'écran, une image ou des fichiers copiés se collent directement dans la zone de saisie. Un aperçu s'affiche, Entrée pour envoyer. Le texte se colle comme avant. (Navigateur et ERP web ; dans les applications, utilisez le trombone.)
+- **États de lecture** sur vos messages : ✓ envoyé, ✓✓ gris distribué (arrivé sur l'appareil du destinataire), ✓✓ bleu clair lu. Dans un groupe : distribué à tous, lu par tous. Survolez les coches pour le détail.
+
 ## 0.99.115 — Voir le mot de passe pendant la saisie
 
 - Tous les champs de mot de passe et de clé ont un bouton « œil » pour afficher ce qu'on tape, puis le masquer : boîtes YoMail (IMAP/SMTP), paramètres, sécurité et double authentification, réseaux sociaux, banques, WooCommerce, passerelles de paiement et de messagerie, stockage, sauvegardes, PDF protégés, kiosques, clés de la plateforme…
