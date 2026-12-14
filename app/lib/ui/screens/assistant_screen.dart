@@ -10,6 +10,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 /// Assistant IA : questions sur les données de la société (dans la limite des droits de l'utilisateur) et rédaction de messages.
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key});
@@ -109,7 +110,7 @@ class _AssistantScreenState extends State<AssistantScreen> with SingleTickerProv
               onChanged: (v) => set(() => provider = v ?? provider),
             ),
           ),
-          Field(label: tr('Clé API'), child: TextField(controller: key, obscureText: true, decoration: InputDecoration(hintText: trn(s['own_key'] == true ? 'Laisser vide pour garder la clé actuelle' : 'sk-…')))),
+          Field(label: tr('Clé API'), child: PasswordTextField(controller: key, obscureText: true, decoration: InputDecoration(hintText: trn(s['own_key'] == true ? 'Laisser vide pour garder la clé actuelle' : 'sk-…')))),
           Field(label: tr('Modèle'), child: TextField(controller: model, decoration: InputDecoration(hintText: trn(provider == 'anthropic' ? 'claude-haiku-5-5 (par défaut)' : 'gpt-4o-mini, mistral-small-latest…')))),
           if (provider == 'openai') Field(label: tr('Adresse de l\'API (compatible OpenAI)'), child: TextField(controller: base, decoration: InputDecoration(hintText: tr('https://api.mistral.ai/v1 — vide : OpenAI')))),
           Field(label: tr('Limite de demandes par mois (0 = sans limite)'), child: TextField(controller: limit, keyboardType: TextInputType.number)),

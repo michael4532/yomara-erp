@@ -11,6 +11,7 @@ import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/qr_view.dart';
+import '../widgets/password_field.dart';
 
 /// Double authentification : code demandé à la connexion, activation (application ou e-mail), codes de secours.
 
@@ -444,7 +445,7 @@ class _TwoFactorWizardState extends State<TwoFactorWizard> {
         const SizedBox(height: 6),
         Field(
           label: 'Votre mot de passe',
-          child: TextField(controller: _password, obscureText: true, autofocus: true, onSubmitted: (_) => _start()),
+          child: PasswordTextField(controller: _password, obscureText: true, autofocus: true, onSubmitted: (_) => _start()),
         ),
         error(),
         const SizedBox(height: 10),
@@ -565,7 +566,7 @@ class _TwoFactorPanelState extends State<TwoFactorPanel> {
       context: context,
       builder: (dc) => AlertDialog(
         title: Text(tr(title)),
-        content: TextField(controller: c, obscureText: true, autofocus: true, decoration: InputDecoration(labelText: tr('Votre mot de passe')), onSubmitted: (v) => Navigator.pop(dc, v)),
+        content: PasswordTextField(controller: c, obscureText: true, autofocus: true, decoration: InputDecoration(labelText: tr('Votre mot de passe')), onSubmitted: (v) => Navigator.pop(dc, v)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dc), child: Text(tr('Annuler'))),
           FilledButton(onPressed: () => Navigator.pop(dc, c.text), child: Text(tr('Continuer'))),

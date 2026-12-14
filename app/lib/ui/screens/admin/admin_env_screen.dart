@@ -8,6 +8,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../../i18n/i18n.dart';
 import 'company_transfer.dart' show CompanyImportCard;
+import '../../widgets/password_field.dart';
 
 /// Configuration du serveur : les réglages du fichier .env modifiables depuis l'application.
 class AdminEnvScreen extends StatefulWidget {
@@ -139,7 +140,7 @@ class _AdminEnvScreenState extends State<AdminEnvScreen> {
         onChanged: (v) => setState(() => _edits[k] = v ?? ''),
       );
     } else {
-      input = TextField(
+      input = PasswordTextField(
         controller: _ctl[k],
         obscureText: type == 'secret',
         keyboardType: type == 'number' ? TextInputType.number : (type == 'email' ? TextInputType.emailAddress : (type == 'url' ? TextInputType.url : TextInputType.text)),

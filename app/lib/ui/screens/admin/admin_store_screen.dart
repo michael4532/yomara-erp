@@ -14,6 +14,7 @@ import '../../../i18n/i18n.dart';
 import '../../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../../widgets/password_field.dart';
 /// Super admin : commandes de modules, moyens de paiement de la plateforme, boutique et contacts.
 class AdminStoreScreen extends StatefulWidget {
   const AdminStoreScreen({super.key});
@@ -618,7 +619,7 @@ class _MailFormState extends State<_MailForm> {
               width: 260,
               child: Field(
                 label: f.value,
-                child: TextField(
+                child: PasswordTextField(
                   controller: _c[f.key],
                   obscureText: f.key == 'password',
                   keyboardType: f.key == 'port' || f.key == 'quota' ? TextInputType.number : null,

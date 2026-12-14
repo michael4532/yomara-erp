@@ -6,6 +6,7 @@ import '../../../i18n/i18n.dart';
 import '../../../state/session.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/password_field.dart';
 
 int toInt(Object? v) => v is int ? v : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
 
@@ -292,7 +293,7 @@ class _BackendDialogState extends State<_BackendDialog> {
                 Expanded(child: Field(label: 'Compartiment (bucket)', child: TextField(controller: _bucket))),
               ]),
               Field(label: b == null ? 'Clé d\'accès' : 'Clé d\'accès (vide : inchangée)', child: TextField(controller: _key, autocorrect: false)),
-              Field(label: b == null ? 'Clé secrète' : 'Clé secrète (vide : inchangée)', child: TextField(controller: _secret, obscureText: true, autocorrect: false)),
+              Field(label: b == null ? 'Clé secrète' : 'Clé secrète (vide : inchangée)', child: PasswordTextField(controller: _secret, obscureText: true, autocorrect: false)),
             ],
             Field(
               label: 'Capacité à utiliser (Go)',

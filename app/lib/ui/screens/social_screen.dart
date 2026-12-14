@@ -19,6 +19,7 @@ import 'store_screen.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../../core/json.dart';
+import '../widgets/password_field.dart';
 // ---------------------------------------------------------------------------
 // Réseaux : pictogramme, couleur, comptage des caractères (mêmes règles que le serveur)
 // ---------------------------------------------------------------------------
@@ -3155,7 +3156,7 @@ class _TokenDialogState extends State<_TokenDialog> {
           children: [
             Text(tr(s.$3), style: TextStyle(color: Theme.of(context).hintColor, height: 1.4)),
             const SizedBox(height: 12),
-            TextField(
+            PasswordTextField(
               controller: _a,
               autofocus: true,
               obscureText: _key == 'sensya',
@@ -3163,7 +3164,7 @@ class _TokenDialogState extends State<_TokenDialog> {
             ),
             if (s.$2.isNotEmpty) ...[
               const SizedBox(height: 8),
-              TextField(
+              PasswordTextField(
                 controller: _b,
                 obscureText: _key != 'telegram',
                 decoration: InputDecoration(labelText: tr(s.$2)),
@@ -3271,7 +3272,7 @@ class _SocialAppsDialogState extends State<SocialAppsDialog> {
                   decoration: InputDecoration(labelText: tr(p['key'] == 'tiktok' ? 'Client key' : 'Client ID / App ID')),
                 ),
                 const SizedBox(height: 8),
-                TextField(
+                PasswordTextField(
                   controller: secret,
                   obscureText: true,
                   decoration: InputDecoration(labelText: tr('Client secret'), helperText: p['has_secret'] == true ? tr('Laisser vide pour garder le secret enregistré') : null),

@@ -9,6 +9,7 @@ import '../theme.dart';
 import 'common.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import 'password_field.dart';
 /// « Supprimer mon compte » (exigé par Google Play et l'App Store) : demande confirmée par le mot de passe.
 /// Compte utilisateur : désactivé tout de suite et déconnecté ; entreprise entière : demande traitée par l'éditeur sous 30 jours.
 Future<void> showDeleteAccountDialog(BuildContext context) async {
@@ -70,7 +71,7 @@ Future<void> showDeleteAccountDialog(BuildContext context) async {
             if (canCompany)
               option('company', 'Toute l\'entreprise et ses données', 'Tous les comptes, documents et fichiers. Notre équipe vous contacte pour confirmer, puis supprime tout sous 30 jours.'),
             const SizedBox(height: 6),
-            Field(label: tr('Mot de passe'), child: TextField(controller: pass, obscureText: true, autofillHints: const [AutofillHints.password])),
+            Field(label: tr('Mot de passe'), child: PasswordTextField(controller: pass, obscureText: true, autofillHints: const [AutofillHints.password])),
             Field(label: tr('Raison (facultatif)'), child: TextField(controller: note, maxLines: 2, maxLength: 3000)),
             TextButton.icon(
               style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),

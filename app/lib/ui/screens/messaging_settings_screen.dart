@@ -9,6 +9,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 const channelLabels = {'email': 'E-mail', 'sms': 'SMS', 'whatsapp': 'WhatsApp'};
 const channelIcons = {'email': Icons.mail_outline, 'sms': Icons.sms_outlined, 'whatsapp': Icons.chat_outlined};
 
@@ -162,7 +163,7 @@ class _ChannelCardState extends State<_ChannelCard> {
                   width: f.key == 'url' || f.key == 'body' || f.key == 'headers' ? c.maxWidth : w,
                   child: Field(
                     label: '${f.value}',
-                    child: TextField(
+                    child: PasswordTextField(
                       controller: _ctrl(f.key),
                       obscureText: secret.contains(f.key),
                       maxLines: f.key == 'body' || f.key == 'headers' ? 3 : 1,

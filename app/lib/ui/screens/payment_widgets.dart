@@ -9,6 +9,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 /// Liste et configuration des moyens de paiement (plateforme ou société).
 class GatewaysEditor extends StatelessWidget {
   const GatewaysEditor({super.key, required this.drivers, required this.gateways, required this.endpoint, required this.onChanged, this.intro, this.treasuryAccounts = const []});
@@ -168,7 +169,7 @@ class _GatewayFormState extends State<_GatewayForm> {
         for (final f in fields.entries)
           Field(
             label: '${f.value}',
-            child: TextField(
+            child: PasswordTextField(
               controller: _key(f.key),
               obscureText: f.key.contains('secret') || f.key.contains('private') || f.key.contains('key') || f.key == 'token',
               decoration: InputDecoration(hintText: trn(masked[f.key] != null && '${masked[f.key]}'.isNotEmpty ? '${masked[f.key]} (laisser vide pour conserver)' : null)),

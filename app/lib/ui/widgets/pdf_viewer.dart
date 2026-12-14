@@ -17,6 +17,7 @@ import '../screens/pdf_editor_screen.dart';
 import '../screens/pdf_tools_screen.dart' show PdfToolsScreenPicker;
 import '../theme.dart';
 import 'common.dart';
+import 'password_field.dart';
 
 /// Enregistre un PDF modifié (nouvelle version d'un document, par exemple).
 typedef PdfSave = Future<void> Function(Uint8List bytes, String name);
@@ -105,10 +106,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           content: SizedBox(
             width: 380,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: a, obscureText: true, autofocus: true, decoration: InputDecoration(labelText: tr(confirm ? 'Mot de passe' : 'Mot de passe actuel'), errorText: err)),
+              PasswordTextField(controller: a, obscureText: true, autofocus: true, decoration: InputDecoration(labelText: tr(confirm ? 'Mot de passe' : 'Mot de passe actuel'), errorText: err)),
               if (confirm) ...[
                 const SizedBox(height: 10),
-                TextField(controller: b, obscureText: true, decoration: InputDecoration(labelText: tr('Confirmez le mot de passe'))),
+                PasswordTextField(controller: b, obscureText: true, decoration: InputDecoration(labelText: tr('Confirmez le mot de passe'))),
                 const SizedBox(height: 10),
                 Text(tr('Chiffrement AES-256. Gardez le mot de passe en lieu sûr : il ne peut pas être retrouvé.'), style: TextStyle(fontSize: 12.5, color: Theme.of(ctx).hintColor)),
               ],

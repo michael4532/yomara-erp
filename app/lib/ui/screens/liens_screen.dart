@@ -17,6 +17,7 @@ import '../widgets/qr_view.dart';
 import '../widgets/report_charts.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 Color _hex(dynamic v, [Color f = YColors.blue]) {
   final n = int.tryParse('${v ?? ''}'.replaceAll('#', ''), radix: 16);
   return n == null ? f : Color(0xFF000000 | n);
@@ -546,7 +547,7 @@ class _LinkEditorState extends State<LinkEditor> {
                       title: Text(tr('Masquer la destination')),
                       subtitle: Text(tr('La page s\'affiche sous votre lien court. Certains sites (Google, Facebook…) l\'interdisent.')),
                     ),
-                  TextField(
+                  PasswordTextField(
                     controller: _password,
                     obscureText: true,
                     decoration: InputDecoration(labelText: tr(_l['has_password'] == true ? 'Nouveau mot de passe (vide = garder l\'actuel)' : 'Mot de passe (facultatif)'), prefixIcon: const Icon(Icons.lock_outline)),

@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/filter_bar.dart';
 import 'admin_common.dart';
 import 'admin_companies_screen.dart' show showCompanyModulesDialog;
+import '../../widgets/password_field.dart';
 
 const _statusLabels = {'unused': 'À installer', 'active': 'Active', 'suspended': 'Suspendue', 'revoked': 'Révoquée'};
 const _targetLabels = {'server': 'Serveur web', 'windows': 'PC Windows', 'mac': 'Mac', 'linux': 'PC Linux'};
@@ -102,7 +103,7 @@ class _AdminLicensesScreenState extends State<AdminLicensesScreen> {
         icon: const Icon(Icons.key_rounded),
         title: Text(tr('Clé de signature des licences')),
         subtitle: tr('Saisissez votre clé éditeur (celle de l\'installation de la plateforme).'),
-        content: SizedBox(width: 420, child: TextField(controller: ctl, autofocus: true, obscureText: true, decoration: const InputDecoration(hintText: 'YED-…'))),
+        content: SizedBox(width: 420, child: PasswordTextField(controller: ctl, autofocus: true, obscureText: true, decoration: const InputDecoration(hintText: 'YED-…'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Annuler'))),
           FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: Text(tr('Activer'))),

@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/password_field.dart';
 
 const _what = {
   'partners': ('Clients & fournisseurs', Icons.people_alt_outlined),
@@ -323,7 +324,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               for (final f in fields.entries)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: TextField(
+                  child: PasswordTextField(
                     controller: _ctrl.putIfAbsent(f.key, () => TextEditingController()),
                     obscureText: f.key.contains('key') || f.key.contains('secret'),
                     decoration: InputDecoration(labelText: trn('${f.value}'), hintText: trn(f.key == 'url' ? 'https://erp.mon-entreprise.com' : null)),

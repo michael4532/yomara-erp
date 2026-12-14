@@ -11,6 +11,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 const _providerIcons = {'wave': Icons.waves, 'gocardless': Icons.account_balance, 'email': Icons.mark_email_read_outlined};
 const _providerColors = {'wave': Color(0xFF1DC3F0), 'gocardless': Color(0xFF1F6FEB), 'email': Color(0xFF7C3AED)};
 const _statusLabels = {'active': ('Synchronisé', YColors.success), 'pending': ('À finaliser', YColors.warning), 'error': ('Erreur', YColors.danger),
@@ -340,12 +341,12 @@ class _ConnectFormState extends State<_ConnectForm> {
           ),
           Field(label: tr('Nom (facultatif)'), child: TextField(controller: _label)),
           if (_provider == 'wave')
-            Field(label: tr('Clé API Wave Business (droit « Balance & Reconciliation »)'), child: TextField(controller: _key, obscureText: true)),
+            Field(label: tr('Clé API Wave Business (droit « Balance & Reconciliation »)'), child: PasswordTextField(controller: _key, obscureText: true)),
           if (_provider == 'gocardless' && !widget.platformGc) ...[
             Text(tr('Créez un compte gratuit sur bankaccountdata.gocardless.com puis copiez vos identifiants :'), style: TextStyle(color: hint, fontSize: 12)),
             const SizedBox(height: 8),
             Field(label: tr('Secret ID'), child: TextField(controller: _sid)),
-            Field(label: tr('Secret Key'), child: TextField(controller: _skey, obscureText: true)),
+            Field(label: tr('Secret Key'), child: PasswordTextField(controller: _skey, obscureText: true)),
           ],
         ]),
       ),

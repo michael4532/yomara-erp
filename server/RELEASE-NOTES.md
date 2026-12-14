@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.115 — Voir le mot de passe pendant la saisie
+
+- Tous les champs de mot de passe et de clé ont un bouton « œil » pour afficher ce qu'on tape, puis le masquer : boîtes YoMail (IMAP/SMTP), paramètres, sécurité et double authentification, réseaux sociaux, banques, WooCommerce, passerelles de paiement et de messagerie, stockage, sauvegardes, PDF protégés, kiosques, clés de la plateforme…
+- Le texte est toujours masqué par défaut ; la correction automatique du clavier reste désactivée sur ces champs.
+
 ## 0.99.114 — Notifications push pour les installations chez les clients
 
 - **Push activé sans configuration** sur les installations chez les clients (ex. crm.nsi.ci) : quand l'installation n'a pas son propre compte Firebase, ses notifications partent par la plateforme Yomara grâce à sa licence. Les téléphones des utilisateurs reçoivent les mêmes alertes que sur l'ERP en ligne (réponses du support, discussions, tâches…).

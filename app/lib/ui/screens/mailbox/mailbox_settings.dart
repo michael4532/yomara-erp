@@ -19,6 +19,7 @@ import '../../../i18n/i18n.dart';
 import '../../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../../widgets/password_field.dart';
 // ---------------------------------------------------------------------------- ajout d'un compte
 
 Future<void> addAccount(BuildContext context, MailStore store) => showFormDialog(context, title: 'Ajouter un compte de messagerie', builder: (_) => _AddAccount(store: store));
@@ -288,7 +289,7 @@ class _AddAccountState extends State<_AddAccount> {
             const SizedBox(height: 8),
             TextField(controller: _name, decoration: InputDecoration(labelText: tr('Nom affiché (expéditeur)'), hintText: tr('Société — Service commercial'))),
             TextField(controller: _user, decoration: InputDecoration(labelText: tr('Identifiant (souvent l\'adresse complète)'))),
-            TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe de la boîte'))),
+            PasswordTextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe de la boîte'))),
             const SizedBox(height: 10),
             if (_provider == 'imap') _server('imap', 'IMAP (réception)') else _server('pop3', 'POP3 (réception)'),
             const SizedBox(height: 6),
@@ -303,7 +304,7 @@ class _AddAccountState extends State<_AddAccount> {
             ),
             if (_ownSmtpLogin) ...[
               TextField(controller: _smtpUser, decoration: InputDecoration(labelText: tr('Identifiant SMTP'))),
-              TextField(controller: _smtpPassword, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe SMTP (ou clé API)'))),
+              PasswordTextField(controller: _smtpPassword, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe SMTP (ou clé API)'))),
             ],
             if (_provider == 'pop3')
               SwitchListTile(contentPadding: EdgeInsets.zero, value: _keep, onChanged: (v) => setState(() => _keep = v), title: Text(tr('Laisser une copie des messages sur le serveur'))),
@@ -468,13 +469,13 @@ class _EditAccountState extends State<_EditAccount> {
             const SizedBox(height: 6),
             TextField(controller: _srv['username'], decoration: InputDecoration(labelText: tr('Identifiant (souvent l\'adresse e-mail complète)'), isDense: true)),
             const SizedBox(height: 8),
-            TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe (laisser vide pour garder l\'actuel)'), isDense: true)),
+            PasswordTextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe (laisser vide pour garder l\'actuel)'), isDense: true)),
             _pop ? _hostRow('POP3 (réception)', 'pop3_host', 'pop3_port', 'pop3_security') : _hostRow('IMAP (réception)', 'imap_host', 'imap_port', 'imap_security'),
             _hostRow('SMTP (envoi)', 'smtp_host', 'smtp_port', 'smtp_security'),
             const SizedBox(height: 8),
             TextField(controller: _srv['smtp_username'], decoration: InputDecoration(labelText: tr('Identifiant d\'envoi (si différent)'), isDense: true)),
             const SizedBox(height: 8),
-            TextField(controller: _smtpPassword, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe d\'envoi (si différent)'), isDense: true)),
+            PasswordTextField(controller: _smtpPassword, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe d\'envoi (si différent)'), isDense: true)),
             const SizedBox(height: 4),
             Text(tr('Réglages courants : IMAP 993 SSL/TLS, POP3 995 SSL/TLS, SMTP 465 SSL/TLS ou 587 STARTTLS.'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
           ],
@@ -1296,7 +1297,7 @@ class _SettingsState extends State<_Settings> {
             _copyRow('URI de redirection', '${d['redirect_microsoft']}'),
             _copyRow('Autorisations', '${d['ms_scopes']}'),
             TextField(controller: _msId, decoration: InputDecoration(labelText: tr('ID d\'application (client)'))),
-            TextField(controller: _msSecret, obscureText: true, decoration: InputDecoration(labelText: tr('Secret client'))),
+            PasswordTextField(controller: _msSecret, obscureText: true, decoration: InputDecoration(labelText: tr('Secret client'))),
             TextField(controller: _msTenant, decoration: InputDecoration(labelText: tr('ID d\'annuaire (locataire) — vide = tous les comptes'), hintText: tr('common'))),
             const Divider(height: 32),
             Row(children: [
@@ -1315,7 +1316,7 @@ class _SettingsState extends State<_Settings> {
             _copyRow('URI de redirection', '${d['redirect_google']}'),
             _copyRow('Champs d\'application', '${d['google_scopes']}'),
             TextField(controller: _gId, decoration: InputDecoration(labelText: tr('ID client'))),
-            TextField(controller: _gSecret, obscureText: true, decoration: InputDecoration(labelText: tr('Code secret du client'))),
+            PasswordTextField(controller: _gSecret, obscureText: true, decoration: InputDecoration(labelText: tr('Code secret du client'))),
             const Divider(height: 32),
             DropdownButtonFormField<int>(
               initialValue: [30, 90, 180, 365, 730].contains(_retention) ? _retention : 90,

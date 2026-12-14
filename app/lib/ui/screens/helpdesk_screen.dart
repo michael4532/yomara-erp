@@ -15,6 +15,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 /// Service client : tickets avec délais garantis, réponses, notes internes, temps passé, centre d'aide.
 
 const hdStatuses = {'new': 'Nouveau', 'open': 'En cours', 'pending': 'En attente du client', 'resolved': 'Résolu', 'closed': 'Fermé'};
@@ -1489,7 +1490,7 @@ class _InboundCardState extends State<_InboundCard> {
             ),
           ),
           SizedBox(width: 260, child: Field(label: tr('Identifiant'), child: TextField(controller: _c['imap_username']))),
-          SizedBox(width: 220, child: Field(label: b['imap_password_set'] == true ? 'Mot de passe (enregistré)' : 'Mot de passe', child: TextField(controller: _c['imap_password'], obscureText: true, decoration: InputDecoration(hintText: trn(b['imap_password_set'] == true ? '••••••••' : null))))),
+          SizedBox(width: 220, child: Field(label: b['imap_password_set'] == true ? 'Mot de passe (enregistré)' : 'Mot de passe', child: PasswordTextField(controller: _c['imap_password'], obscureText: true, decoration: InputDecoration(hintText: trn(b['imap_password_set'] == true ? '••••••••' : null))))),
           SizedBox(width: 140, child: Field(label: tr('Dossier'), child: TextField(controller: _c['imap_folder']))),
         ]),
         Wrap(spacing: 8, children: [

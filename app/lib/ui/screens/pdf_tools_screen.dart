@@ -15,6 +15,7 @@ import '../widgets/pdf_viewer.dart';
 import '../widgets/common.dart';
 import 'pdf_editor_screen.dart';
 import 'mailbox/compose.dart' show fileSize;
+import '../widgets/password_field.dart';
 
 /// Un outil PDF : opération côté serveur, couleur, description.
 class _Tool {
@@ -743,9 +744,9 @@ class _ToolPageState extends State<_ToolPage> {
         ];
       case 'protect':
         return [
-          TextField(controller: _pwd, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe pour ouvrir le document'), prefixIcon: const Icon(Icons.lock_outline))),
+          PasswordTextField(controller: _pwd, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe pour ouvrir le document'), prefixIcon: const Icon(Icons.lock_outline))),
           const SizedBox(height: 10),
-          TextField(controller: _pwd2, obscureText: true, decoration: InputDecoration(labelText: tr('Confirmez le mot de passe'), prefixIcon: const Icon(Icons.lock_outline))),
+          PasswordTextField(controller: _pwd2, obscureText: true, decoration: InputDecoration(labelText: tr('Confirmez le mot de passe'), prefixIcon: const Icon(Icons.lock_outline))),
           label('Ce que le lecteur pourra faire'),
           Wrap(spacing: 8, children: [
             for (final (k, l) in const [('print', 'Imprimer'), ('copy', 'Copier le texte'), ('modify', 'Modifier')])
@@ -755,7 +756,7 @@ class _ToolPageState extends State<_ToolPage> {
           Text(tr('Chiffrement AES-256. Gardez le mot de passe en lieu sûr : il ne peut pas être retrouvé.'), style: TextStyle(color: theme.hintColor, fontSize: 12.5)),
         ];
       case 'unlock':
-        return [TextField(controller: _pwd, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe actuel du document'), prefixIcon: const Icon(Icons.key)))];
+        return [PasswordTextField(controller: _pwd, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe actuel du document'), prefixIcon: const Icon(Icons.key)))];
       case 'images':
         return [
           label('Taille des pages'),

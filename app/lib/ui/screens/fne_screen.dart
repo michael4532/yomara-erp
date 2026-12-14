@@ -16,6 +16,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 /// Facture normalisée électronique (FNE) — DGI Côte d'Ivoire :
 /// suivi des certifications, relances, paramètres de connexion.
 class FneScreen extends StatefulWidget {
@@ -654,7 +655,7 @@ Future<bool> fneSettingsDialog(BuildContext context) async {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
+            PasswordTextField(
               controller: key,
               obscureText: true,
               decoration: InputDecoration(

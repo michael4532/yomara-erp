@@ -25,6 +25,7 @@ import '../widgets/qr_view.dart';
 import 'attendance_screen.dart';
 import 'billetterie_screen.dart' show tkCameraSupported, tkPrepareCamera, tkTypes;
 import 'event_extras.dart' show regForm;
+import '../widgets/password_field.dart';
 
 /// Bornes d'accueil d'un salon : les visiteurs s'inscrivent eux-mêmes à l'entrée (même sans Internet),
 /// reçoivent un QR code pour revenir les jours suivants ; chaque inscription et chaque entrée est comptée
@@ -174,7 +175,7 @@ Future<void> startKiosk(BuildContext context, Map<String, dynamic> event) async 
                   ),
                 ],
                 const SizedBox(height: 10),
-                TextField(
+                PasswordTextField(
                   controller: pin,
                   keyboardType: TextInputType.number,
                   obscureText: true,
@@ -700,7 +701,7 @@ class _KioskScreenState extends State<KioskScreen> {
         title: Text(tr('Borne « ${widget.kioskName} »')),
         content: SizedBox(
           width: 320,
-          child: TextField(
+          child: PasswordTextField(
             controller: pin,
             autofocus: true,
             obscureText: true,

@@ -9,6 +9,7 @@ import '../widgets/common.dart';
 import '../widgets/records.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/password_field.dart';
 
 /// Espace du service marketing & communication : stratégie, calendrier éditorial, actions, veille, presse.
 class ContenusScreen extends StatefulWidget {
@@ -350,7 +351,7 @@ class _SocialTabState extends State<_SocialTab> {
             const SizedBox(height: 12),
             TextField(controller: id, decoration: InputDecoration(labelText: trn(meta ? 'Identifiant de la page Facebook' : 'Identifiant de la page LinkedIn'))),
             const SizedBox(height: 10),
-            TextField(controller: token, decoration: InputDecoration(labelText: tr('Jeton d\'accès')), obscureText: true),
+            PasswordTextField(controller: token, decoration: InputDecoration(labelText: tr('Jeton d\'accès')), obscureText: true),
           ]),
         ),
         actions: [

@@ -10,6 +10,7 @@ import '../widgets/common.dart';
 import '../widgets/records.dart';
 import 'insights_view.dart' show compactMoney;
 import 'sites_screen.dart' show openUrl;
+import '../widgets/password_field.dart';
 
 const acPlatformColors = {
   'meta': Color(0xFF1877F2),
@@ -595,7 +596,7 @@ class _AccountDialogState extends State<_AccountDialog> {
           const SizedBox(height: 6),
           if (!edit) TextField(controller: _id, decoration: InputDecoration(labelText: tr('Identifiant du compte'))),
           const SizedBox(height: 8),
-          TextField(controller: _token, obscureText: true, decoration: InputDecoration(labelText: tr(edit ? 'Nouveau jeton d\'accès (laisser vide pour garder)' : 'Jeton d\'accès'))),
+          PasswordTextField(controller: _token, obscureText: true, decoration: InputDecoration(labelText: tr(edit ? 'Nouveau jeton d\'accès (laisser vide pour garder)' : 'Jeton d\'accès'))),
           if (_platform == 'meta') ...[
             const SizedBox(height: 14),
             Text(tr('Renvoyer les ventes à Meta (API Conversions)'), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -604,7 +605,7 @@ class _AccountDialogState extends State<_AccountDialog> {
             const SizedBox(height: 6),
             TextField(controller: _pixel, decoration: InputDecoration(labelText: tr('Identifiant du pixel / jeu de données'))),
             const SizedBox(height: 8),
-            TextField(controller: _capi, obscureText: true, decoration: InputDecoration(labelText: tr('Jeton de l\'API Conversions (facultatif, sinon le jeton du compte)'))),
+            PasswordTextField(controller: _capi, obscureText: true, decoration: InputDecoration(labelText: tr('Jeton de l\'API Conversions (facultatif, sinon le jeton du compte)'))),
             SwitchListTile(contentPadding: EdgeInsets.zero, value: _send, onChanged: (v) => setState(() => _send = v), title: Text(tr('Renvoyer les ventes et prospects'))),
           ],
         ]),

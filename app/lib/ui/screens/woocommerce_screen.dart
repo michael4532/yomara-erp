@@ -15,6 +15,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 
 /// Plateforme affichée (WooCommerce ou Shopify : mêmes écrans, mêmes données côté serveur).
 class _Pf {
@@ -409,7 +410,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               controller: _key,
               decoration: InputDecoration(labelText: trn(_Pf.shopify ? 'Jeton d\'accès API Admin' : 'Clé client'), hintText: trn(_Pf.shopify ? 'shpat_…' : 'ck_…')),
             ),
-            TextField(
+            PasswordTextField(
               controller: _secret,
               obscureText: true,
               decoration: InputDecoration(

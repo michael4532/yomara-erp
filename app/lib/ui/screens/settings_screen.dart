@@ -23,6 +23,7 @@ import 'team/functions_screen.dart';
 import 'team/user_editor.dart';
 import '../../i18n/i18n.dart';
 import 'two_factor_screen.dart';
+import '../widgets/password_field.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -468,15 +469,15 @@ class SettingsScreen extends StatelessWidget {
           children: [
             Field(
               label: tr('Mot de passe actuel'),
-              child: TextField(controller: current, obscureText: true),
+              child: PasswordTextField(controller: current, obscureText: true),
             ),
             Field(
               label: tr('Nouveau mot de passe (8 caractères min.)'),
-              child: TextField(controller: next, obscureText: true),
+              child: PasswordTextField(controller: next, obscureText: true),
             ),
             Field(
               label: tr('Confirmation'),
-              child: TextField(controller: confirmC, obscureText: true),
+              child: PasswordTextField(controller: confirmC, obscureText: true),
             ),
             Align(
               alignment: Alignment.centerRight,

@@ -17,6 +17,7 @@ import '../widgets/filter_bar.dart';
 import 'rh_screen.dart' show leaveTypes;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/password_field.dart';
 
 // ======================================================================
 // Calcul de la présence (même règles que le serveur, pour l'affichage hors ligne)
@@ -1386,7 +1387,7 @@ class SelfPunchCard extends StatelessWidget {
       context: context,
       builder: (d) => YAlertDialog(
         title: Text(tr('Mon code pour la borne')),
-        content: TextField(controller: c, autofocus: true, obscureText: true, keyboardType: TextInputType.number, maxLength: 6, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: tr('4 à 6 chiffres'))),
+        content: PasswordTextField(controller: c, autofocus: true, obscureText: true, keyboardType: TextInputType.number, maxLength: 6, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: tr('4 à 6 chiffres'))),
         actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Annuler'))), FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('Enregistrer')))],
       ),
     );

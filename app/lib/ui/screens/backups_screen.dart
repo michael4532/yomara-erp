@@ -13,6 +13,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/password_field.dart';
 String _size(num? b) {
   final v = (b ?? 0).toDouble();
   if (v >= 1073741824) return '${(v / 1073741824).toStringAsFixed(1).replaceAll('.', ',')} Go';
@@ -335,7 +336,7 @@ class _BackupsScreenState extends State<BackupsScreen> {
                         width: 420,
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           TextField(controller: key, decoration: InputDecoration(labelText: tr('App key'))),
-                          TextField(controller: secret, obscureText: true, decoration: InputDecoration(labelText: tr('App secret'))),
+                          PasswordTextField(controller: secret, obscureText: true, decoration: InputDecoration(labelText: tr('App secret'))),
                         ]),
                       ),
                       actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Annuler'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Enregistrer')))],
