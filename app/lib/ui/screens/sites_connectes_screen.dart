@@ -22,6 +22,8 @@ class _SitesConnectesScreenState extends State<SitesConnectesScreen> {
   List<Map<String, dynamic>> _sites = [];
   Map<String, dynamic>? _stats;
   List<Map<String, dynamic>> _forms = [];
+  List<Map<String, dynamic>> _calls = [];
+  bool _callErrors = false;
   int? _site;
   int _days = 30;
   String _formStatus = 'new';
@@ -43,7 +45,9 @@ class _SitesConnectesScreenState extends State<SitesConnectesScreen> {
         api.get('sites_connectes/sites'),
         api.get('sites_connectes/stats', query: {if (_site != null) 'site_id': '$_site', 'from': isoDate(now.subtract(Duration(days: _days - 1))), 'to': isoDate(now)}),
         api.get('sites_connectes/forms', query: {if (_site != null) 'site_id': '$_site', if (_formStatus.isNotEmpty) 'status': _formStatus}),
+        api.get('sites_connectes/calls', query: {if (_site != null) 'site_id': '$_site', if (_callErrors) 'errors': '1'}).catchError((_) => <String, dynamic>{'data': []}),
       ]);
+      _calls = [for (final c in (results[3]['data'] as List? ?? const [])) asMap(c)];
       _sites = [for (final s in (results[0]['data'] as List? ?? const [])) asMap(s)];
       _stats = asMap(results[1]['data']);
       _forms = [for (final f in (results[2]['data'] as List? ?? const [])) asMap(f)];
@@ -59,7 +63,7 @@ class _SitesConnectesScreenState extends State<SitesConnectesScreen> {
   Widget build(BuildContext context) {
     final narrow = MediaQuery.of(context).size.width < 700;
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(children: [
         PageHeader(
           title: tr('Sites connectés'),
@@ -74,6 +78,7 @@ class _SitesConnectesScreenState extends State<SitesConnectesScreen> {
           Tab(text: tr('Statistiques')),
           Tab(text: tr('Formulaires reçus${(_stats?['forms_new'] ?? 0) > 0 ? ' (${_stats!['forms_new']})' : ''}')),
           Tab(text: tr('Sites et installation')),
+          Tab(text: tr('Journal de l\'API')),
         ]),
         Expanded(
           child: _loading
@@ -84,6 +89,7 @@ class _SitesConnectesScreenState extends State<SitesConnectesScreen> {
                       _statsTab(narrow),
                       _formsTab(narrow),
                       _sitesTab(narrow),
+                      _callsTab(),
                     ]),
         ),
       ]),
@@ -110,6 +116,48 @@ class _SitesConnectesScreenState extends State<SitesConnectesScreen> {
             },
           ),
       ]);
+
+  /// Chaque appel reçu par l'API serveur : date, formulaire, statut, erreur éventuelle.
+  Widget _callsTab() {
+    final hint = Theme.of(context).hintColor;
+    String label(Map<String, dynamic> c) => switch ('${c['result']}') {
+          'created' => tr('Créé'),
+          'updated' => tr('Mis à jour (même référence)'),
+          'test' => tr('Test de connexion'),
+          _ => tr('Refusé'),
+        };
+    return ListView(padding: const EdgeInsets.fromLTRB(24, 12, 24, 24), children: [
+      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        _filters(),
+        FilterChip(
+          label: Text(tr('Erreurs seulement')),
+          selected: _callErrors,
+          onSelected: (v) {
+            _callErrors = v;
+            _load();
+          },
+        ),
+      ]),
+      const SizedBox(height: 8),
+      if (_calls.isEmpty)
+        EmptyState(icon: Icons.receipt_long_outlined, title: tr('Aucun appel reçu'), message: tr('Les envois de formulaires par l\'API serveur (POST …/api/sc/v1/forms) apparaissent ici.'))
+      else
+        for (final c in _calls)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              toDouble(c['status']) >= 400 && c['result'] != 'test' ? Icons.error_outline : (c['error'] != null && c['result'] != 'test' ? Icons.warning_amber_rounded : Icons.check_circle_outline),
+              color: toDouble(c['status']) >= 400 && c['result'] != 'test' ? YColors.danger : (c['error'] != null && c['result'] != 'test' ? Colors.orange : YColors.success),
+            ),
+            title: Text('${c['form'] ?? tr('(sans nom)')}${c['external_ref'] != null ? ' · ${c['external_ref']}' : ''}'),
+            subtitle: Text(
+              [dateTimeFr(c['created_at']), 'HTTP ${c['status']} · ${label(c)}', if (_sites.length > 1 && c['site'] != null) '${c['site']}', if (c['error'] != null) '${c['error']}'].join('\n'),
+              style: TextStyle(color: hint, fontSize: 12.5),
+            ),
+            isThreeLine: c['error'] != null,
+          ),
+    ]);
+  }
 
   Widget _statsTab(bool narrow) {
     if (_sites.isEmpty) return _empty();
@@ -397,6 +445,15 @@ class _SiteSetupState extends State<_SiteSetup> {
         SwitchListTile(contentPadding: EdgeInsets.zero, value: s['active'] == true, onChanged: (v) => _put({'active': v}), title: Text(tr('Site actif')), subtitle: Text(tr('Désactivé : visites et formulaires ne sont plus enregistrés.'))),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: s['capture_forms'] == true, onChanged: (v) => _put({'capture_forms': v}), title: Text(tr('Récupérer les formulaires du site'))),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: s['forms_to_crm'] == true, onChanged: (v) => _put({'forms_to_crm': v}), title: Text(tr('Créer une opportunité CRM et un contact Marketing'))),
+        if (s['forms_to_crm'] == true)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () => showDialog(context: context, builder: (_) => _RoutingDialog(siteId: toDouble(s['id']).toInt(), siteName: '${s['name']}')),
+              icon: const Icon(Icons.alt_route),
+              label: Text(tr('Routage des formulaires (étape, commercial, segment)')),
+            ),
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -418,5 +475,189 @@ class _SiteSetupState extends State<_SiteSetup> {
         ),
       ],
     ]);
+  }
+}
+
+
+/// Pour chaque formulaire du site : étape de départ du prospect, commercial assigné, segment Marketing (campagnes e-mail).
+class _RoutingDialog extends StatefulWidget {
+  const _RoutingDialog({required this.siteId, required this.siteName});
+  final int siteId;
+  final String siteName;
+
+  @override
+  State<_RoutingDialog> createState() => _RoutingDialogState();
+}
+
+class _RoutingDialogState extends State<_RoutingDialog> {
+  Map<String, dynamic>? _d;
+  List<Map<String, dynamic>> _rows = [];
+  final Map<int, TextEditingController> _seg = {};
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _seg.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _take(Map<String, dynamic> d) {
+    _d = d;
+    _rows = [for (final f in (d['forms'] as List? ?? const [])) Map<String, dynamic>.from(asMap(f))];
+    for (final c in _seg.values) {
+      c.dispose();
+    }
+    _seg.clear();
+    for (var i = 0; i < _rows.length; i++) {
+      _seg[i] = TextEditingController(text: '${_rows[i]['segment'] ?? ''}');
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await context.read<Session>().api.get('sites_connectes/sites/${widget.siteId}/routing');
+      if (mounted) setState(() => _take(asMap(r['data'])));
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    }
+  }
+
+  Future<void> _addForm() async {
+    final c = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Ajouter un formulaire')),
+        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(labelText: tr('Nom exact du formulaire (champ « form »)'))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: Text(tr('Ajouter'))),
+        ],
+      ),
+    );
+    c.dispose();
+    if (name == null || name.isEmpty || _rows.any((r) => r['form'] == name)) return;
+    setState(() {
+      _rows.add({'form': name, 'stage_id': null, 'owner_id': null, 'segment': null});
+      _seg[_rows.length - 1] = TextEditingController();
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    try {
+      final r = await context.read<Session>().api.put('sites_connectes/sites/${widget.siteId}/routing', {
+        'forms': [
+          for (var i = 0; i < _rows.length; i++) {'form': _rows[i]['form'], 'stage_id': _rows[i]['stage_id'], 'owner_id': _rows[i]['owner_id'], 'segment': _seg[i]?.text.trim() ?? ''},
+        ],
+      });
+      if (!mounted) return;
+      setState(() => _take(asMap(r['data'])));
+      toast(context, tr('Routage enregistré.'));
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hint = Theme.of(context).hintColor;
+    final stages = [for (final s in (_d?['stages'] as List? ?? const [])) asMap(s)];
+    final users = [for (final u in (_d?['users'] as List? ?? const [])) asMap(u)];
+    final defStage = stages.where((s) => s['id'] == _d?['default_stage_id']).map((s) => '${s['name']}').firstOrNull ?? tr('première étape');
+    return AlertDialog(
+      title: Text(tr('Routage des formulaires · ${widget.siteName}')),
+      content: SizedBox(
+        width: 760,
+        child: _error != null
+            ? Text(_error!)
+            : _d == null
+                ? const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
+                : ListView(shrinkWrap: true, children: [
+                    Text(
+                      tr('Pour chaque formulaire envoyé par le site : l\'étape où démarre le prospect (par défaut « $defStage »), le commercial assigné, et le segment Marketing ajouté au contact (liste et étiquette, sélectionnables dans les campagnes e-mail). Une mise à jour avec la même « Référence » ne fait qu\'avancer l\'étape, jamais reculer.'),
+                      style: TextStyle(color: hint, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 12),
+                    for (var i = 0; i < _rows.length; i++)
+                      Card(
+                        key: ValueKey('${_rows[i]['form']}'),
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              Expanded(child: Text('${_rows[i]['form']}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                              IconButton(
+                                tooltip: tr('Retirer'),
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () => setState(() {
+                                  _rows.removeAt(i);
+                                  final ctl = [for (var j = 0; j < _rows.length + 1; j++) if (j != i) _seg[j]!];
+                                  _seg
+                                    ..clear()
+                                    ..addAll({for (var j = 0; j < ctl.length; j++) j: ctl[j]});
+                                }),
+                              ),
+                            ]),
+                            Wrap(spacing: 10, runSpacing: 8, children: [
+                              SizedBox(
+                                width: 210,
+                                child: DropdownButtonFormField<String?>(
+                                  initialValue: stages.any((s) => s['id'] == _rows[i]['stage_id']) ? _rows[i]['stage_id'] as String? : null,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(labelText: tr('Étape de départ'), isDense: true),
+                                  items: [
+                                    DropdownMenuItem(value: null, child: Text(tr('Par défaut ($defStage)'))),
+                                    for (final s in stages) DropdownMenuItem(value: '${s['id']}', child: Text('${s['name']}')),
+                                  ],
+                                  onChanged: (v) => _rows[i]['stage_id'] = v,
+                                ),
+                              ),
+                              SizedBox(
+                                width: 210,
+                                child: DropdownButtonFormField<int?>(
+                                  initialValue: users.any((u) => toDouble(u['id']).toInt() == toDouble(_rows[i]['owner_id']).toInt()) ? toDouble(_rows[i]['owner_id']).toInt() : null,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(labelText: tr('Commercial assigné'), isDense: true),
+                                  items: [
+                                    DropdownMenuItem(value: null, child: Text(tr('Personne'))),
+                                    for (final u in users) DropdownMenuItem(value: toDouble(u['id']).toInt(), child: Text('${u['name']}')),
+                                  ],
+                                  onChanged: (v) => _rows[i]['owner_id'] = v,
+                                ),
+                              ),
+                              SizedBox(
+                                width: 260,
+                                child: TextField(
+                                  controller: _seg[i],
+                                  decoration: InputDecoration(labelText: tr('Segment Marketing'), hintText: tr('ex. SELAB – Visiteurs (vide : aucun)'), isDense: true),
+                                ),
+                              ),
+                            ]),
+                          ]),
+                        ),
+                      ),
+                    Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _addForm, icon: const Icon(Icons.add), label: Text(tr('Ajouter un formulaire')))),
+                  ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Fermer'))),
+        FilledButton(onPressed: _busy || _d == null ? null : _save, child: Text(tr('Enregistrer'))),
+      ],
+    );
   }
 }

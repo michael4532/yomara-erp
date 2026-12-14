@@ -75,6 +75,33 @@ class Account extends Model
         return $this->user_id === $userId || ($this->user_id === null && in_array($userId, array_map('intval', $this->shared_with ?? []), true));
     }
 
+    /**
+     * Boîte déjà connectée dans la société (par cet utilisateur, partagée, ou par un collègue) : message expliquant
+     * quoi faire, sinon null. Une même adresse n'est connectée qu'une fois (sinon messages en double).
+     */
+    public static function duplicateMessage(string $email, int $userId, ?int $companyId = null, ?int $exceptId = null): ?string
+    {
+        $q = static::withoutGlobalScopes()->where('company_id', $companyId ?? app('tenant')->id)->where('email', mb_strtolower(trim($email)));
+        if ($exceptId) {
+            $q->where('id', '!=', $exceptId);
+        }
+        $a = $q->orderByRaw('user_id = ? desc', [$userId])->first();
+        if (! $a) {
+            return null;
+        }
+        if ((int) $a->user_id === $userId) {
+            return 'La boîte '.$a->email.' est déjà ajoutée dans vos comptes.';
+        }
+        if ($a->user_id === null) {
+            return $a->readableBy($userId)
+                ? 'La boîte '.$a->email.' est déjà partagée avec vous : elle figure dans vos comptes.'
+                : 'La boîte '.$a->email.' est déjà connectée comme boîte partagée : demandez à un gestionnaire de la boîte mail de vous y donner accès.';
+        }
+        $owner = \App\Models\User::withoutGlobalScopes()->whereKey($a->user_id)->value('name');
+
+        return 'La boîte '.$a->email.' est déjà connectée par '.($owner ?: 'un collègue').' : demandez-lui de la partager avec vous plutôt que de l\'ajouter une seconde fois.';
+    }
+
     public static function forUser(int $userId)
     {
         return static::query()->where(fn ($q) => $q->where('user_id', $userId)->orWhere(fn ($q) => $q->whereNull('user_id')->whereJsonContains('shared_with', $userId)));

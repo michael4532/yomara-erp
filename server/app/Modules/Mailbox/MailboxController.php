@@ -664,7 +664,10 @@ class MailboxController extends Controller
         $shared = (bool) ($d['shared'] ?? false);
         abort_if($shared && ! $this->canManage($r), 403, 'Seul un gestionnaire de la boîte mail peut créer une boîte partagée.');
         $email = mb_strtolower($d['email']);
-        abort_if(Account::where('email', $email)->where('user_id', $shared ? null : $r->user()->id)->exists(), 422, 'Ce compte est déjà ajouté.');
+        // Une adresse n'est connectée qu'une fois dans la société (personnelle, partagée ou chez un collègue)
+        if ($dup = Account::duplicateMessage($email, $r->user()->id)) {
+            abort(422, $dup);
+        }
         $a = new Account(['provider' => $d['provider'], 'email' => $email, 'display_name' => $d['display_name'] ?? null, 'color' => $d['color'] ?? '#2E6BE6',
             'sync_days' => $d['sync_days'] ?? 0, 'settings' => $d['settings'] ?? [], 'user_id' => $shared ? null : $r->user()->id, 'shared_with' => $shared ? array_values(array_unique(array_map('intval', $d['shared_with'] ?? []))) : null]);
         $a->setSecret(array_filter(['password' => $d['password'], 'smtp_password' => $d['smtp_password'] ?? null]));
@@ -945,6 +948,9 @@ class MailboxController extends Controller
         abort_unless($owner->provider === 'microsoft', 422, 'Réservé aux comptes Microsoft 365.');
         $d = $r->validate(['email' => 'required|email', 'display_name' => 'nullable|string|max:120']);
         $email = mb_strtolower($d['email']);
+        if ($dup = Account::duplicateMessage($email, $r->user()->id)) {
+            abort(422, $dup);
+        }
         $a = new Account(['provider' => 'microsoft', 'email' => $email, 'display_name' => $d['display_name'] ?? $email, 'color' => '#5B5FC7', 'user_id' => $r->user()->id,
             'sync_days' => $owner->sync_days, 'settings' => ['graph_user' => $email, 'token_account_id' => $owner->id]]);
         $a->company_id = app('tenant')->id;

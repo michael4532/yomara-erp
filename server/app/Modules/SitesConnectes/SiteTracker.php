@@ -146,31 +146,8 @@ class SiteTracker
         ]);
         $s->forceFill(['last_form_at' => now()])->saveQuietly();
         $c = app('tenant');
-        if ($s->forms_to_crm && $c->hasModule('crm') && ($f->email || $f->phone)) {
-            rescue(function () use ($f, $s) {
-                $lead = new \App\Modules\Crm\Models\Lead(['title' => $s->name.' — '.($f->subject ?: $f->form ?: 'formulaire'), 'contact_name' => $f->name ?: ($f->email ?: $f->phone),
-                    'email' => $f->email, 'phone' => $f->phone, 'source' => 'website',
-                    'notes' => trim(($f->message ? $f->message."\n\n" : '').collect($f->data)->map(fn ($v, $k) => $k.' : '.$v)->implode("\n"))]);
-                $lead->save();
-                $f->forceFill(['lead_id' => (string) $lead->id])->save();
-            }, null, false);
-        }
-        if ($s->forms_to_crm && $c->hasModule('marketing') && $f->email) {
-            rescue(function () use ($f, $s) {
-                $C = \App\Modules\Marketing\Models\Contact::class;
-                $L = \App\Modules\Marketing\Models\MkList::class;
-                $contact = $C::where('email', $f->email)->first() ?? new $C(['source' => 'website']);
-                [$fn, $ln] = $f->name && str_contains($f->name, ' ') ? explode(' ', $f->name, 2) : [$f->name, null];
-                $contact->first_name ??= $fn;
-                $contact->last_name ??= $ln;
-                $contact->email ??= $f->email;
-                $contact->phone ??= $f->phone;
-                $contact->last_activity_at = now();
-                $contact->save();
-                $list = $L::firstOrCreate(['name' => 'Formulaires — '.$s->name], ['description' => 'Personnes ayant rempli un formulaire de '.$s->domain.' (ajout automatique)']);
-                $contact->lists()->syncWithoutDetaching([$list->id]);
-            }, null, false);
-        }
+        // Prospect (dédoublonné par sa référence) et contact Marketing (par e-mail ou téléphone), segments, routage
+        $f->routed = app(FormRouter::class)->handle($s, $f);
         $users = User::where('company_id', $c->id)->where('is_active', true)->get()->filter(fn ($u) => $u->hasPermission('sites_connectes.view|sites_connectes.manage'))->pluck('id');
         AppNotification::send($c->id, $users, 'site_form', 'Formulaire reçu sur '.$s->name.($f->name ? ' : '.$f->name : ''),
             Str::limit($f->message ?: collect($f->data)->implode(' · '), 140), 'sites_connectes', (string) $f->id);

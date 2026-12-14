@@ -51,7 +51,8 @@ class TicketOrder extends Model
             'buyer_name' => 'required|string|max:160',
             'buyer_phone' => 'nullable|string|max:40',
             'buyer_email' => 'nullable|email|max:255',
-            'items' => 'required|array|min:1|max:20',
+            // Billets déjà émis par un site (code et jeton fournis) : les quantités se déduisent des billets
+            'items' => 'required_without:tickets|array|min:1|max:20',
             'items.*.type_id' => 'required|uuid',
             'items.*.quantity' => 'required|integer|min:1|max:200',
             'status' => 'in:pending,paid,cancelled',
@@ -93,6 +94,10 @@ class TicketOrder extends Model
             }
 
             return;
+        }
+        if (empty($data['items']) && ! empty($this->clientTickets)) {
+            $data['items'] = collect($this->clientTickets)->groupBy(fn ($t) => strtolower((string) $t['type_id']))
+                ->map(fn ($g) => ['type_id' => $g->first()['type_id'], 'quantity' => $g->count()])->values()->all();
         }
         $event = Event::find($data['event_id']);
         if (in_array($event->status, ['done', 'cancelled'], true)) {

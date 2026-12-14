@@ -1,5 +1,18 @@
 # Notes de version
 
+## 0.99.118 — Connexion d'un site de salon (SELAB Fisheries Expo) au CRM
+
+- **Sites connectés · formulaires par API** :
+  - réponse `{ ok, id, lead_id, contact_id, updated }` ;
+  - champs reconnus (Nom complet, Prénom, Nom de famille, E-mail, Téléphone, Entreprise, Fonction, Pays…) ; tous les autres libellés restent dans une note lisible du prospect et dans les champs du contact ;
+  - pas de doublon : prospect retrouvé par sa « Référence » (identifiant externe), contact par e-mail sinon par téléphone au format international ;
+  - segments Marketing par formulaire (liste + étiquette, sélectionnables dans les campagnes) et étiquette du salon ;
+  - **Routage des formulaires** : étape de départ, commercial assigné et segment pour chaque formulaire ;
+  - **Journal de l'API** : chaque appel reçu (date, formulaire, statut, erreur).
+- **Billetterie** : une commande poussée par un site peut ne contenir que ses billets (codes et jetons gardés tels quels) ; avec une clé d'API, le CRM envoie son e-mail de billet seulement si l'acheteur a une adresse.
+- **Webhooks** : nouveaux événements `lead.updated` (prospect avec référence externe, étape traduite en new / contacted / interested / proposal / negotiation / won / lost), `payment.updated` (acompte / soldé), `ticket.checked_in`, `ticket.cancelled` ; `invoice.paid` indique la référence externe liée.
+- **YoMail** : une même adresse ne peut plus être connectée deux fois dans la société (personnelle, partagée ou chez un collègue) ; le message indique quoi faire.
+
 ## 0.99.117 — Mises à jour silencieuses
 
 - Plus aucun message « Mise à jour téléchargée » ni compte à rebours : la nouvelle version se télécharge en arrière-plan et s'installe toute seule au bon moment.

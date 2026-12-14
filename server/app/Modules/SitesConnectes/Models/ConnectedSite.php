@@ -17,6 +17,6 @@ class ConnectedSite extends Model
 
     protected function casts(): array
     {
-        return ['active' => 'boolean', 'capture_forms' => 'boolean', 'forms_to_crm' => 'boolean', 'last_hit_at' => 'datetime', 'last_form_at' => 'datetime'];
+        return ['routing' => 'array', 'active' => 'boolean', 'capture_forms' => 'boolean', 'forms_to_crm' => 'boolean', 'last_hit_at' => 'datetime', 'last_form_at' => 'datetime'];
     }
 }

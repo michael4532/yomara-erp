@@ -15,6 +15,9 @@ class SiteForm extends Model
 
     protected $hidden = ['company_id'];
 
+    /** Résultat du passage vers le CRM (prospect, contact, mise à jour, erreur) : non enregistré. */
+    public ?array $routed = null;
+
     protected function casts(): array
     {
         return ['data' => 'array', 'handled_at' => 'datetime'];

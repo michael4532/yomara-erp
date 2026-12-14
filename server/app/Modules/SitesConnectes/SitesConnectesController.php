@@ -115,4 +115,55 @@ class SitesConnectesController extends Controller
 
         return ['data' => $f];
     }
+
+    /** Routage des formulaires d'un site : étape de départ, commercial, segment Marketing par nom de formulaire. */
+    public function routing(int $id)
+    {
+        $s = ConnectedSite::findOrFail($id);
+        $known = SiteForm::where('site_id', $s->id)->whereNotNull('form')->where('form', '!=', '')->distinct()->pluck('form')->all();
+        $names = array_values(array_unique(array_merge(array_keys((array) $s->routing), $known, $s->routing ? [] : array_keys(FormRouter::DEFAULT_SEGMENTS))));
+        $crm = app('tenant')->hasModule('crm');
+        $stages = $crm ? \App\Modules\Crm\Models\Stage::orderBy('sequence')->get(['id', 'name', 'kind'])->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'kind' => $x->kind])->values() : [];
+        $users = \App\Models\User::where('is_active', true)->orderBy('name')->get(['id', 'name'])->filter(fn ($u) => $u->hasPermission('crm.view|crm.manage'))->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values();
+        $default = $crm ? \App\Modules\Crm\Models\Stage::where('kind', 'open')->where('name', 'Nouveau')->value('id') ?? \App\Modules\Crm\Models\Stage::where('kind', 'open')->orderBy('sequence')->value('id') : null;
+
+        return ['data' => [
+            'forms' => array_map(fn ($n) => ['form' => $n] + FormRouter::route($s, $n), $names),
+            'stages' => $stages, 'users' => $users, 'default_stage_id' => $default,
+            'segments' => array_values(array_unique(array_values(FormRouter::DEFAULT_SEGMENTS))),
+        ]];
+    }
+
+    public function saveRouting(Request $r, int $id)
+    {
+        $s = ConnectedSite::findOrFail($id);
+        $v = $r->validate(['forms' => 'present|array|max:100', 'forms.*.form' => 'required|string|max:120', 'forms.*.stage_id' => 'nullable|uuid',
+            'forms.*.owner_id' => 'nullable|integer', 'forms.*.segment' => 'nullable|string|max:120']);
+        $out = [];
+        foreach ($v['forms'] as $f) {
+            if (! empty($f['stage_id']) && ! \App\Modules\Crm\Models\Stage::where('id', $f['stage_id'])->exists()) {
+                return response()->json(['message' => 'Étape inconnue pour « '.$f['form'].' ».'], 422);
+            }
+            if (! empty($f['owner_id']) && ! \App\Models\User::where('id', $f['owner_id'])->exists()) {
+                return response()->json(['message' => 'Commercial inconnu pour « '.$f['form'].' ».'], 422);
+            }
+            $out[trim($f['form'])] = ['stage_id' => $f['stage_id'] ?? null, 'owner_id' => $f['owner_id'] ?? null, 'segment' => isset($f['segment']) ? (trim($f['segment']) ?: '') : ''];
+        }
+        $s->forceFill(['routing' => $out])->save();
+
+        return $this->routing($id);
+    }
+
+    /** Journal des appels de l'API serveur (formulaires) : date, formulaire, statut, erreur. */
+    public function calls(Request $r)
+    {
+        $v = $r->validate(['site_id' => 'nullable|integer', 'errors' => 'nullable|boolean']);
+        $sites = ConnectedSite::pluck('name', 'id');
+        $rows = \DB::table('sc_api_calls')->where('company_id', app('tenant')->id)
+            ->when($v['site_id'] ?? null, fn ($q, $id) => $q->where('site_id', $id))
+            ->when($v['errors'] ?? false, fn ($q) => $q->where(fn ($w) => $w->where('status', '>=', 400)->where('result', '!=', 'test')->orWhereNotNull('error')->where('result', '!=', 'test')))
+            ->orderByDesc('id')->limit(500)->get();
+
+        return ['data' => $rows->map(fn ($x) => (array) $x + ['site' => $sites[$x->site_id] ?? null])->values()];
+    }
 }

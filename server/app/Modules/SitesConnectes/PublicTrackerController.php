@@ -5,6 +5,9 @@ namespace App\Modules\SitesConnectes;
 use App\Http\Controllers\Controller;
 use App\Modules\SitesConnectes\Models\ConnectedSite;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /** Points d'entrée publics : script, visites, formulaires (navigateur) et API serveur (clé secrète). */
 class PublicTrackerController extends Controller
@@ -65,10 +68,30 @@ class PublicTrackerController extends Controller
     public function apiForm(Request $r)
     {
         $s = $this->siteFromSecret($r);
-        $d = $r->validate(['fields' => 'required|array|max:60', 'form' => 'nullable|string|max:120', 'page' => 'nullable|string|max:500']);
+        $form = is_string($r->input('form')) ? Str::limit($r->input('form'), 120, '') : null;
+        $log = fn (int $code, ?string $result, ?string $error, array $extra = []) => rescue(fn () => DB::table('sc_api_calls')->insert([
+            'company_id' => $s->company_id, 'site_id' => $s->id, 'form' => $form, 'status' => $code, 'result' => $result, 'error' => $error ? Str::limit($error, 480, '') : null,
+            'external_ref' => $extra['external_ref'] ?? null, 'form_id' => $extra['form_id'] ?? null, 'lead_id' => $extra['lead_id'] ?? null,
+            'contact_id' => isset($extra['contact_id']) ? (string) $extra['contact_id'] : null, 'ip' => $r->ip(), 'created_at' => now(),
+        ]), null, false);
+        try {
+            $d = $r->validate(['fields' => 'required|array|max:60', 'form' => 'nullable|string|max:120', 'page' => 'nullable|string|max:500']);
+        } catch (ValidationException $e) {
+            // « form: test » sans champ : test de connexion (clé valide → 422)
+            $log(422, $form === 'test' ? 'test' : 'invalid', $form === 'test' ? 'Test de connexion : clé valide.' : collect($e->errors())->flatten()->implode(' '));
+            throw $e;
+        }
         $f = $this->tracker->form($s, $d['fields'], $d['form'] ?? null, $d['page'] ?? null, 'api');
+        if (! $f) {
+            $log(422, 'invalid', 'Aucun champ exploitable.');
 
-        return response()->json(['ok' => (bool) $f, 'id' => $f?->id], $f ? 201 : 422);
+            return response()->json(['ok' => false, 'message' => 'Aucun champ exploitable.'], 422);
+        }
+        $x = (array) $f->routed;
+        $log(201, ($x['updated'] ?? false) ? 'updated' : 'created', $x['error'] ?? null, ['external_ref' => $f->external_ref, 'form_id' => $f->id, 'lead_id' => $x['lead_id'] ?? null, 'contact_id' => $x['contact_id'] ?? null]);
+
+        return response()->json(['ok' => true, 'id' => $f->id, 'lead_id' => $x['lead_id'] ?? null, 'contact_id' => $x['contact_id'] ?? null,
+            'updated' => (bool) ($x['updated'] ?? false), 'warning' => $x['error'] ?? null], 201);
     }
 
     public function apiHit(Request $r)

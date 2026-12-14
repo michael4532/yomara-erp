@@ -30,7 +30,7 @@ class Lead extends Model
     protected $fillable = [
         'title', 'partner_id', 'contact_name', 'company_name', 'email', 'phone', 'city', 'source', 'stage_id',
         'expected_revenue', 'probability', 'expected_close_date', 'owner_id', 'priority', 'tags', 'notes', 'lost_reason', 'quote_id',
-        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content',
+        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'external_ref',
     ];
 
     protected function casts(): array
@@ -67,6 +67,7 @@ class Lead extends Model
             'utm_medium' => 'nullable|string|max:100',
             'utm_campaign' => 'nullable|string|max:150',
             'utm_content' => 'nullable|string|max:150',
+            'external_ref' => 'nullable|string|max:64',
             'quote_id' => ['nullable', 'uuid', Rule::exists('trade_documents', 'id')->where('company_id', $company)->where('direction', 'sale')],
         ];
     }

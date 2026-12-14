@@ -46,6 +46,10 @@ class Events
         'appointment.completed' => 'Rendez-vous honoré',
         'meeting.report_ready' => 'Compte rendu de réunion prêt',
         'webinar.registration' => 'Inscription à un webinaire',
+        'lead.updated' => 'Prospect avec référence externe : changement d\'étape',
+        'payment.updated' => 'Acompte ou solde reçu (facture liée à une référence externe)',
+        'ticket.checked_in' => 'Billet ou badge scanné à l\'entrée',
+        'ticket.cancelled' => 'Billet ou badge annulé',
         'ping' => 'Test de connexion',
     ];
 
@@ -117,6 +121,9 @@ class Events
             if (in_array($type, ['invoice', 'receipt'], true) && $became('payment_status', 'paid') && ! $created) {
                 $ev[] = 'invoice.paid';
             }
+            if ($type === 'invoice' && ! $created && array_key_exists('payment_status', $changes)) {
+                $ev[] = 'payment.updated';
+            }
             if ($created && $type === 'quote') {
                 $ev[] = 'quote.created';
             }
@@ -136,7 +143,18 @@ class Events
             $ev[] = 'payment.received';
         } elseif ($entity === 'purchase_documents' && $type === 'supplier_invoice' && $became('status', 'validated')) {
             $ev[] = 'supplier_invoice.validated';
+        } elseif ($entity === 'ev_checkins') {
+            if ($created && ($attrs['result'] ?? null) === 'ok' && ($attrs['purpose'] ?? 'entry') === 'entry' && ! empty($attrs['ticket_id'])) {
+                $ev[] = 'ticket.checked_in';
+            }
+        } elseif ($entity === 'ev_tickets') {
+            if (! $created && $became('status', 'cancelled')) {
+                $ev[] = 'ticket.cancelled';
+            }
         } elseif ($entity === 'crm_leads') {
+            if (! $created && array_key_exists('stage_id', $changes) && ! empty($attrs['external_ref'])) {
+                $ev[] = 'lead.updated';
+            }
             if ($became('status', 'won') && ! $created) {
                 $ev[] = 'lead.won';
             }
@@ -160,5 +178,81 @@ class Events
         }
 
         return $ev;
+    }
+
+    /**
+     * Données propres à certains événements (format attendu par les sites reliés) ; null : la fiche complète.
+     * Un événement qui ne concerne aucune référence externe n'est pas envoyé (renvoie false).
+     */
+    public static function payload(string $event, \Illuminate\Database\Eloquent\Model $m, array $data): array|false
+    {
+        switch ($event) {
+            case 'lead.updated':
+                $stage = $m->stage_id ? \App\Modules\Crm\Models\Stage::withoutGlobalScopes()->find($m->stage_id) : null;
+
+                return ['external_ref' => $m->external_ref, 'status' => self::leadStatus($m->status, $stage), 'stage' => $stage?->name, 'lead_id' => $m->id];
+            case 'invoice.paid':
+                return $data + ['external_ref' => self::invoiceRef($m)];
+            case 'payment.updated':
+                $ref = self::invoiceRef($m);
+                if (! $ref) {
+                    return false;
+                }
+
+                return ['external_ref' => $ref, 'payment_status' => ['paid' => 'paid', 'partial' => 'deposit'][$m->payment_status] ?? 'none',
+                    'invoice_id' => $m->id, 'number' => $m->number, 'total' => (float) $m->total, 'amount_paid' => (float) $m->amount_paid];
+            case 'ticket.checked_in':
+                $t = \App\Modules\Billetterie\Models\Ticket::withoutGlobalScopes()->find($m->ticket_id);
+
+                return $t ? ['token' => $t->token, 'code' => $t->code, 'event_id' => $t->event_id, 'gate' => $m->gate, 'scanned_at' => $m->scanned_at ? \Illuminate\Support\Carbon::parse($m->scanned_at)->toIso8601String() : null] : false;
+            case 'ticket.cancelled':
+                return ['token' => $m->token, 'code' => $m->code, 'event_id' => $m->event_id, 'order_id' => $m->order_id];
+        }
+
+        return $data;
+    }
+
+    /** Étape du pipeline → new | contacted | interested | proposal | negotiation | won | lost. */
+    public static function leadStatus(?string $status, ?object $stage): string
+    {
+        if (in_array($status, ['won', 'lost'], true)) {
+            return $status;
+        }
+        $n = mb_strtolower((string) ($stage->name ?? ''));
+        foreach (['negotiation' => '/n[ée]go/u', 'proposal' => '/propos|devis|offre/u', 'interested' => '/qualif|int[ée]ress/u', 'contacted' => '/contact|appel|relanc/u', 'new' => '/nouveau|new|entrant/u'] as $k => $re) {
+            if (preg_match($re, $n)) {
+                return $k;
+            }
+        }
+        $p = (int) ($stage->probability ?? 0);
+
+        return match (true) {
+            $p >= 70 => 'negotiation',
+            $p >= 45 => 'proposal',
+            $p >= 25 => 'interested',
+            $p >= 15 => 'contacted',
+            default => 'new',
+        };
+    }
+
+    /** Référence externe d'une facture : prospect lié par la chaîne devis → commande → facture, ou référence de la facture. */
+    public static function invoiceRef(\Illuminate\Database\Eloquent\Model $doc): ?string
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('crm_leads', 'external_ref')) {
+            return null;
+        }
+        $ids = [$doc->id];
+        $cur = $doc;
+        for ($i = 0; $i < 5 && $cur && $cur->source_id; $i++) {
+            $ids[] = $cur->source_id;
+            $cur = $cur::withoutGlobalScopes()->find($cur->source_id);
+        }
+        $q = \Illuminate\Support\Facades\DB::table('crm_leads')->where('company_id', $doc->company_id)->whereNull('deleted_at')->whereNotNull('external_ref');
+        $ref = (clone $q)->whereIn('quote_id', $ids)->value('external_ref');
+        if (! $ref && $doc->reference) {
+            $ref = (clone $q)->where('external_ref', trim((string) $doc->reference))->value('external_ref');
+        }
+
+        return $ref;
     }
 }

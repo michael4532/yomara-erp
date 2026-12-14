@@ -79,7 +79,10 @@ class Webhooks
             }
             $data = $op === 'deleted' ? ['id' => $m->getKey()] : (method_exists($m, 'toSyncArray') ? $m->toSyncArray() : $m->toArray());
             foreach ($wanted as $ev) {
-                self::emit((int) $m->company_id, $ev, $data);
+                $payload = Events::payload($ev, $m, $data);
+                if ($payload !== false) {
+                    self::emit((int) $m->company_id, $ev, $payload);
+                }
             }
         } catch (\Throwable $e) {
             Log::warning('Webhooks : '.$e->getMessage());

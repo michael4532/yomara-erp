@@ -102,6 +102,11 @@ class OAuth
             $email = mb_strtolower($me['email']);
             $name = $me['name'] ?? null;
         }
+        $mine = Account::withoutGlobalScopes()->where(['company_id' => $company->id, 'user_id' => $st->user_id, 'email' => $email])->first();
+        // Reconnexion de sa propre boîte : permise ; la même adresse déjà connectée ailleurs (partagée, collègue) : refusée
+        if (! $mine && ($dup = Account::duplicateMessage($email, (int) $st->user_id, $company->id))) {
+            throw new \DomainException($dup);
+        }
         $acc = Account::withoutGlobalScopes()->firstOrNew(['company_id' => $company->id, 'user_id' => $st->user_id, 'email' => $email]);
         $acc->company_id = $company->id;
         $acc->provider = $provider;

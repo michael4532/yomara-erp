@@ -24,6 +24,14 @@ class TicketService
 
     // ------------------------------------------------------------------ contrôle d'accès
 
+    /** Requête authentifiée par une clé d'API (site, intégration) et non par un utilisateur de l'application. */
+    public static function viaApiKey(): bool
+    {
+        $t = rescue(fn () => request()->user()?->currentAccessToken(), null, false);
+
+        return $t instanceof \Laravel\Sanctum\PersonalAccessToken && str_starts_with((string) $t->name, 'api:');
+    }
+
     public static function normalizeCode(string $code): string
     {
         $c = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
@@ -143,7 +151,10 @@ class TicketService
             $this->issue($o, $clientTickets);
             $reg = app(RegistrationService::class);
             rescue(fn () => $reg->capture($o), null, false); // contact versé dans la liste de l'événement (Marketing)
-            if ($o->channel === 'online' || ($o->buyer_email && in_array($o->channel, ['box_office', 'kiosk'], true) && (float) $o->total <= 0)) {
+            // Commande envoyée par un site avec une clé d'API : e-mail de billet du CRM seulement si l'acheteur a une adresse
+            // (sans adresse, c'est le site qui envoie le badge)
+            $viaApi = self::viaApiKey();
+            if ($o->channel === 'online' || ($o->buyer_email && ($viaApi || (in_array($o->channel, ['box_office', 'kiosk'], true) && (float) $o->total <= 0)))) {
                 $reg->confirm(app('tenant'), $o);
             }
         }
