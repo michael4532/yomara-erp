@@ -49,4 +49,10 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn ($request) => $request->is('api/*') || $request->expectsJson());
+        // « No query results for model … » : message compréhensible (l'élément a été supprimé entre-temps)
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e, $request) {
+            if ($e->getPrevious() instanceof \Illuminate\Database\Eloquent\ModelNotFoundException && ($request->is('api/*') || $request->expectsJson())) {
+                return response()->json(['message' => 'Élément introuvable : il a peut-être été supprimé entre-temps. Actualisez l\'écran.'], 404);
+            }
+        });
     })->create();

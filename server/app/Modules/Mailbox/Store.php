@@ -64,6 +64,11 @@ class Store
      * Crée ou met à jour un message à partir de données normalisées (voir Mime::parse).
      * $p : subject, from_name, from_email, to, cc, bcc, reply_to, date, html, text, attachments, message_id, in_reply_to, references, thread
      */
+    public static function isInternal(?string $subject, ?string $from): bool
+    {
+        return str_starts_with((string) $subject, "DON'T DELETE THIS MESSAGE -- FOLDER INTERNAL DATA") || trim((string) $from) === 'Mail System Internal Data';
+    }
+
     public static function upsert(Account $a, Folder $f, string $remoteId, array $p, array $flags = [], int $size = 0, bool $bodyLoaded = true): Message
     {
         $m = Message::withTrashed()->firstOrNew(['folder_id' => $f->id, 'remote_id' => $remoteId]);
@@ -123,9 +128,11 @@ class Store
             $m->seen = true;
         }
         $m->partner_id = $m->partner_id ?: self::partnerFor($a, $f->role === 'sent' ? ($m->to[0]['email'] ?? null) : $m->from_email);
-        $m->deleted_at = null;
+        // Message technique du serveur IMAP (« Mail System Internal Data ») : jamais affiché
+        $internal = self::isInternal($m->subject, $m->from_name);
+        $m->deleted_at = $internal ? now() : null;
         $m->save();
-        if ($isNew) {
+        if ($isNew && ! $internal) {
             MailNotify::collect($a, $f, $m); // notification sur le téléphone à la fin de la synchronisation
         }
 

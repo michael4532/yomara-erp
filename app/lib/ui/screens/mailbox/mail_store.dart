@@ -225,6 +225,7 @@ class MailStore extends ChangeNotifier {
           await _remote(o);
         } on ApiException catch (e) {
           if (e.isNetwork) left.add(o);
+          if (e.status == 404) await _forget(o['id']);
         }
       }
       await _saveOps(left);
@@ -250,6 +251,9 @@ class MailStore extends ChangeNotifier {
       if (e.isNetwork) {
         await _saveOps([..._ops, op]);
         offline = true;
+      } else if (e.status == 404) {
+        // Message qui n'existe plus sur le serveur (supprimé ailleurs, boîte retirée) : retiré de la liste, sans erreur
+        await _forget(op['id']);
       } else {
         error = e.detail;
         rethrow;
@@ -349,10 +353,27 @@ class MailStore extends ChangeNotifier {
       await _box?.put('$id', jsonEncode(full));
       notifyListeners();
       return full;
+    } on ApiException catch (e) {
+      if (e.status == 404) {
+        await _forget(id);
+        throw ApiException('Ce message n\'existe plus (supprimé ou boîte retirée) : la liste est mise à jour.', status: 404);
+      }
+      if (m != null) return m;
+      rethrow;
     } catch (_) {
       if (m != null) return m;
       rethrow;
     }
+  }
+
+  /// Retire un message de la copie locale (il n'existe plus sur le serveur).
+  Future<void> _forget(dynamic id) async {
+    final i = id is int ? id : int.tryParse('$id');
+    if (i == null) return;
+    final m = _messages.remove(i);
+    await _box?.delete('$i');
+    if (m != null && m['seen'] != true) _adjustUnread(m['folder_id'], -1);
+    notifyListeners();
   }
 
   Future<List<Map<String, dynamic>>> older(Map<String, dynamic> query, String? before) async {

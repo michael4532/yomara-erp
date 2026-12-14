@@ -1,5 +1,11 @@
 # Notes de version
 
+## 0.99.120 — YoMail : messages disparus et messages techniques
+
+- Un message qui n'existe plus sur le serveur (supprimé ailleurs, boîte retirée) est retiré de la liste au lieu d'afficher « No query results for model … ».
+- Les messages techniques des serveurs de messagerie (« Mail System Internal Data — DON'T DELETE THIS MESSAGE ») ne sont plus affichés.
+- Partout dans l'ERP : un élément supprimé entre-temps affiche « Élément introuvable : il a peut-être été supprimé entre-temps » au lieu du message technique.
+
 ## 0.99.119 — Pastilles du menu
 
 - Chaque entrée du menu porte une pastille rouge avec le nombre de messages ou de notifications non lus qui la concernent (Discussions, YoMail, CRM, Tickets, Support…). Un espace replié additionne celles de ses écrans ; même chose en mode réduit et dans la barre du bas sur téléphone.
