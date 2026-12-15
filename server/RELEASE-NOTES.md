@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.99.123
+- Serveur momentanément indisponible (502/503/504 renvoyés par l'hébergeur quand il est saturé ou pendant une mise à jour) : l'application retente seule après 2, 5 puis 10 secondes, sans message. Les envois (POST) ne sont rejoués que sur 503, réponse refusée avant tout traitement.
+- Si le serveur reste indisponible : message clair « momentanément surchargé ou en cours de mise à jour » au lieu de « Erreur du serveur (503) ».
+
 ## 0.99.122 — Rapports rédigés librement, boutique des installations illustrée
 
 - **Rapports d'activité › Rapports rédigés** : rédigez un rapport comme dans Word — titres, paragraphes (**gras** entre deux étoiles), listes à puces ou numérotées, tableaux (lignes et colonnes à volonté), images, séparateurs. Aperçu de lecture, PDF, Word.

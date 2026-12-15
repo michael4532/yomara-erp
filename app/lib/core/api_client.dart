@@ -82,31 +82,30 @@ class ApiClient {
   }
 
   Map<String, String> get _headers => {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'X-Client-Platform': clientPlatform(),
-        'X-Locale': I18n.lang,
-        if (token != null) 'Authorization': 'Bearer $token',
-        if (companyId != null) 'X-Company-Id': '$companyId',
-        'X-Branch-Id': ?branchId,
-      };
+    'Accept': 'application/json',
+    'Content-Type': 'application/json',
+    'X-Client-Platform': clientPlatform(),
+    'X-Locale': I18n.lang,
+    if (token != null) 'Authorization': 'Bearer $token',
+    if (companyId != null) 'X-Company-Id': '$companyId',
+    'X-Branch-Id': ?branchId,
+  };
 
-  Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
-      _send(() => http.get(_uri(path, query), headers: _headers));
+  Future<dynamic> get(String path, {Map<String, dynamic>? query}) => _send(() => http.get(_uri(path, query), headers: _headers), safe: true);
 
   /// Requête longue (connexion temps réel en attente côté serveur).
   Future<dynamic> getLong(String path, {Map<String, dynamic>? query, Duration timeout = const Duration(seconds: 45)}) =>
-      _send(() => http.get(_uri(path, query), headers: _headers), timeout: timeout);
+      _send(() => http.get(_uri(path, query), headers: _headers), timeout: timeout, safe: true);
 
-  Future<dynamic> post(String path, [Object? body, Map<String, String>? headers]) =>
-      _send(() => http.post(_uri(path), headers: {..._headers, ...?headers}, body: jsonEncode(body ?? {})));
+  Future<dynamic> post(String path, [Object? body, Map<String, String>? headers]) => _send(() => http.post(_uri(path), headers: {..._headers, ...?headers}, body: jsonEncode(body ?? {})));
 
   /// Traitement long côté serveur (import de milliers de lignes…).
-  Future<dynamic> postLong(String path, [Object? body]) =>
-      _send(() => http.post(_uri(path), headers: _headers, body: jsonEncode(body ?? {})), timeout: const Duration(minutes: 10));
+  Future<dynamic> postLong(String path, [Object? body]) => _send(
+    () => http.post(_uri(path), headers: _headers, body: jsonEncode(body ?? {})),
+    timeout: const Duration(minutes: 10),
+  );
 
-  Future<dynamic> put(String path, [Object? body, Map<String, String>? headers]) =>
-      _send(() => http.put(_uri(path), headers: {..._headers, ...?headers}, body: jsonEncode(body ?? {})));
+  Future<dynamic> put(String path, [Object? body, Map<String, String>? headers]) => _send(() => http.put(_uri(path), headers: {..._headers, ...?headers}, body: jsonEncode(body ?? {})), safe: true);
 
   /// Réponse brute (fichiers : CSV, PDF…).
   Future<List<int>> download(String path, {Map<String, dynamic>? query}) async {
@@ -134,7 +133,10 @@ class ApiClient {
     final req = http.MultipartRequest('POST', _uri(path))
       ..headers.addAll(Map.of(_headers)..remove('Content-Type'))
       ..headers['Accept'] = '*/*'
-      ..fields.addAll({for (final e in fields.entries) if (e.value != null) e.key: '${e.value}'});
+      ..fields.addAll({
+        for (final e in fields.entries)
+          if (e.value != null) e.key: '${e.value}',
+      });
     for (final f in files) {
       req.files.add(http.MultipartFile.fromBytes(f.$1, f.$2, filename: f.$3));
     }
@@ -158,31 +160,37 @@ class ApiClient {
 
   /// Envoi d'un fichier (formulaire multipart).
   Future<dynamic> upload(String path, String field, List<int> bytes, String filename) => _send(() async {
-        final req = http.MultipartRequest('POST', _uri(path))
-          ..headers.addAll(Map.of(_headers)..remove('Content-Type'))
-          ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
-        return http.Response.fromStream(await req.send());
-      });
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(Map.of(_headers)..remove('Content-Type'))
+      ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
+    return http.Response.fromStream(await req.send());
+  });
 
   /// Formulaire multipart : champs texte + un fichier.
   Future<dynamic> uploadForm(String path, Map<String, dynamic> fields, String field, List<int> bytes, String filename) => _send(() async {
-        final req = http.MultipartRequest('POST', _uri(path))
-          ..headers.addAll(Map.of(_headers)..remove('Content-Type'))
-          ..fields.addAll({for (final e in fields.entries) if (e.value != null) e.key: '${e.value}'})
-          ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
-        return http.Response.fromStream(await req.send());
-      }, timeout: const Duration(minutes: 3));
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(Map.of(_headers)..remove('Content-Type'))
+      ..fields.addAll({
+        for (final e in fields.entries)
+          if (e.value != null) e.key: '${e.value}',
+      })
+      ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
+    return http.Response.fromStream(await req.send());
+  }, timeout: const Duration(minutes: 3));
 
   /// Formulaire multipart : champs texte + plusieurs fichiers (champ => (octets, nom)).
   Future<dynamic> uploadFiles(String path, Map<String, dynamic> fields, Map<String, (List<int>, String)> files) => _send(() async {
-        final req = http.MultipartRequest('POST', _uri(path))
-          ..headers.addAll(Map.of(_headers)..remove('Content-Type'))
-          ..fields.addAll({for (final e in fields.entries) if (e.value != null) e.key: '${e.value}'});
-        for (final e in files.entries) {
-          req.files.add(http.MultipartFile.fromBytes(e.key, e.value.$1, filename: e.value.$2));
-        }
-        return http.Response.fromStream(await req.send());
-      }, timeout: const Duration(minutes: 3));
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(Map.of(_headers)..remove('Content-Type'))
+      ..fields.addAll({
+        for (final e in fields.entries)
+          if (e.value != null) e.key: '${e.value}',
+      });
+    for (final e in files.entries) {
+      req.files.add(http.MultipartFile.fromBytes(e.key, e.value.$1, filename: e.value.$2));
+    }
+    return http.Response.fromStream(await req.send());
+  }, timeout: const Duration(minutes: 3));
 
   /// Erreurs réseau converties en ApiException « hors ligne » (status null), comme pour les appels JSON.
   static Future<http.Response> _net(Future<http.Response> Function() call, Duration timeout) async {
@@ -196,8 +204,19 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> _send(Future<http.Response> Function() call, {Duration? timeout}) async {
-    final res = await _net(call, timeout ?? AppConfig.requestTimeout);
+  /// Réponse de l'hébergeur (pas de Laravel) : page HTML 502/503/504 quand le serveur
+  /// est saturé (limites o2switch), redémarre ou s'installe une mise à jour.
+  static bool _hostBusy(http.Response r) => (r.statusCode == 502 || r.statusCode == 503 || r.statusCode == 504) && !(r.headers['content-type'] ?? '').contains('json');
+
+  Future<dynamic> _send(Future<http.Response> Function() call, {Duration? timeout, bool safe = false}) async {
+    var res = await _net(call, timeout ?? AppConfig.requestTimeout);
+    // On retente seul, sans déranger l'utilisateur. Un 503 de l'hébergeur refuse la requête
+    // avant PHP : on peut toujours la rejouer ; 502/504 seulement si la requête est rejouable.
+    for (final wait in const [2, 5, 10]) {
+      if (!_hostBusy(res) || (!safe && res.statusCode != 503)) break;
+      await Future.delayed(Duration(seconds: wait));
+      res = await _net(call, timeout ?? AppConfig.requestTimeout);
+    }
 
     dynamic body;
     try {
@@ -212,7 +231,11 @@ class ApiClient {
     if (res.statusCode == 401) onUnauthorized?.call();
     // message / code d'un autre type (nombre, liste) : pas de plantage, message générique
     throw ApiException(
-      map['message'] is String ? map['message'] as String : 'Erreur du serveur (${res.statusCode}).',
+      map['message'] is String && (map['message'] as String).isNotEmpty
+          ? map['message'] as String
+          : _hostBusy(res)
+          ? 'Le serveur est momentanément surchargé ou en cours de mise à jour (${res.statusCode}). Réessayez dans une minute.'
+          : 'Erreur du serveur (${res.statusCode}).',
       status: res.statusCode,
       code: map['code'] is String ? map['code'] as String : null,
       errors: map['errors'] is Map ? Map<String, dynamic>.from(map['errors']) : null,
