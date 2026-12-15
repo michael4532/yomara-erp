@@ -334,7 +334,7 @@ class _ComposeViewState extends State<ComposeView> {
     try {
       final delta = HtmlToDelta().convert(quote);
       final at = _quill.document.length - 1;
-      _quill.document.compose(Delta()..retain(at)..concat(delta), ChangeSource.local);
+      _quill.document.compose((Delta()..retain(at)).concat(delta), ChangeSource.local);
       setState(() {
         _quoteInBody = true;
         _showQuote = false;
