@@ -6,9 +6,11 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:flutter_quill/quill_delta.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vsc_quill_delta_to_html/vsc_quill_delta_to_html.dart';
+import 'package:flutter_quill_delta_from_html/flutter_quill_delta_from_html.dart';
 
 import '../../../core/local_db.dart';
 import '../../theme.dart';
@@ -76,6 +78,8 @@ class _ComposeViewState extends State<ComposeView> {
   final List<Map<String, String>> _to = [], _cc = [], _bcc = [];
   final List<Map<String, dynamic>> _atts = [];
   bool _showCc = false, _receipt = false, _high = false, _busy = false, _showQuote = false, _dragging = false;
+  /// Message d'origine déplacé dans la zone de saisie pour être modifié (il n'est alors plus ajouté à la fin)
+  bool _quoteInBody = false;
   late bool _track = s.trackClicksDefault;
   int? _accountId;
   int? _signatureId;
@@ -275,7 +279,7 @@ class _ComposeViewState extends State<ComposeView> {
     final sig = s.signatures.where((x) => x['id'] == _signatureId).firstOrNull;
     final b = StringBuffer(html);
     if (sig != null) b.write('<br><div class="yomara-signature">${sig['html']}</div>');
-    if (o != null) b.write(_quoteHtml());
+    if (o != null && !_quoteInBody) b.write(_quoteHtml());
     return b.toString();
   }
 
@@ -290,6 +294,61 @@ class _ComposeViewState extends State<ComposeView> {
           '<b>Objet :</b> ${const HtmlEscape().convert('${o!['subject'] ?? ''}')}<br><b>À :</b> $to</div><br>$body';
     }
     return '<br><br><div style="color:#5B6B85">Le $when, $from a écrit :</div><blockquote style="margin:6px 0 0 4px;padding-left:10px;border-left:3px solid #C8D1E0">$body</blockquote>';
+  }
+
+  /// Rend le message d'origine (transfert ou réponse) modifiable : il passe dans la zone de saisie.
+  Future<void> _editQuote() async {
+    final how = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(widget.mode == 'forward' ? 'Modifier le message transféré' : 'Modifier le message d\'origine')),
+        content: Text(tr('Le message d\'origine passe dans la zone de saisie, où vous pouvez couper, corriger ou compléter le texte.\n\n'
+            '« Texte modifiable » simplifie la mise en page (colonnes, tableaux). « Code HTML » garde la mise en page exacte mais se modifie en code.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'html'), child: Text(tr('Code HTML'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'rich'), child: Text(tr('Texte modifiable'))),
+        ],
+      ),
+    );
+    if (how == null || !mounted) return;
+    final quote = _quoteHtml();
+    if (how == 'html') {
+      final cur = _mode == 'html' ? _html.text : (_quill.document.toPlainText().trim().isEmpty ? '' : _richHtml());
+      setState(() {
+        _html.text = '$cur$quote';
+        _mode = 'html';
+        _quoteInBody = true;
+        _showQuote = false;
+      });
+      return;
+    }
+    if (_mode == 'html') {
+      setState(() {
+        _html.text = '${_html.text}$quote';
+        _quoteInBody = true;
+        _showQuote = false;
+      });
+      return;
+    }
+    try {
+      final delta = HtmlToDelta().convert(quote);
+      final at = _quill.document.length - 1;
+      _quill.document.compose(Delta()..retain(at)..concat(delta), ChangeSource.local);
+      setState(() {
+        _quoteInBody = true;
+        _showQuote = false;
+      });
+    } catch (_) {
+      // Mise en page trop complexe pour le texte modifiable : version HTML
+      final cur = _quill.document.toPlainText().trim().isEmpty ? '' : _richHtml();
+      setState(() {
+        _html.text = '$cur$quote';
+        _mode = 'html';
+        _quoteInBody = true;
+        _showQuote = false;
+      });
+    }
   }
 
   Future<void> _addFiles() async {
@@ -707,16 +766,20 @@ class _ComposeViewState extends State<ComposeView> {
                     ),
                   ]),
                 ),
-              if (o != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
+              if (o != null && !_quoteInBody)
+                Wrap(spacing: 4, children: [
+                  TextButton.icon(
                     onPressed: () => setState(() => _showQuote = !_showQuote),
                     icon: Icon(_showQuote ? Icons.expand_less : Icons.more_horiz),
                     label: Text(tr(_showQuote ? 'Masquer le message d\'origine' : 'Afficher le message d\'origine')),
                   ),
-                ),
-              if (o != null && _showQuote) SizedBox(height: 260, child: MailHtml(html: _quoteHtml())),
+                  TextButton.icon(
+                    onPressed: _editQuote,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: Text(tr(widget.mode == 'forward' ? 'Modifier le message transféré' : 'Modifier le message d\'origine')),
+                  ),
+                ]),
+              if (o != null && _showQuote && !_quoteInBody) SizedBox(height: 260, child: MailHtml(html: _quoteHtml())),
               if (_sendAt != null || _receipt || _track)
                 Padding(
                   padding: const EdgeInsets.only(top: 14),

@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.99.121 — YoMail : modifier le message transféré
+
+- Transférer ou répondre : bouton « Modifier le message transféré » (ou « … d'origine ») qui place le message dans la zone de saisie pour le couper, le corriger ou le compléter — en texte modifiable, ou en code HTML pour garder la mise en page exacte.
+
 ## 0.99.120 — YoMail : messages disparus et messages techniques
 
 - Un message qui n'existe plus sur le serveur (supprimé ailleurs, boîte retirée) est retiré de la liste au lieu d'afficher « No query results for model … ».
