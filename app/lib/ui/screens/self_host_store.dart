@@ -75,8 +75,10 @@ class _SelfHostStoreState extends State<SelfHostStore> {
     final ok = await confirm(
       context,
       tr('Activer la licence gratuite ?'),
-      tr('Cette installation s\'enregistre auprès de Yomara : licence gratuite, mises à jour automatiques et achat de modules depuis l\'ERP. '
-          'Sont transmis : le nom de la société, votre nom, votre e-mail et l\'adresse de ce site.'),
+      tr(
+        'Cette installation s\'enregistre auprès de Yomara : licence gratuite, mises à jour automatiques et achat de modules depuis l\'ERP. '
+        'Sont transmis : le nom de la société, votre nom, votre e-mail et l\'adresse de ce site.',
+      ),
       ok: tr('Activer'),
     );
     if (!ok || !mounted) return;
@@ -110,9 +112,133 @@ class _SelfHostStoreState extends State<SelfHostStore> {
     if (mounted) await _declareDialog(order, instructions: '${r['instructions'] ?? order['instructions'] ?? ''}');
   }
 
+  List<String> _shots(Map<String, dynamic> m) => [for (final x in (m['screenshots'] as List? ?? const [])) '$x'].where((u) => u.startsWith('http')).toList();
+
+  /// Image d'un module : servie par la plateforme Yomara (autre domaine) → repli sur une balise image dans le navigateur.
+  Widget _img(String url, Map<String, dynamic> m, {BoxFit fit = BoxFit.cover}) =>
+      Image.network(url, fit: fit, alignment: Alignment.topLeft, webHtmlElementStrategy: WebHtmlElementStrategy.fallback, errorBuilder: (_, _, _) => _placeholder(m));
+
+  Widget _placeholder(Map<String, dynamic> m) => Container(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(colors: [YColors.night, YColors.nightSoft], begin: Alignment.topLeft, end: Alignment.bottomRight),
+    ),
+    child: Center(child: Icon(iconFor('${m['icon'] ?? ''}'), size: 56, color: YColors.yellow)),
+  );
+
+  Widget _cover(Map<String, dynamic> m) {
+    final shots = _shots(m);
+    return shots.isEmpty ? _placeholder(m) : _img(shots.first, m);
+  }
+
+  /// Fiche du module : description, fonctionnalités, captures d'écran, prix.
+  Future<void> _detail(Map<String, dynamic> m) async {
+    final shots = _shots(m);
+    final features = [for (final f in (m['features'] as List? ?? const [])) '$f'];
+    final desc = '${m['long_description'] ?? m['description'] ?? m['tagline'] ?? ''}';
+    final buy = await showDialog<bool>(
+      context: context,
+      builder: (dc) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820, maxHeight: 760),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    AspectRatio(aspectRatio: 16 / 7, child: _cover(m)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 18, 22, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(iconFor('${m['icon'] ?? ''}'), color: YColors.blue),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text('${m['name']}', style: Theme.of(dc).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                          if ('${m['tagline'] ?? ''}'.isNotEmpty) ...[const SizedBox(height: 6), Text('${m['tagline']}', style: TextStyle(color: Theme.of(dc).hintColor, fontSize: 15))],
+                          if (desc.isNotEmpty && desc != '${m['tagline'] ?? ''}') ...[const SizedBox(height: 14), Text(desc, style: const TextStyle(height: 1.45))],
+                          if (features.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            for (final f in features)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 2),
+                                      child: Icon(Icons.check_circle_rounded, size: 17, color: YColors.success),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(f)),
+                                  ],
+                                ),
+                              ),
+                          ],
+                          if (shots.length > 1) ...[
+                            const SizedBox(height: 16),
+                            Text(tr('Aperçus'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 150,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: shots.length,
+                                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                                itemBuilder: (_, i) => InkWell(
+                                  onTap: () => showDialog(
+                                    context: dc,
+                                    builder: (_) => Dialog(
+                                      child: InteractiveViewer(child: _img(shots[i], m, fit: BoxFit.contain)),
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: AspectRatio(aspectRatio: 16 / 10, child: _img(shots[i], m)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(tr('Fermer'))),
+                    const SizedBox(width: 8),
+                    if (m['active'] != true && m['available'] != false) FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text(tr('Acheter'))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (buy == true && mounted) await _buy(m);
+  }
+
   Future<void> _buy(Map<String, dynamic> m) async {
     final offers = asMap(m['offers']);
-    final billings = [for (final k in ['monthly', 'yearly', 'one_time']) if (offers[k] != null && toDouble(offers[k]) > 0) k];
+    final billings = [
+      for (final k in ['monthly', 'yearly', 'one_time'])
+        if (offers[k] != null && toDouble(offers[k]) > 0) k,
+    ];
     final methods = [for (final g in (_hub?['payment_methods'] as List? ?? const [])) asMap(g)];
     if (billings.isEmpty) {
       toast(context, tr('Ce module n\'a pas de prix : contactez Yomara.'), error: true);
@@ -132,34 +258,38 @@ class _SelfHostStoreState extends State<SelfHostStore> {
           title: Text(tr('Acheter « ${m['name']} »')),
           content: SizedBox(
             width: 480,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if ('${m['tagline'] ?? m['description'] ?? ''}'.isNotEmpty) ...[
-                Text('${m['tagline'] ?? m['description']}', style: TextStyle(color: Theme.of(dc).hintColor)),
-                const SizedBox(height: 12),
-              ],
-              Text(tr('Durée'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final b in billings)
-                  ChoiceChip(
-                    selected: billing == b,
-                    onSelected: (_) => setS(() => billing = b),
-                    label: Text('${money(toDouble(offers[b]), currency)} ${tr(_billingLabels[b] ?? b)}'),
-                  ),
-              ]),
-              const SizedBox(height: 14),
-              Text(tr('Paiement'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              for (final g in methods)
-                RadioListTile<int>(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: toDouble(g['id']).toInt(),
-                  groupValue: gw,
-                  onChanged: (v) => setS(() => gw = v ?? gw),
-                  title: Text('${g['label']}'),
-                  subtitle: Text(tr(g['online'] == true ? 'Paiement en ligne : module actif dès le paiement' : 'Paiement manuel : vous saisissez la référence, Yomara valide')),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if ('${m['tagline'] ?? m['description'] ?? ''}'.isNotEmpty) ...[
+                  Text('${m['tagline'] ?? m['description']}', style: TextStyle(color: Theme.of(dc).hintColor)),
+                  const SizedBox(height: 12),
+                ],
+                Text(tr('Durée'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final b in billings)
+                      ChoiceChip(selected: billing == b, onSelected: (_) => setS(() => billing = b), label: Text('${money(toDouble(offers[b]), currency)} ${tr(_billingLabels[b] ?? b)}')),
+                  ],
                 ),
-            ]),
+                const SizedBox(height: 14),
+                Text(tr('Paiement'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                for (final g in methods)
+                  RadioListTile<int>(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: toDouble(g['id']).toInt(),
+                    groupValue: gw,
+                    onChanged: (v) => setS(() => gw = v ?? gw),
+                    title: Text('${g['label']}'),
+                    subtitle: Text(tr(g['online'] == true ? 'Paiement en ligne : module actif dès le paiement' : 'Paiement manuel : vous saisissez la référence, Yomara valide')),
+                  ),
+              ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(tr('Annuler'))),
@@ -224,29 +354,33 @@ class _SelfHostStoreState extends State<SelfHostStore> {
         title: Text(tr('Régler « ${order['module_name']} »')),
         content: SizedBox(
           width: 480,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Montant : ${money(toDouble(order['amount']), '${order['currency'] ?? 'XOF'}')} (${order['billing_label'] ?? ''})'), style: const TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            if (instructions.trim().isNotEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: YColors.blue.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
-                child: SelectableText(instructions.trim()),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('Montant : ${money(toDouble(order['amount']), '${order['currency'] ?? 'XOF'}')} (${order['billing_label'] ?? ''})'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              if (instructions.trim().isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: YColors.blue.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
+                  child: SelectableText(instructions.trim()),
+                ),
+              for (final b in banks) ...[
+                const SizedBox(height: 8),
+                SelectableText([b['bank'], b['holder'], b['iban'] ?? b['rib'], b['bic']].where((x) => x != null && '$x'.isNotEmpty).join('\n'), style: const TextStyle(fontSize: 13)),
+              ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: ref,
+                autofocus: true,
+                decoration: InputDecoration(labelText: tr('Référence du paiement'), hintText: tr('N° de transaction Wave, Orange Money, virement…')),
               ),
-            for (final b in banks) ...[
               const SizedBox(height: 8),
-              SelectableText([b['bank'], b['holder'], b['iban'] ?? b['rib'], b['bic']].where((x) => x != null && '$x'.isNotEmpty).join('\n'), style: const TextStyle(fontSize: 13)),
+              Text(tr('Yomara vérifie la réception puis valide : le module s\'active ici automatiquement, vous êtes prévenu.'), style: TextStyle(fontSize: 12, color: Theme.of(dc).hintColor)),
             ],
-            const SizedBox(height: 14),
-            TextField(
-              controller: ref,
-              autofocus: true,
-              decoration: InputDecoration(labelText: tr('Référence du paiement'), hintText: tr('N° de transaction Wave, Orange Money, virement…')),
-            ),
-            const SizedBox(height: 8),
-            Text(tr('Yomara vérifie la réception puis valide : le module s\'active ici automatiquement, vous êtes prévenu.'), style: TextStyle(fontSize: 12, color: Theme.of(dc).hintColor)),
-          ]),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(tr('Plus tard'))),
@@ -281,67 +415,107 @@ class _SelfHostStoreState extends State<SelfHostStore> {
     final nav = ShellNav.of(context);
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: const LinearGradient(colors: [Color(0xFF0B1530), Color(0xFF1E3A8A)])),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.storefront_rounded, color: Color(0xFFFFC531), size: 28),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(tr(_linked ? 'Ajoutez des modules à votre ERP' : 'Activez la licence gratuite de cette installation'),
-                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        Text(
-          tr(_linked
-              ? 'Choisissez un module et payez ici : en ligne il s\'active tout de suite, par paiement manuel dès que Yomara a validé.'
-              : 'Licence gratuite, mises à jour automatiques et achat des modules directement ici, sans créer de compte en ligne.'),
-          style: const TextStyle(color: Color(0xFFD5DEF5), height: 1.45),
-        ),
-        if (!_linked) ...[
-          const SizedBox(height: 16),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC531), foregroundColor: const Color(0xFF0B1530)),
-              onPressed: _busy ? null : _register,
-              icon: const Icon(Icons.verified_rounded),
-              label: Text(tr('Activer la licence gratuite')),
-            ),
-            if (nav?.available.contains('license') == true)
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38)),
-                onPressed: () => nav!.go('license'),
-                icon: const Icon(Icons.link_rounded),
-                label: Text(tr('J\'ai déjà un compte Yomara')),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(colors: [Color(0xFF0B1530), Color(0xFF1E3A8A)]),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.storefront_rounded, color: Color(0xFFFFC531), size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  tr(_linked ? 'Ajoutez des modules à votre ERP' : 'Activez la licence gratuite de cette installation'),
+                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                ),
               ),
-          ]),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            tr(
+              _linked
+                  ? 'Choisissez un module et payez ici : en ligne il s\'active tout de suite, par paiement manuel dès que Yomara a validé.'
+                  : 'Licence gratuite, mises à jour automatiques et achat des modules directement ici, sans créer de compte en ligne.',
+            ),
+            style: const TextStyle(color: Color(0xFFD5DEF5), height: 1.45),
+          ),
+          if (!_linked) ...[
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC531), foregroundColor: const Color(0xFF0B1530)),
+                  onPressed: _busy ? null : _register,
+                  icon: const Icon(Icons.verified_rounded),
+                  label: Text(tr('Activer la licence gratuite')),
+                ),
+                if (nav?.available.contains('license') == true)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white38),
+                    ),
+                    onPressed: () => nav!.go('license'),
+                    icon: const Icon(Icons.link_rounded),
+                    label: Text(tr('J\'ai déjà un compte Yomara')),
+                  ),
+              ],
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 
   Widget _orderTile(Map<String, dynamic> o) {
     final st = '${o['status']}';
-    final color = switch (st) { 'paid' => YColors.success, 'awaiting_validation' => YColors.warning, 'failed' || 'cancelled' => YColors.danger, _ => YColors.blue };
+    final color = switch (st) {
+      'paid' => YColors.success,
+      'awaiting_validation' => YColors.warning,
+      'failed' || 'cancelled' => YColors.danger,
+      _ => YColors.blue,
+    };
     final manualPending = st == 'pending' && o['gateway_online'] != true;
     final onlinePending = st == 'pending' && o['gateway_online'] == true;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         title: Text('${o['module_name']} · ${o['billing_label'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text([
-          money(toDouble(o['amount']), '${o['currency'] ?? 'XOF'}'),
-          if ('${o['gateway_label'] ?? ''}'.isNotEmpty) '${o['gateway_label']}',
-          if ('${o['payer_reference'] ?? ''}'.isNotEmpty) tr('réf. ${o['payer_reference']}'),
-          if ('${o['rejection_reason'] ?? ''}'.isNotEmpty) tr('refusée : ${o['rejection_reason']}'),
-        ].join(' · ')),
-        trailing: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Chip(label: Text(tr('${o['status_label'] ?? st}'), style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)), backgroundColor: color.withValues(alpha: .1), side: BorderSide.none),
-          if (manualPending) TextButton(onPressed: () => _declareDialog(o, instructions: '${o['instructions'] ?? ''}'), child: Text(tr('Saisir la référence'))),
-          if (onlinePending) TextButton(onPressed: _busy ? null : () => _verify(o), child: Text(tr('Vérifier'))),
-          if (st == 'pending' || st == 'awaiting_validation')
-            IconButton(tooltip: tr('Annuler'), onPressed: () => _cancel(o), icon: const Icon(Icons.close, size: 18)),
-        ]),
+        subtitle: Text(
+          [
+            money(toDouble(o['amount']), '${o['currency'] ?? 'XOF'}'),
+            if ('${o['gateway_label'] ?? ''}'.isNotEmpty) '${o['gateway_label']}',
+            if ('${o['payer_reference'] ?? ''}'.isNotEmpty) tr('réf. ${o['payer_reference']}'),
+            if ('${o['rejection_reason'] ?? ''}'.isNotEmpty) tr('refusée : ${o['rejection_reason']}'),
+          ].join(' · '),
+        ),
+        trailing: Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Chip(
+              label: Text(
+                tr('${o['status_label'] ?? st}'),
+                style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              backgroundColor: color.withValues(alpha: .1),
+              side: BorderSide.none,
+            ),
+            if (manualPending)
+              TextButton(
+                onPressed: () => _declareDialog(o, instructions: '${o['instructions'] ?? ''}'),
+                child: Text(tr('Saisir la référence')),
+              ),
+            if (onlinePending) TextButton(onPressed: _busy ? null : () => _verify(o), child: Text(tr('Vérifier'))),
+            if (st == 'pending' || st == 'awaiting_validation') IconButton(tooltip: tr('Annuler'), onPressed: () => _cancel(o), icon: const Icon(Icons.close, size: 18)),
+          ],
+        ),
       ),
     );
   }
@@ -367,16 +541,22 @@ class _SelfHostStoreState extends State<SelfHostStore> {
           PageHeader(title: tr('Boutique de modules'), subtitle: tr('Achetez et activez les modules de votre ERP')),
           _banner(context),
           if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
-          if (_linked && _loading) const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+          if (_linked && _loading)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 16),
-              child: Row(children: [
-                const Icon(Icons.cloud_off_outlined, color: YColors.danger),
-                const SizedBox(width: 10),
-                Expanded(child: Text(_error!)),
-                TextButton(onPressed: _load, child: Text(tr('Réessayer'))),
-              ]),
+              child: Row(
+                children: [
+                  const Icon(Icons.cloud_off_outlined, color: YColors.danger),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(_error!)),
+                  TextButton(onPressed: _load, child: Text(tr('Réessayer'))),
+                ],
+              ),
             ),
           if (orders.isNotEmpty) ...[
             const SizedBox(height: 22),
@@ -393,51 +573,88 @@ class _SelfHostStoreState extends State<SelfHostStore> {
             const SizedBox(height: 18),
             Text(tr('Modules à ajouter (${toBuy.length})'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
-            LayoutBuilder(builder: (context, c) {
-              final cols = c.maxWidth > 1000 ? 3 : (c.maxWidth > 620 ? 2 : 1);
-              final w = (c.maxWidth - (cols - 1) * 12) / cols;
-              return Wrap(spacing: 12, runSpacing: 12, children: [
-                for (final m in toBuy)
-                  SizedBox(
-                    width: w,
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${m['name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                          const SizedBox(height: 4),
-                          Text('${m['tagline'] ?? m['description'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: hint, fontSize: 13)),
-                          const SizedBox(height: 10),
-                          Row(children: [
-                            Expanded(
-                              child: Text(
-                                () {
-                                  final o = asMap(m['offers']);
-                                  final b = o['monthly'] != null ? 'monthly' : (o['yearly'] != null ? 'yearly' : 'one_time');
-                                  return o[b] == null ? tr('Sur devis') : '${money(toDouble(o[b]), '${m['currency'] ?? 'XOF'}')} ${tr(_billingLabels[b] ?? '')}';
-                                }(),
-                                style: const TextStyle(fontWeight: FontWeight.w700, color: YColors.blue),
-                              ),
+            LayoutBuilder(
+              builder: (context, c) {
+                final cols = c.maxWidth > 1000 ? 3 : (c.maxWidth > 620 ? 2 : 1);
+                final w = (c.maxWidth - (cols - 1) * 12) / cols;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final m in toBuy)
+                      SizedBox(
+                        width: w,
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => _detail(m),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Aperçu du module (images publiées par Yomara sur la plateforme)
+                                AspectRatio(aspectRatio: 16 / 8, child: _cover(m)),
+                                Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(iconFor('${m['icon'] ?? ''}'), color: YColors.blue, size: 20),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text('${m['name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${m['tagline'] ?? m['description'] ?? ''}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: hint, fontSize: 13),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(() {
+                                              final o = asMap(m['offers']);
+                                              final b = o['monthly'] != null ? 'monthly' : (o['yearly'] != null ? 'yearly' : 'one_time');
+                                              return o[b] == null ? tr('Sur devis') : '${money(toDouble(o[b]), '${m['currency'] ?? 'XOF'}')} ${tr(_billingLabels[b] ?? '')}';
+                                            }(), style: const TextStyle(fontWeight: FontWeight.w700, color: YColors.blue)),
+                                          ),
+                                          TextButton(onPressed: () => _detail(m), child: Text(tr('Détails'))),
+                                          FilledButton(onPressed: _busy ? null : () => _buy(m), child: Text(tr('Acheter'))),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            FilledButton(onPressed: _busy ? null : () => _buy(m), child: Text(tr('Acheter'))),
-                          ]),
-                        ]),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ]);
-            }),
+                  ],
+                );
+              },
+            ),
           ],
           const SizedBox(height: 22),
           Text(tr('Modules actifs sur cette installation (${active.length})'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final m in active)
-              Chip(
-                avatar: const Icon(Icons.check_circle_rounded, size: 18, color: YColors.success),
-                label: Text('${m['name']}${m['expires_at'] != null ? ' · ${tr('jusqu\'au')} ${'${m['expires_at']}'.split('T').first}' : ''}'),
-              ),
-          ]),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in active)
+                Chip(
+                  avatar: const Icon(Icons.check_circle_rounded, size: 18, color: YColors.success),
+                  label: Text('${m['name']}${m['expires_at'] != null ? ' · ${tr('jusqu\'au')} ${'${m['expires_at']}'.split('T').first}' : ''}'),
+                ),
+            ],
+          ),
         ],
       ),
     );
