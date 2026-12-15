@@ -1,5 +1,14 @@
 # Notes de version
 
+## 0.99.122 — Rapports rédigés librement, boutique des installations illustrée
+
+- **Rapports d'activité › Rapports rédigés** : rédigez un rapport comme dans Word — titres, paragraphes (**gras** entre deux étoiles), listes à puces ou numérotées, tableaux (lignes et colonnes à volonté), images, séparateurs. Aperçu de lecture, PDF, Word.
+  - Modèles : « Rapport hebdomadaire de communication » fourni (tâches, campagnes, réseaux sociaux, publications, difficultés, priorités) ; tout rapport peut être enregistré comme modèle, partagé avec la société.
+  - Envoi : au supérieur (à valider ou à compléter), à des collègues (lecture dans l'ERP, accusé de lecture), par e-mail à un client avec le rapport joint en PDF ou Word.
+  - « Dupliquer » repart du rapport de la semaine précédente.
+- **Boutique de modules (installation sur son serveur)** : aperçus en image de chaque module et fiche détaillée (description, fonctionnalités, captures, achat).
+- **YoMail** : bouton « Modifier le message transféré » (déjà publié en 0.99.121).
+
 ## 0.99.121 — YoMail : modifier le message transféré
 
 - Transférer ou répondre : bouton « Modifier le message transféré » (ou « … d'origine ») qui place le message dans la zone de saisie pour le couper, le corriger ou le compléter — en texte modifiable, ou en code HTML pour garder la mise en page exacte.

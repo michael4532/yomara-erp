@@ -8,6 +8,7 @@ import '../../core/records_offline.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/add_to_report.dart';
+import 'activite_docs.dart';
 import '../widgets/common.dart';
 import '../widgets/pdf_viewer.dart';
 import '../widgets/how_it_works.dart';
@@ -28,11 +29,11 @@ class ActiviteScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 3,
+        length: 4,
         child: Column(children: [
           PageHeader(title: tr('Rapports d\'activité'), subtitle: tr('Votre rapport s\'écrit tout seul avec ce que vous faites dans le logiciel : relisez, complétez, envoyez en un clic.')),
-          TabBar(isScrollable: true, padding: const EdgeInsets.symmetric(horizontal: 8), tabAlignment: TabAlignment.start, tabs: [Tab(text: tr('Mon rapport')), Tab(text: tr('Mes rapports')), Tab(text: tr('Rapports reçus'))]),
-          const Expanded(child: TabBarView(physics: NeverScrollableScrollPhysics(), children: [ReportView(), _ReportList(box: 'mine'), _ReportList(box: 'team')])),
+          TabBar(isScrollable: true, padding: const EdgeInsets.symmetric(horizontal: 8), tabAlignment: TabAlignment.start, tabs: [Tab(text: tr('Mon rapport')), Tab(text: tr('Rapports rédigés')), Tab(text: tr('Mes rapports')), Tab(text: tr('Rapports reçus'))]),
+          const Expanded(child: TabBarView(physics: NeverScrollableScrollPhysics(), children: [ReportView(), ActiviteDocsTab(), _ReportList(box: 'mine'), _ReportList(box: 'team')])),
         ]),
       );
 }
