@@ -1,5 +1,8 @@
 # Notes de version
 
+## 0.99.125
+- Discussions : interface modernisée. En-tête allégé (un bouton « Nouvelle discussion », les autres actions dans « … »), recherche arrondie, filtres Toutes / Non lues / Personnes / Groupes en pastilles égales qui ne débordent plus, conversations en cartes avec survol et sélection, accueil illustré avec « Nouvelle discussion » et « Nouveau groupe ». Conversation : en-tête avec pastille en ligne et bouton « Réunion », bulles plus aérées (dégradé bleu pour vos messages, blanches pour les autres), séparateurs de jours, zone de saisie en pilule avec bouton envoyer / micro animé.
+
 ## 0.99.124
 - Nouveau module « Production audiovisuelle » : productions (reportage, émission, spot, captation, clip…) du brief à la livraison ; tournages avec rendez-vous, lieu, équipe et rôles, matériel du parc et liste des plans (personne ou matériel déjà pris le même jour signalé) ; emplacement des rushes ; post-production par étapes (dérushage, montage, étalonnage, son, infographie 2D et 3D, sous-titres, export) attribuées aux monteurs et infographistes ; versions envoyées au client, qui regarde la vidéo dans la page (YouTube, Vimeo, Drive) et valide ou demande des modifications ; planning, « Mes tâches » et charge de l'équipe ; activité reprise dans les rapports d'activité.
 - CRM : plusieurs pipelines (un par activité : salon, émission, sponsoring, nouveaux projets), chacun avec ses étapes, sa couleur et son équipe ; modèles d'étapes à la création ; étapes modifiables (nom, probabilité, ordre, ajout, suppression) ; statistiques par pipeline. Les opportunités existantes passent dans le « Pipeline principal ».

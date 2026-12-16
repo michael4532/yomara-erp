@@ -260,162 +260,406 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
       if (q.isNotEmpty && !'${c['name']} ${(c['members'] as List? ?? []).map((m) => (m as Map)['name']).join(' ')}'.toLowerCase().contains(q)) return false;
       return true;
     }).toList();
-    final list = Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(tr('Discussions'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-              ),
-              ValueListenableBuilder<int>(
-                valueListenable: xchatUnread,
-                builder: (_, n, _) => IconButton(
-                  tooltip: tr('Autres entreprises'),
-                  onPressed: () async {
-                    await openExternalChat(context);
-                    if (context.mounted) refreshExternalUnread(context);
-                  },
-                  icon: Badge(isLabelVisible: n > 0, label: Text('$n'), child: const Icon(Icons.business_outlined)),
-                ),
-              ),
-              IconButton(tooltip: tr('Fichiers partagés (toutes les discussions)'), onPressed: () => showChatArchive(context), icon: const Icon(Icons.folder_shared_outlined)),
-              IconButton(tooltip: tr('Fond d\'écran des discussions'), onPressed: () => chooseChatWallpaper(context), icon: const Icon(Icons.wallpaper_outlined)),
-              IconButton(tooltip: tr('Nouveau groupe'), onPressed: () => _new(group: true), icon: const Icon(Icons.group_add_outlined)),
-              IconButton.filled(tooltip: tr('Nouvelle discussion'), onPressed: () => _new(), icon: const Icon(Icons.edit_square)),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: TextField(
-            decoration: InputDecoration(isDense: true, prefixIcon: const Icon(Icons.search, size: 20), hintText: tr('Rechercher une personne ou un groupe')),
-            onChanged: (v) => setState(() => _q = v),
-          ),
-        ),
-        SizedBox(
-          height: 48,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            children: [
-              for (final f in const {'all': 'Toutes', 'unread': 'Non lues', 'direct': 'Personnes', 'group': 'Groupes'}.entries)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(
-                      tr(f.key == 'unread' ? '${f.value}${_convs.where((c) => toDouble(c['unread']) > 0).isEmpty ? '' : ' (${_convs.where((c) => toDouble(c['unread']) > 0).length})'}' : f.value),
-                    ),
-                    selected: _filter == f.key,
-                    onSelected: (_) => setState(() => _filter = f.key),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final unreadCount = _convs.where((c) => toDouble(c['unread']) > 0).length;
+    final list = Container(
+      color: dark ? Theme.of(context).colorScheme.surface : Colors.white,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 10, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('Discussions'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.4),
                   ),
                 ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : rows.isEmpty
-              ? ListView(
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    EmptyState(
-                      icon: Icons.forum_outlined,
-                      title: tr(_convs.isEmpty ? 'Discutez avec votre équipe' : 'Aucune conversation'),
-                      message: tr(
-                        _convs.isEmpty
-                            ? 'Écrivez à un collègue ou créez un groupe (service, projet, événement) : messages, vocaux, photos, fichiers et réunions vidéo, sans quitter l\'ERP.'
-                            : 'Changez de filtre ou de recherche.',
-                      ),
-                    ),
-                    if (_convs.isEmpty)
-                      Center(
-                        child: FilledButton.icon(onPressed: _new, icon: const Icon(Icons.edit_square), label: Text(tr('Nouvelle discussion'))),
-                      ),
-                  ],
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (context, i) {
-                      final c = rows[i];
-                      final unread = toDouble(c['unread']).toInt();
-                      final last = asMap(c['last']);
-                      final me = last['user_id'] != null && toDouble(last['user_id']).toInt() == _myId(context);
-                      final who = c['type'] == 'group' && last['user_name'] != null && !me ? '${'${last['user_name']}'.split(' ').first} : ' : (me ? 'Vous : ' : '');
-                      return Material(
-                        color: _open == c['id'] && wide ? YColors.blue.withValues(alpha: .08) : Colors.transparent,
-                        child: ListTile(
-                          onTap: () => _select('${c['id']}'),
-                          leading: _Avatar(c),
-                          title: Row(
-                            children: [
-                              if (c['pinned'] == true)
-                                const Padding(
-                                  padding: EdgeInsets.only(right: 4),
-                                  child: Icon(Icons.push_pin, size: 14, color: YColors.muted),
-                                ),
-                              Expanded(
-                                child: Text(
-                                  ('${c['name']}'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w600),
-                                ),
-                              ),
-                              Text(
-                                tr(_listTime(c['last_at'])),
-                                style: TextStyle(fontSize: 11.5, color: unread > 0 ? YColors.blue : Theme.of(context).hintColor, fontWeight: unread > 0 ? FontWeight.w700 : null),
-                              ),
-                            ],
-                          ),
-                          subtitle: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  last.isEmpty ? tr(c['type'] == 'group' ? '${(c['members'] as List? ?? []).length} membres' : 'Nouvelle conversation') : '${tr(who)}${last['text'] ?? ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: unread > 0 ? null : Theme.of(context).hintColor, fontWeight: unread > 0 ? FontWeight.w600 : null),
-                                ),
-                              ),
-                              if (c['muted'] == true) const Icon(Icons.notifications_off_outlined, size: 14, color: YColors.muted),
-                              if (unread > 0)
-                                Container(
-                                  margin: const EdgeInsets.only(left: 6),
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(color: c['muted'] == true ? YColors.muted : YColors.blue, borderRadius: BorderRadius.circular(10)),
-                                  child: Text(
-                                    '$unread',
-                                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
+                ValueListenableBuilder<int>(
+                  valueListenable: xchatUnread,
+                  builder: (_, n, _) => PopupMenuButton<String>(
+                    tooltip: tr('Plus'),
+                    position: PopupMenuPosition.under,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    icon: Badge(isLabelVisible: n > 0, label: Text('$n'), child: const Icon(Icons.more_horiz)),
+                    onSelected: (v) async {
+                      switch (v) {
+                        case 'group':
+                          _new(group: true);
+                        case 'external':
+                          await openExternalChat(context);
+                          if (context.mounted) refreshExternalUnread(context);
+                        case 'files':
+                          showChatArchive(context);
+                        case 'wallpaper':
+                          chooseChatWallpaper(context);
+                      }
                     },
+                    itemBuilder: (_) => [
+                      _menuItem('group', Icons.group_add_outlined, 'Nouveau groupe'),
+                      _menuItem('external', Icons.business_outlined, n > 0 ? 'Autres entreprises ($n)' : 'Autres entreprises'),
+                      _menuItem('files', Icons.folder_shared_outlined, 'Fichiers partagés'),
+                      _menuItem('wallpaper', Icons.wallpaper_outlined, 'Fond d\'écran'),
+                    ],
                   ),
                 ),
-        ),
-      ],
+                const SizedBox(width: 2),
+                Tooltip(
+                  message: tr('Nouvelle discussion'),
+                  child: FilledButton(
+                    onPressed: () => _new(),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(40, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Icon(Icons.edit_square, size: 20),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+            child: TextField(
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: dark ? Colors.white.withValues(alpha: .06) : const Color(0xFFF1F4F9),
+                prefixIcon: const Icon(Icons.search, size: 20),
+                hintText: tr('Rechercher'),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: YColors.blue, width: 1.4),
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+              onChanged: (v) => setState(() => _q = v),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+            child: _Segments(
+              value: _filter,
+              items: {'all': tr('Toutes'), 'unread': tr('Non lues'), 'direct': tr('Personnes'), 'group': tr('Groupes')},
+              counts: {'unread': unreadCount},
+              onChanged: (v) => setState(() => _filter = v),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : rows.isEmpty
+                ? ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      EmptyState(
+                        icon: Icons.forum_outlined,
+                        title: tr(_convs.isEmpty ? 'Discutez avec votre équipe' : 'Aucune conversation'),
+                        message: tr(
+                          _convs.isEmpty
+                              ? 'Écrivez à un collègue ou créez un groupe (service, projet, événement) : messages, vocaux, photos, fichiers et réunions vidéo, sans quitter l\'ERP.'
+                              : 'Changez de filtre ou de recherche.',
+                        ),
+                      ),
+                      if (_convs.isEmpty)
+                        Center(
+                          child: FilledButton.icon(onPressed: _new, icon: const Icon(Icons.edit_square), label: Text(tr('Nouvelle discussion'))),
+                        ),
+                    ],
+                  )
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
+                      itemCount: rows.length,
+                      itemBuilder: (context, i) => _ConvTile(c: rows[i], selected: _open == rows[i]['id'] && wide, me: _myId(context), onTap: () => _select('${rows[i]['id']}')),
+                    ),
+                  ),
+          ),
+        ],
+      ),
     );
     if (!wide) return list;
     return Row(
       children: [
         SizedBox(width: 360, child: list),
-        const VerticalDivider(width: 1),
+        VerticalDivider(width: 1, color: Theme.of(context).brightness == Brightness.dark ? null : YColors.line),
         Expanded(
-          child: _open == null
-              ? EmptyState(icon: Icons.chat_bubble_outline, title: tr('Choisissez une conversation'), message: tr('ou commencez-en une nouvelle avec un collègue.'))
-              : _ConversationView(key: ValueKey(_open), id: _open!, convs: () => _convs, onChanged: _load),
+          child: _open == null ? _Welcome(onNew: () => _new(), onGroup: () => _new(group: true)) : _ConversationView(key: ValueKey(_open), id: _open!, convs: () => _convs, onChanged: _load),
         ),
       ],
     );
   }
+
+  PopupMenuItem<String> _menuItem(String v, IconData icon, String label) => PopupMenuItem(
+    value: v,
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: Theme.of(context).hintColor),
+        const SizedBox(width: 12),
+        Text(tr(label)),
+      ],
+    ),
+  );
+}
+
+/// Sélecteur à pastilles égales (Toutes, Non lues, Personnes, Groupes), avec compteur.
+class _Segments extends StatelessWidget {
+  const _Segments({required this.value, required this.items, required this.onChanged, this.counts = const {}});
+
+  final String value;
+  final Map<String, String> items;
+  final Map<String, int> counts;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: dark ? Colors.white.withValues(alpha: .06) : const Color(0xFFF1F4F9), borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          for (final e in items.entries)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(e.key),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  decoration: BoxDecoration(
+                    color: value == e.key ? (dark ? Theme.of(context).colorScheme.surfaceContainerHighest : Colors.white) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                    boxShadow: value == e.key && !dark ? [BoxShadow(color: Colors.black.withValues(alpha: .07), blurRadius: 6, offset: const Offset(0, 1))] : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          e.value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5, fontWeight: value == e.key ? FontWeight.w700 : FontWeight.w500, color: value == e.key ? null : Theme.of(context).hintColor),
+                        ),
+                      ),
+                      if ((counts[e.key] ?? 0) > 0) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(color: YColors.blue, borderRadius: BorderRadius.circular(8)),
+                          child: Text(
+                            '${counts[e.key]}',
+                            style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Une conversation de la liste : avatar, nom, heure, aperçu, non lus.
+class _ConvTile extends StatefulWidget {
+  const _ConvTile({required this.c, required this.selected, required this.me, required this.onTap});
+
+  final Map<String, dynamic> c;
+  final bool selected;
+  final int? me;
+  final VoidCallback onTap;
+
+  @override
+  State<_ConvTile> createState() => _ConvTileState();
+}
+
+class _ConvTileState extends State<_ConvTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final hint = Theme.of(context).hintColor;
+    final unread = toDouble(c['unread']).toInt();
+    final last = asMap(c['last']);
+    final mine = last['user_id'] != null && toDouble(last['user_id']).toInt() == widget.me;
+    final who = c['type'] == 'group' && last['user_name'] != null && !mine ? '${'${last['user_name']}'.split(' ').first} : ' : (mine ? 'Vous : ' : '');
+    final muted = c['muted'] == true;
+    final bg = widget.selected ? YColors.blue.withValues(alpha: .10) : (_hover ? hint.withValues(alpha: .06) : Colors.transparent);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          margin: const EdgeInsets.symmetric(vertical: 1),
+          padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+          child: Row(
+            children: [
+              _Avatar(c, size: 46),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (c['pinned'] == true)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: Icon(Icons.push_pin, size: 13, color: YColors.muted),
+                          ),
+                        Expanded(
+                          child: Text(
+                            '${c['name']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 14.5, fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          tr(_listTime(c['last_at'])),
+                          style: TextStyle(fontSize: 11.5, color: unread > 0 && !muted ? YColors.blue : hint, fontWeight: unread > 0 ? FontWeight.w700 : null),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            last.isEmpty ? tr(c['type'] == 'group' ? '${(c['members'] as List? ?? []).length} membres' : 'Nouvelle conversation') : '${tr(who)}${last['text'] ?? ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: unread > 0 ? Theme.of(context).colorScheme.onSurface : hint, fontWeight: unread > 0 ? FontWeight.w600 : null),
+                          ),
+                        ),
+                        if (muted)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: Icon(Icons.notifications_off_outlined, size: 14, color: hint),
+                          ),
+                        if (unread > 0)
+                          Container(
+                            margin: const EdgeInsets.only(left: 6),
+                            constraints: const BoxConstraints(minWidth: 20),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(color: muted ? YColors.muted : YColors.blue, borderRadius: BorderRadius.circular(10)),
+                            child: Text(
+                              '$unread',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Panneau de droite sans conversation ouverte.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.onNew, required this.onGroup});
+
+  final VoidCallback onNew, onGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    final hint = Theme.of(context).hintColor;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      color: dark ? null : const Color(0xFFF6F8FC),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(32),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 132,
+              height: 112,
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 8,
+                    child: _BubbleShape(color: YColors.blue.withValues(alpha: .14), w: 86, h: 58, icon: Icons.more_horiz, iconColor: YColors.blue),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: _BubbleShape(color: YColors.blue, w: 92, h: 62, icon: Icons.chat_bubble_rounded, iconColor: Colors.white, mine: true),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(tr('Vos discussions d\'équipe'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.2)),
+            const SizedBox(height: 8),
+            Text(
+              tr('Choisissez une conversation à gauche, ou écrivez à un collègue. Messages, vocaux, fichiers et réunions vidéo, sans quitter l\'ERP.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: hint, height: 1.45),
+            ),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.icon(onPressed: onNew, icon: const Icon(Icons.edit_square, size: 18), label: Text(tr('Nouvelle discussion'))),
+                OutlinedButton.icon(onPressed: onGroup, icon: const Icon(Icons.group_add_outlined, size: 18), label: Text(tr('Nouveau groupe'))),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BubbleShape extends StatelessWidget {
+  const _BubbleShape({required this.color, required this.w, required this.h, required this.icon, required this.iconColor, this.mine = false});
+
+  final Color color, iconColor;
+  final double w, h;
+  final IconData icon;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(20).copyWith(bottomRight: mine ? const Radius.circular(6) : null, bottomLeft: mine ? null : const Radius.circular(6)),
+      boxShadow: mine ? [BoxShadow(color: YColors.blue.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 8))] : null,
+    ),
+    child: Icon(icon, color: iconColor, size: 28),
+  );
 }
 
 // ======================================================================= Nouvelle conversation
@@ -752,7 +996,10 @@ class _ConversationViewState extends State<_ConversationView> {
                             child: Image.memory(f.bytes, fit: BoxFit.contain),
                           ),
                         )
-                      : Chip(avatar: const Icon(Icons.insert_drive_file_outlined, size: 18), label: Text(f.name, overflow: TextOverflow.ellipsis)),
+                      : Chip(
+                          avatar: const Icon(Icons.insert_drive_file_outlined, size: 18),
+                          label: Text(f.name, overflow: TextOverflow.ellipsis),
+                        ),
               ],
             ),
           ),
@@ -954,10 +1201,14 @@ class _ConversationViewState extends State<_ConversationView> {
             child: Container(
               margin: const EdgeInsets.symmetric(vertical: 10),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .05), blurRadius: 6, offset: const Offset(0, 1))],
+              ),
               child: Text(
                 tr(_dayLabel(d)),
-                style: TextStyle(fontSize: 12, color: hint, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 11.5, color: hint, fontWeight: FontWeight.w700, letterSpacing: .2),
               ),
             ),
           ),
@@ -970,9 +1221,10 @@ class _ConversationViewState extends State<_ConversationView> {
       children: [
         // En-tête
         Container(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          padding: EdgeInsets.fromLTRB(8, widget.compact ? 6 : 10, 10, widget.compact ? 6 : 10),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: YColors.line)),
+            color: Theme.of(context).brightness == Brightness.dark ? Theme.of(context).colorScheme.surface : Colors.white,
+            border: Border(bottom: BorderSide(color: Theme.of(context).brightness == Brightness.dark ? Theme.of(context).dividerColor : YColors.line)),
           ),
           child: Row(
             children: [
@@ -995,7 +1247,25 @@ class _ConversationViewState extends State<_ConversationView> {
                       ValueListenableBuilder<List<String>>(
                         valueListenable: ChatLive.typing,
                         builder: (_, t, _) => t.isEmpty
-                            ? Text(tr(sub), style: TextStyle(fontSize: 12, color: conv['online'] == true && !group ? YColors.success : hint))
+                            ? Row(
+                                children: [
+                                  if (!group)
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      margin: const EdgeInsets.only(right: 5),
+                                      decoration: BoxDecoration(shape: BoxShape.circle, color: conv['online'] == true ? YColors.success : hint.withValues(alpha: .5)),
+                                    ),
+                                  Flexible(
+                                    child: Text(
+                                      tr(sub),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 12, color: conv['online'] == true && !group ? YColors.success : hint),
+                                    ),
+                                  ),
+                                ],
+                              )
                             : Text(
                                 group ? '${t.map((n) => n.split(' ').first).join(', ')} ${tr(t.length > 1 ? 'écrivent…' : 'écrit…')}' : tr('écrit…'),
                                 style: const TextStyle(fontSize: 12, color: YColors.success, fontStyle: FontStyle.italic),
@@ -1012,18 +1282,33 @@ class _ConversationViewState extends State<_ConversationView> {
                   IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Ouvrir dans Discussions'), onPressed: widget.onExpand, icon: const Icon(Icons.open_in_full, size: 18)),
                 if (widget.onClose != null) IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Fermer'), onPressed: widget.onClose, icon: const Icon(Icons.close, size: 20)),
               ] else ...[
-                if (context.read<Session>().hasModule('visio')) IconButton(tooltip: tr('Réunion vidéo Yomeet'), onPressed: _meet, icon: const Icon(Icons.videocam_outlined)),
-                IconButton(
+                if (context.read<Session>().hasModule('visio') && MediaQuery.of(context).size.width < 700)
+                  _HeadButton(tooltip: tr('Réunion vidéo Yomeet'), onPressed: _meet, icon: Icons.videocam_outlined)
+                else if (context.read<Session>().hasModule('visio'))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: FilledButton.tonalIcon(
+                      onPressed: _meet,
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(Icons.videocam_outlined, size: 20),
+                      label: Text(tr('Réunion')),
+                    ),
+                  ),
+                _HeadButton(
                   tooltip: tr('Rechercher, filtrer'),
+                  active: _searching,
                   onPressed: () => setState(() => (_searching = !_searching, _results = _searching ? _results : null)),
-                  icon: Icon(_searching ? Icons.search_off : Icons.search),
+                  icon: _searching ? Icons.search_off : Icons.search,
                 ),
-                IconButton(
+                _HeadButton(
                   tooltip: tr('Fond d\'écran'),
                   onPressed: () => chooseChatWallpaper(context, convId: widget.id, convName: '${conv['name']}'),
-                  icon: const Icon(Icons.wallpaper_outlined),
+                  icon: Icons.wallpaper_outlined,
                 ),
-                IconButton(tooltip: tr('Informations'), onPressed: _settings, icon: const Icon(Icons.info_outline)),
+                _HeadButton(tooltip: tr('Informations'), onPressed: _settings, icon: Icons.info_outline),
               ],
             ],
           ),
@@ -1081,13 +1366,16 @@ class _ConversationViewState extends State<_ConversationView> {
             valueListenable: ChatWall.changed,
             builder: (context, _, _) => ChatWallpaper(
               spec: ChatWall.of(widget.id),
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : items.isEmpty
-                  ? Center(
-                      child: Text(tr(_results != null ? 'Aucun message trouvé.' : 'Écrivez le premier message 👋'), style: TextStyle(color: hint)),
-                    )
-                  : ListView(controller: _scroll, reverse: true, padding: const EdgeInsets.fromLTRB(12, 8, 12, 8), children: items),
+              child: Container(
+                color: wall ? null : (Theme.of(context).brightness == Brightness.dark ? null : const Color(0xFFF6F8FC)),
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : items.isEmpty
+                    ? Center(
+                        child: Text(tr(_results != null ? 'Aucun message trouvé.' : 'Écrivez le premier message 👋'), style: TextStyle(color: hint)),
+                      )
+                    : ListView(controller: _scroll, reverse: true, padding: const EdgeInsets.fromLTRB(16, 10, 16, 10), children: items),
+              ),
             ),
           ),
         ),
@@ -1121,8 +1409,9 @@ class _ConversationViewState extends State<_ConversationView> {
         // Saisie
         SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            color: Theme.of(context).brightness == Brightness.dark ? Theme.of(context).colorScheme.surface : Colors.white,
             child: recording
                 ? Row(
                     children: [
@@ -1133,7 +1422,10 @@ class _ConversationViewState extends State<_ConversationView> {
                       ),
                       const Icon(Icons.fiber_manual_record, color: YColors.danger, size: 14),
                       const SizedBox(width: 8),
-                      Text('${recSecs ~/ 60}:${(recSecs % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+                      Text(
+                        '${recSecs ~/ 60}:${(recSecs % 60).toString().padLeft(2, '0')}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                      ),
                       const SizedBox(width: 12),
                       Expanded(child: RecordingWave(level: _rec!.level)),
                       const SizedBox(width: 8),
@@ -1143,38 +1435,79 @@ class _ConversationViewState extends State<_ConversationView> {
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      IconButton(tooltip: tr('Joindre un fichier ou une photo'), onPressed: _sending ? null : _attach, icon: const Icon(Icons.attach_file)),
                       Expanded(
-                        child: Focus(
-                          onKeyEvent: (n, e) {
-                            if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.enter && !HardwareKeyboard.instance.isShiftPressed) {
-                              _send();
-                              return KeyEventResult.handled;
-                            }
-                            return KeyEventResult.ignored;
-                          },
-                          child: TextField(
-                            controller: _text,
-                            focusNode: _focus,
-                            minLines: 1,
-                            maxLines: 6,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: InputDecoration(hintText: tr('Écrire un message… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)'), isDense: true),
-                            onChanged: (v) {
-                              setState(() {});
-                              if (v.trim().isNotEmpty && DateTime.now().difference(_typingSent).inSeconds >= 3) {
-                                _typingSent = DateTime.now();
-                                context.read<Session>().api.post('discussions/conversations/${widget.id}/typing').catchError((_) => null);
-                              }
-                            },
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(4, 2, 12, 2),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).brightness == Brightness.dark ? Colors.white.withValues(alpha: .06) : const Color(0xFFF1F4F9),
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              IconButton(
+                                tooltip: tr('Joindre un fichier ou une photo'),
+                                onPressed: _sending ? null : _attach,
+                                icon: Icon(Icons.add_circle_outline, color: Theme.of(context).hintColor),
+                              ),
+                              Expanded(
+                                child: Focus(
+                                  onKeyEvent: (n, e) {
+                                    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.enter && !HardwareKeyboard.instance.isShiftPressed) {
+                                      _send();
+                                      return KeyEventResult.handled;
+                                    }
+                                    return KeyEventResult.ignored;
+                                  },
+                                  child: TextField(
+                                    controller: _text,
+                                    focusNode: _focus,
+                                    minLines: 1,
+                                    maxLines: 6,
+                                    textCapitalization: TextCapitalization.sentences,
+                                    decoration: InputDecoration(
+                                      hintText: tr('Écrire un message…'),
+                                      isDense: true,
+                                      filled: false,
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                                    ),
+                                    onChanged: (v) {
+                                      setState(() {});
+                                      if (v.trim().isNotEmpty && DateTime.now().difference(_typingSent).inSeconds >= 3) {
+                                        _typingSent = DateTime.now();
+                                        context.read<Session>().api.post('discussions/conversations/${widget.id}/typing').catchError((_) => null);
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      if (_text.text.trim().isEmpty && VoiceRecorder.supported)
-                        IconButton.filledTonal(tooltip: tr('Message vocal'), onPressed: _sending ? null : _recordToggle, icon: const Icon(Icons.mic))
-                      else
-                        IconButton.filled(tooltip: tr('Envoyer'), onPressed: _sending || _text.text.trim().isEmpty ? null : _send, icon: const Icon(Icons.send)),
+                      const SizedBox(width: 8),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 160),
+                        transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                        child: _text.text.trim().isEmpty && VoiceRecorder.supported
+                            ? IconButton.filledTonal(
+                                key: const ValueKey('mic'),
+                                style: IconButton.styleFrom(minimumSize: const Size(46, 46)),
+                                tooltip: tr('Message vocal'),
+                                onPressed: _sending ? null : _recordToggle,
+                                icon: const Icon(Icons.mic_none_rounded),
+                              )
+                            : IconButton.filled(
+                                key: const ValueKey('send'),
+                                style: IconButton.styleFrom(minimumSize: const Size(46, 46)),
+                                tooltip: tr('Envoyer (Entrée) · Maj+Entrée : nouvelle ligne'),
+                                onPressed: _sending || _text.text.trim().isEmpty ? null : _send,
+                                icon: const Icon(Icons.send_rounded),
+                              ),
+                      ),
                     ],
                   ),
           ),
@@ -1187,7 +1520,17 @@ class _ConversationViewState extends State<_ConversationView> {
 // ======================================================================= Bulle de message
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m, required this.mine, required this.showName, required this.read, this.delivered = false, required this.onMenu, this.onReplyTap, this.group = false, this.onWall = false});
+  const _Bubble({
+    required this.m,
+    required this.mine,
+    required this.showName,
+    required this.read,
+    this.delivered = false,
+    required this.onMenu,
+    this.onReplyTap,
+    this.group = false,
+    this.onWall = false,
+  });
   final Map<String, dynamic> m;
   final bool mine, showName, read, delivered, group, onWall;
   final void Function(Offset at) onMenu;
@@ -1212,7 +1555,8 @@ class _Bubble extends StatelessWidget {
         ),
       );
     }
-    final bg = mine ? YColors.blue : (onWall ? Theme.of(context).colorScheme.surface : Theme.of(context).colorScheme.surfaceContainerHighest);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = mine ? YColors.blue : (dark ? Theme.of(context).colorScheme.surfaceContainerHighest : Colors.white);
     final fg = mine ? Colors.white : Theme.of(context).colorScheme.onSurface;
     final deleted = m['deleted'] == true;
     Widget content;
@@ -1302,12 +1646,20 @@ class _Bubble extends StatelessWidget {
       onLongPressStart: (d) => onMenu(d.globalPosition),
       onSecondaryTapDown: (d) => onMenu(d.globalPosition),
       child: Container(
-        margin: EdgeInsets.only(top: showName ? 8 : 2, bottom: 2, left: mine ? 60 : 0, right: mine ? 0 : 60),
+        margin: EdgeInsets.only(top: showName ? 10 : 3, bottom: 1, left: mine ? 64 : 0, right: mine ? 0 : 64),
         constraints: const BoxConstraints(maxWidth: 560),
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+        padding: const EdgeInsets.fromLTRB(13, 8, 13, 6),
         decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16).copyWith(bottomRight: mine ? const Radius.circular(4) : null, bottomLeft: mine ? null : const Radius.circular(4)),
+          color: mine ? null : bg,
+          gradient: mine ? const LinearGradient(colors: [Color(0xFF2F7BF5), Color(0xFF1A5FD6)], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+          borderRadius: BorderRadius.circular(18).copyWith(bottomRight: mine ? const Radius.circular(5) : null, bottomLeft: mine ? null : const Radius.circular(5)),
+          boxShadow: [
+            BoxShadow(
+              color: (mine ? YColors.blue : Colors.black).withValues(alpha: mine ? .18 : .06),
+              blurRadius: mine ? 8 : 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1346,11 +1698,7 @@ class _Bubble extends StatelessWidget {
                   // Accusés : ✓ envoyé · ✓✓ distribué (gris) · ✓✓ lu (couleur)
                   Tooltip(
                     message: tr(read ? (group ? 'Lu par tous' : 'Lu') : (delivered || read ? (group ? 'Distribué à tous' : 'Distribué') : 'Envoyé')),
-                    child: Icon(
-                      read || delivered ? Icons.done_all : Icons.done,
-                      size: 15,
-                      color: read ? const Color(0xFF7CF7FF) : fg.withValues(alpha: .6),
-                    ),
+                    child: Icon(read || delivered ? Icons.done_all : Icons.done, size: 15, color: read ? const Color(0xFF7CF7FF) : fg.withValues(alpha: .6)),
                   ),
                 ],
               ],
@@ -2002,7 +2350,6 @@ class _ChatBubbleState extends State<ChatBubble> {
   }
 }
 
-
 /// Ondes du micro pendant l'enregistrement : les derniers niveaux défilent de droite à gauche.
 class RecordingWave extends StatefulWidget {
   const RecordingWave({super.key, required this.level});
@@ -2036,10 +2383,7 @@ class _RecordingWaveState extends State<RecordingWave> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 32,
-        child: CustomPaint(painter: _WavePainter(List.of(_bars), YColors.blue, Theme.of(context).hintColor.withValues(alpha: .25))),
-      );
+  Widget build(BuildContext context) => SizedBox(height: 32, child: CustomPaint(painter: _WavePainter(List.of(_bars), YColors.blue, Theme.of(context).hintColor.withValues(alpha: .25))));
 }
 
 class _WavePainter extends CustomPainter {
@@ -2066,4 +2410,25 @@ class _WavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WavePainter o) => true;
+}
+
+/// Bouton rond discret de l'en-tête de conversation.
+class _HeadButton extends StatelessWidget {
+  const _HeadButton({required this.tooltip, required this.onPressed, required this.icon, this.active = false});
+
+  final String tooltip;
+  final VoidCallback onPressed;
+  final IconData icon;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 2),
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(backgroundColor: active ? YColors.blue.withValues(alpha: .12) : null, foregroundColor: active ? YColors.blue : Theme.of(context).hintColor),
+      icon: Icon(icon, size: 21),
+    ),
+  );
 }
