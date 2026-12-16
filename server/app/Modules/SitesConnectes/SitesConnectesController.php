@@ -123,9 +123,12 @@ class SitesConnectesController extends Controller
         $known = SiteForm::where('site_id', $s->id)->whereNotNull('form')->where('form', '!=', '')->distinct()->pluck('form')->all();
         $names = array_values(array_unique(array_merge(array_keys((array) $s->routing), $known, $s->routing ? [] : array_keys(FormRouter::DEFAULT_SEGMENTS))));
         $crm = app('tenant')->hasModule('crm');
-        $stages = $crm ? \App\Modules\Crm\Models\Stage::orderBy('sequence')->get(['id', 'name', 'kind'])->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'kind' => $x->kind])->values() : [];
+        $pipes = $crm ? \App\Modules\Crm\Models\Pipeline::orderBy('sequence')->pluck('name', 'id') : collect();
+        $stages = $crm ? \App\Modules\Crm\Models\Stage::orderBy('sequence')->get(['id', 'name', 'kind', 'pipeline_id'])
+            ->sortBy(fn ($x) => array_search($x->pipeline_id, $pipes->keys()->all(), true))->map(fn ($x) => ['id' => $x->id, 'kind' => $x->kind,
+                'name' => $pipes->count() > 1 ? ($pipes[$x->pipeline_id] ?? '?').' › '.$x->name : $x->name])->values() : [];
         $users = \App\Models\User::where('is_active', true)->orderBy('name')->get(['id', 'name'])->filter(fn ($u) => $u->hasPermission('crm.view|crm.manage'))->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values();
-        $default = $crm ? \App\Modules\Crm\Models\Stage::where('kind', 'open')->where('name', 'Nouveau')->value('id') ?? \App\Modules\Crm\Models\Stage::where('kind', 'open')->orderBy('sequence')->value('id') : null;
+        $default = $crm ? \App\Modules\Crm\Models\Stage::defaultOpenId() : null;
 
         return ['data' => [
             'forms' => array_map(fn ($n) => ['form' => $n] + FormRouter::route($s, $n), $names),

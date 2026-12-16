@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/custom_fields_editor.dart';
 import '../widgets/filter_bar.dart';
 import 'crm_extras.dart';
+import 'crm_pipelines.dart';
 import 'document_editor.dart';
 import 'documents_screen.dart';
 import 'partners_screen.dart' show findDuplicatePartners;
@@ -79,6 +80,7 @@ Map<String, dynamic> stageFields(Map<String, dynamic> stage, {String? lostReason
   final now = DateTime.now().toIso8601String();
   return {
     'stage_id': stage['id'],
+    if (stage['pipeline_id'] != null) 'pipeline_id': stage['pipeline_id'],
     'probability': stage['probability'],
     'status': kind,
     'won_at': kind == 'won' ? now : null,
@@ -158,6 +160,7 @@ class _CrmScreenState extends State<CrmScreen> with SingleTickerProviderStateMix
   bool _mine = false;
   Map<String, String?> _f = {};
   FilterPeriod? _period;
+  String? _pipe;
 
   void _onTab() {
     if (!_tabs.indexIsChanging && mounted) setState(() {});
@@ -213,8 +216,27 @@ class _CrmScreenState extends State<CrmScreen> with SingleTickerProviderStateMix
           ],
         ),
         ValueListenableBuilder(
-          valueListenable: LocalDb.listen('crm_leads'),
-          builder: (context, _, _) => _PipelineKpis(mine: _mine ? me : null),
+          valueListenable: LocalDb.hasEntity('crm_pipelines') ? LocalDb.listen('crm_pipelines') : ValueNotifier<int>(0),
+          builder: (context, _, _) => ValueListenableBuilder(
+            valueListenable: LocalDb.listen('crm_leads'),
+            builder: (context, _, _) {
+              final pipe = _pipe ?? crmCurrentPipelineId(me);
+              return Column(
+                children: [
+                  _PipelineKpis(mine: _mine ? me : null, pipelineId: pipe),
+                  PipelineBar(
+                    current: pipe,
+                    manage: manage,
+                    leads: LocalDb.all('crm_leads'),
+                    onChanged: (id) {
+                      crmSetCurrentPipeline(id);
+                      setState(() => (_pipe = id, _f = {..._f, 'stage': null}));
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
         ),
         TabBar(
           controller: _tabs,
@@ -237,12 +259,14 @@ class _CrmScreenState extends State<CrmScreen> with SingleTickerProviderStateMix
               builder: (context, _, _) => ValueListenableBuilder(
                 valueListenable: LocalDb.listen('crm_stages'),
                 builder: (context, _, _) {
-                  final allLeads = LocalDb.all('crm_leads');
+                  final pipe = _pipe ?? crmCurrentPipelineId(me);
+                  final stagesById = {for (final st in crmStages()) st['id']: st};
+                  final allLeads = LocalDb.all('crm_leads').where((l) => crmLeadIn(l, pipe, stagesById)).toList();
                   final allActivities = LocalDb.all('crm_activities');
                   final leads = allLeads.where((l) => _match(l, me)).toList();
                   final activities = allActivities.where((a) => !_mine || a['owner_id'] == me).toList();
                   final shownActivities = allActivities.where((a) => _matchActivity(a, me)).toList();
-                  final stages = crmStages();
+                  final stages = crmStagesOf(pipe);
                   final tab = _tabs.index;
                   final users = {
                     for (final u in (LocalDb.state().get('crm_users') as List? ?? const [])) '${asMap(u)['id']}': '${asMap(u)['name']}',
@@ -312,7 +336,7 @@ class _CrmScreenState extends State<CrmScreen> with SingleTickerProviderStateMix
                             _Pipeline(stages: stages, leads: leads, activities: activities, manage: manage),
                             _LeadList(stages: stages, leads: leads, manage: manage),
                             _ActivityList(activities: shownActivities, manage: manage, filtered: shownActivities.length != activities.length || _q.isNotEmpty),
-                            _Stats(ownerId: _mine ? me : null),
+                            _Stats(ownerId: _mine ? me : null, pipelineId: pipe),
                             CrmSequencesView(manage: manage),
                           ],
                         ),
@@ -481,15 +505,16 @@ String compactMoney(double v, String cur) {
 
 /// Indicateurs du pipeline (au-dessus des onglets) : opportunités ouvertes, montant, prévision pondérée, conversion.
 class _PipelineKpis extends StatelessWidget {
-  const _PipelineKpis({this.mine});
+  const _PipelineKpis({this.mine, this.pipelineId});
 
   final int? mine;
+  final String? pipelineId;
 
   @override
   Widget build(BuildContext context) {
     final cur = context.read<Session>().currency;
     final stages = {for (final st in crmStages()) st['id']: st};
-    final leads = LocalDb.all('crm_leads').where((l) => mine == null || l['owner_id'] == mine).toList();
+    final leads = LocalDb.all('crm_leads').where((l) => (mine == null || l['owner_id'] == mine) && crmLeadIn(l, pipelineId, stages)).toList();
     String kind(Map<String, dynamic> l) => '${stages[l['stage_id']]?['kind'] ?? l['status'] ?? 'open'}';
     final open = leads.where((l) => kind(l) == 'open').toList();
     final amount = open.fold<double>(0, (s, l) => s + toDouble(l['expected_revenue']));
@@ -859,9 +884,10 @@ class _ActivityTile extends StatelessWidget {
 // ===========================================================================
 
 class _Stats extends StatefulWidget {
-  const _Stats({required this.ownerId});
+  const _Stats({required this.ownerId, this.pipelineId});
 
   final int? ownerId;
+  final String? pipelineId;
 
   @override
   State<_Stats> createState() => _StatsState();
@@ -870,13 +896,15 @@ class _Stats extends StatefulWidget {
 class _StatsState extends State<_Stats> {
   Map<String, dynamic>? _data;
   Object? _error;
-  int? _loadedFor = -1;
+  String? _loadedFor = '-';
+
+  String get _key => '${widget.ownerId}|${widget.pipelineId}';
 
   Future<void> _load() async {
-    _loadedFor = widget.ownerId;
+    _loadedFor = _key;
     setState(() => _error = null);
     try {
-      final r = await context.read<Session>().api.get('crm/stats', query: {'owner_id': ?widget.ownerId?.toString()});
+      final r = await context.read<Session>().api.get('crm/stats', query: {'owner_id': ?widget.ownerId?.toString(), 'pipeline_id': ?widget.pipelineId});
       if (mounted) setState(() => _data = Map<String, dynamic>.from(r));
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -885,7 +913,7 @@ class _StatsState extends State<_Stats> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loadedFor != widget.ownerId) WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    if (_loadedFor != _key) WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     if (_error != null && _data == null) return OnlineOnlyNotice(error: _error!, onRetry: _load);
     if (_data == null) return const Center(child: CircularProgressIndicator());
     final d = _data!;
@@ -1121,12 +1149,15 @@ class _LeadFormState extends State<_LeadForm> {
   void initState() {
     super.initState();
     final s = context.read<Session>();
-    final stages = crmStages();
+    final pipe = crmCurrentPipelineId(s.user['id'] as int?);
+    final first = widget.stageId != null ? crmStages().where((x) => x['id'] == widget.stageId).firstOrNull : null;
+    final stages = crmStagesOf(first?['pipeline_id'] as String? ?? pipe);
     _l = widget.lead != null
         ? Map<String, dynamic>.from(widget.lead!)
         : {
             'id': newId(),
             'stage_id': widget.stageId ?? stages.where((x) => x['kind'] == 'open').firstOrNull?['id'],
+            'pipeline_id': first?['pipeline_id'] ?? pipe,
             'owner_id': s.user['id'],
             'priority': 1,
             'source': null,
@@ -1149,6 +1180,7 @@ class _LeadFormState extends State<_LeadForm> {
       'partner_id': _l['partner_id'],
       'source': _l['source'],
       'stage_id': _l['stage_id'],
+      if (_l['pipeline_id'] != null) 'pipeline_id': _l['pipeline_id'],
       'owner_id': _l['owner_id'],
       'priority': _l['priority'] ?? 0,
       'expected_close_date': _l['expected_close_date'],
@@ -1274,7 +1306,10 @@ class _LeadFormState extends State<_LeadForm> {
   Widget build(BuildContext context) {
     final s = context.watch<Session>();
     final manage = s.can('crm.manage');
-    final stages = crmStages();
+    final pipes = crmPipelines();
+    final stageNow = crmStages().where((x) => x['id'] == _l['stage_id']).firstOrNull;
+    final pipeId = _l['pipeline_id'] as String? ?? stageNow?['pipeline_id'] as String? ?? crmDefaultPipeline()?['id'] as String?;
+    final stages = pipes.isEmpty ? crmStages() : crmStagesOf(pipeId);
     final partners = LocalDb.all('partners').where((p) => p['type'] != 'supplier').toList()..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
     final hint = Theme.of(context).hintColor;
 
@@ -1294,6 +1329,29 @@ class _LeadFormState extends State<_LeadForm> {
               validator: (v) => (v ?? '').trim().isEmpty ? 'Obligatoire' : null,
             ),
           ),
+          if (pipes.length > 1)
+            Field(
+              label: tr('Pipeline'),
+              child: DropdownButtonFormField<String>(
+                initialValue: pipes.any((p) => p['id'] == pipeId) ? pipeId : null,
+                isExpanded: true,
+                items: [
+                  for (final p in pipes)
+                    DropdownMenuItem(
+                      value: p['id'] as String,
+                      child: Row(children: [CircleAvatar(radius: 5, backgroundColor: pipelineColor(p['color'])), const SizedBox(width: 8), Flexible(child: Text('${p['name']}', overflow: TextOverflow.ellipsis))]),
+                    ),
+                ],
+                onChanged: manage
+                    ? (v) => setState(() {
+                        _l['pipeline_id'] = v;
+                        final st = crmStagesOf(v).where((x) => x['kind'] == 'open').firstOrNull;
+                        _l['stage_id'] = st?['id'];
+                        if (st != null) _c['probability']!.text = '${st['probability']}';
+                      })
+                    : null,
+              ),
+            ),
           if (stages.isNotEmpty)
             Field(
               label: tr('Étape'),

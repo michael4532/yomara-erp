@@ -105,7 +105,7 @@ class WebinarController extends Controller
             $lead = new \App\Modules\Crm\Models\Lead;
             $lead->forceFill(['company_id' => $c->id, 'title' => 'Webinaire : '.$m->title.' — '.$p->name, 'contact_name' => $p->name, 'company_name' => $p->organization,
                 'email' => $p->email, 'phone' => $p->phone, 'source' => 'webinaire', 'status' => 'open', 'owner_id' => $m->host_id,
-                'stage_id' => DB::table('crm_stages')->where('company_id', $c->id)->orderBy('sequence')->value('id'),
+                'stage_id' => \App\Modules\Crm\Models\Stage::defaultOpenId($c->id),
                 'notes' => 'Inscrit au webinaire « '.$m->title.' » le '.now()->format('d/m/Y H:i').($p->source ? ' (provenance : '.$p->source.')' : '').'.']);
             $lead->save();
             $p->forceFill(['lead_id' => $lead->id])->save();

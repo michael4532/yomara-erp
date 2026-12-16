@@ -316,15 +316,32 @@ class _FundForm extends StatefulWidget {
 }
 
 class _FundLineCtl {
-  _FundLineCtl({this.id, this.type = 'funds', String desc = '', double qty = 1, double unit = 0, String note = ''})
+  _FundLineCtl({this.id, this.type = 'funds', String desc = '', double qty = 1, double unit = 0, String note = '', String section = '', this.nature, this.pending = false})
       : desc = TextEditingController(text: desc),
         qty = TextEditingController(text: qty == qty.roundToDouble() ? '${qty.round()}' : '$qty'),
         unit = TextEditingController(text: unit > 0 ? '${unit.round()}' : ''),
-        note = TextEditingController(text: note);
+        note = TextEditingController(text: note),
+        section = TextEditingController(text: section);
   final int? id;
   String type;
-  final TextEditingController desc, qty, unit, note;
+  String? nature;
+  bool pending;
+  final TextEditingController desc, qty, unit, note, section;
+
+  static _FundLineCtl from(Map l) => _FundLineCtl(
+    id: l['id'] as int?,
+    type: '${l['type'] ?? 'funds'}',
+    desc: '${l['description'] ?? ''}',
+    qty: toDouble(l['quantity'] ?? 1),
+    unit: toDouble(l['unit_amount']),
+    note: '${l['note'] ?? ''}',
+    section: '${l['section'] ?? ''}',
+    nature: l['nature'] as String?,
+    pending: l['price_pending'] == true,
+  );
 }
+
+const fundNatures = {'purchase': 'Acquisition', 'rental': 'Location', 'stock': 'Déjà en stock', 'service': 'Prestation'};
 
 class _TaxCtl {
   _TaxCtl(String label, double rate, this.base)
@@ -358,9 +375,9 @@ class _FundFormState extends State<_FundForm> {
   late final List<_FundLineCtl> _lines = r == null
       ? [_FundLineCtl()]
       : [
-          for (final l in (r!['lines'] as List? ?? const []))
-            _FundLineCtl(id: (l as Map)['id'] as int, type: '${l['type']}', desc: '${l['description']}', qty: toDouble(l['quantity']), unit: toDouble(l['unit_amount']), note: '${l['note'] ?? ''}'),
+          for (final l in (r!['lines'] as List? ?? const [])) _FundLineCtl.from(l as Map),
         ];
+  late String? _event = r?['event_id'] as String?;
   bool _busy = false;
   // Formulaire complet (modèle de la société) : motif, émetteur / bénéficiaire, remise et taxes, paiement, pièces, remarques
   late final Map<String, dynamic> _form = asMap(widget.meta['settings']?['form']);
@@ -396,6 +413,31 @@ class _FundFormState extends State<_FundForm> {
   double get _taxesTotal => _taxes.fold(0, (s, t) => s + _taxAmount(t));
   double get _total => _net + _taxesTotal;
 
+  /// Reprend les lignes d'un budget Excel ou CSV (sections, quantités, prix, observations).
+  Future<void> _import() async {
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'csv']);
+    if (files.isEmpty || !mounted) return;
+    final api = context.read<Session>().api;
+    final bytes = await files.first.readAsBytes();
+    setState(() => _busy = true);
+    try {
+      final res = asMap(asMap(await api.upload('fonds/import-lines', 'file', bytes, files.first.name))['data']);
+      final rows = [for (final l in (res['lines'] as List? ?? const [])) _FundLineCtl.from(l as Map)];
+      if (!mounted) return;
+      setState(() {
+        _lines.removeWhere((l) => l.desc.text.trim().isEmpty);
+        _lines.addAll(rows);
+        if (_title.text.trim().isEmpty) _title.text = files.first.name.replaceAll(RegExp(r'\.(xlsx|csv)$', caseSensitive: false), '');
+      });
+      final pend = (res['pending'] as num?)?.toInt() ?? 0;
+      toast(context, tr('${rows.length} ligne(s) reprises${(res['sections'] as List? ?? const []).isNotEmpty ? ' en ${(res['sections'] as List).length} section(s)' : ''}${pend > 0 ? ', dont $pend prix à confirmer' : ''}.'));
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _save({bool submit = false}) async {
     setState(() => _busy = true);
     final api = context.read<Session>().api;
@@ -411,8 +453,12 @@ class _FundFormState extends State<_FundForm> {
       'remarks': _remarks.text.trim(),
       'lines': [
         for (final l in _lines.where((l) => l.desc.text.trim().isNotEmpty))
-          {'id': l.id, 'type': l.type, 'description': l.desc.text.trim(), 'quantity': toDouble(l.qty.text) > 0 ? toDouble(l.qty.text) : 1, 'unit_amount': toDouble(l.unit.text), 'note': l.note.text.trim()},
+          {
+            'id': l.id, 'type': l.type, 'description': l.desc.text.trim(), 'quantity': toDouble(l.qty.text) > 0 ? toDouble(l.qty.text) : 1, 'unit_amount': toDouble(l.unit.text), 'note': l.note.text.trim(),
+            'section': l.section.text.trim(), 'nature': l.nature, 'price_pending': l.pending || toDouble(l.unit.text) <= 0,
+          },
       ],
+      'event_id': _event,
     };
     try {
       var res = r == null ? await api.post('fonds/requests', body) : await api.put('fonds/requests/${r!['id']}', body);
@@ -580,24 +626,44 @@ class _FundFormState extends State<_FundForm> {
             const SizedBox(height: 14),
             _FormSection('Émetteur de la demande / Bénéficiaire'),
             _pair(TextField(controller: _function, decoration: InputDecoration(labelText: tr('Votre fonction'))), TextField(controller: _project, decoration: InputDecoration(labelText: tr('Projet / activité')))),
+            if ((widget.meta['events'] as List? ?? const []).isNotEmpty)
+              DropdownButtonFormField<String?>(
+                initialValue: _event,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: tr('Événement concerné')),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(tr('Aucun'))),
+                  for (final e in (widget.meta['events'] as List)) DropdownMenuItem(value: '${(e as Map)['id']}', child: Text('${e['name']}', overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) => setState(() {
+                  _event = v;
+                  final ev = (widget.meta['events'] as List).where((e) => '${(e as Map)['id']}' == v).firstOrNull as Map?;
+                  if (ev != null && _project.text.trim().isEmpty) _project.text = '${ev['name']}';
+                }),
+              ),
             _pair(TextField(controller: _beneficiary, decoration: InputDecoration(labelText: tr('Bénéficiaire (personne ou fournisseur payé)'))), TextField(controller: _structure, decoration: InputDecoration(labelText: tr('Structure du bénéficiaire')))),
           ],
           const SizedBox(height: 14),
           Row(children: [
             Expanded(child: Text(tr('Besoins'), style: TextStyle(fontWeight: FontWeight.w800))),
-            Text(tr('Brut ${money(_gross, cur)}'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text(tr('Brut ${money(_gross, cur)}${_lines.where((l) => l.desc.text.trim().isNotEmpty && (l.pending || toDouble(l.unit.text) <= 0)).isNotEmpty ? ' (hors ${_lines.where((l) => l.desc.text.trim().isNotEmpty && (l.pending || toDouble(l.unit.text) <= 0)).length} prix à confirmer)' : ''}'), style: const TextStyle(fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 6),
           for (var i = 0; i < _lines.length; i++)
             Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.fromLTRB(10, 6, 2, 8),
-              decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(
+                border: Border.all(color: _lines[i].pending ? const Color(0xFFE8B500) : Theme.of(context).dividerColor),
+                color: _lines[i].pending ? const Color(0xFFFFF4C2).withValues(alpha: .35) : null,
+                borderRadius: BorderRadius.circular(10),
+              ),
               child: Column(children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Padding(padding: const EdgeInsets.only(top: 14, right: 8), child: Text(i < 9 ? '0${i + 1}' : '${i + 1}', style: const TextStyle(fontWeight: FontWeight.w700))),
                   Expanded(
                     child: Column(children: [
+                      TextField(controller: _lines[i].section, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700), decoration: InputDecoration(isDense: true, hintText: tr('Section (facultatif) : ex. Chapiteau 1 500 m², Stands'))),
                       TextField(controller: _lines[i].desc, decoration: InputDecoration(isDense: true, hintText: tr('Description de la dépense (ex. Carburant groupe électrogène)'))),
                       TextField(controller: _lines[i].note, style: const TextStyle(fontSize: 12.5), decoration: InputDecoration(isDense: true, hintText: tr('Précision (facultatif)'))),
                     ]),
@@ -617,6 +683,24 @@ class _FundFormState extends State<_FundForm> {
                         onChanged: (v) => setState(() => _lines[i].type = v ?? 'funds'),
                       ),
                     ),
+                    SizedBox(
+                      width: 150,
+                      child: DropdownButtonFormField<String?>(
+                        isDense: true,
+                        initialValue: _lines[i].nature,
+                        decoration: InputDecoration(isDense: true, labelText: tr('Nature')),
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(tr('—'))),
+                          for (final n in fundNatures.entries) DropdownMenuItem(value: n.key, child: Text(tr(n.value), overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: (v) => setState(() => _lines[i].nature = v),
+                      ),
+                    ),
+                    FilterChip(
+                      label: Text(tr('Prix à confirmer')),
+                      selected: _lines[i].pending,
+                      onSelected: (v) => setState(() => _lines[i].pending = v),
+                    ),
                     SizedBox(width: 80, child: TextField(controller: _lines[i].qty, inputFormatters: fmt, textAlign: TextAlign.right, decoration: InputDecoration(isDense: true, labelText: tr('Qté')), onChanged: (_) => setState(() {}))),
                     SizedBox(width: 140, child: TextField(controller: _lines[i].unit, inputFormatters: fmt, textAlign: TextAlign.right, decoration: InputDecoration(isDense: true, labelText: tr('Prix unitaire')), onChanged: (_) => setState(() {}))),
                     SizedBox(width: 130, child: Text(tr(money(toDouble(_lines[i].qty.text) * toDouble(_lines[i].unit.text), cur)), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700))),
@@ -624,7 +708,14 @@ class _FundFormState extends State<_FundForm> {
                 ),
               ]),
             ),
-          Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _lines.add(_FundLineCtl())), icon: const Icon(Icons.add, size: 18), label: Text(tr('Ajouter un besoin')))),
+          Wrap(spacing: 8, children: [
+            TextButton.icon(
+              onPressed: () => setState(() => _lines.add(_FundLineCtl(section: _lines.isNotEmpty ? _lines.last.section.text : ''))),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(tr('Ajouter un besoin')),
+            ),
+            TextButton.icon(onPressed: _busy ? null : _import, icon: const Icon(Icons.upload_file, size: 18), label: Text(tr('Importer un budget Excel'))),
+          ]),
           const SizedBox(height: 6),
           _amountsCard(cur, fmt),
           if (_show('payment')) ...[
@@ -1113,7 +1204,26 @@ class _FundDetailState extends State<_FundDetail> {
       SectionCard(
         title: tr('Besoins'),
         child: Column(children: [
-          for (final l in lines)
+          if (((r['pending_prices'] as num?) ?? 0) > 0)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: const Color(0xFFFFF4C2), borderRadius: BorderRadius.circular(8)),
+              child: Text(tr('${r['pending_prices']} prix à confirmer : le total est donné hors ces lignes.'), style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF6B5300))),
+            ),
+          for (final (i, l) in lines.indexed) ...[
+            if (l['section'] != null && (i == 0 || lines[i - 1]['section'] != l['section']))
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 2),
+                child: Row(children: [
+                  Expanded(child: Text('${l['section']}', style: const TextStyle(fontWeight: FontWeight.w800, color: YColors.blue))),
+                  Text(
+                    tr('Sous-total ${money(lines.where((x) => x['section'] == l['section']).fold<double>(0, (s, x) => s + toDouble(x['amount'])), cur)}'),
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: YColors.blue),
+                  ),
+                ]),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(children: [
@@ -1122,7 +1232,10 @@ class _FundDetailState extends State<_FundDetail> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(tr('${l['description']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(tr('${l['type_label']} · ${_num(toDouble(l['quantity']))} × ${money(toDouble(l['unit_amount']), cur)}${l['note'] != null ? ' · ${l['note']}' : ''}'), style: TextStyle(color: hint, fontSize: 12.5)),
+                    Text(
+                      tr('${l['nature_label'] ?? l['type_label']} · ${_num(toDouble(l['quantity']))} × ${l['price_pending'] == true && toDouble(l['unit_amount']) <= 0 ? 'prix à confirmer' : money(toDouble(l['unit_amount']), cur)}${l['note'] != null ? ' · ${l['note']}' : ''}'),
+                      style: TextStyle(color: l['price_pending'] == true ? const Color(0xFF8A6D00) : hint, fontSize: 12.5),
+                    ),
                   ]),
                 ),
                 SizedBox(width: 120, child: Text(tr(money(toDouble(l['amount']), cur)), textAlign: TextAlign.right)),
@@ -1132,6 +1245,7 @@ class _FundDetailState extends State<_FundDetail> {
                 ],
               ]),
             ),
+          ],
           if (decided)
             Row(children: [
               const Spacer(),

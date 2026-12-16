@@ -462,7 +462,7 @@ String? notificationScreen(String module, [String type = '']) {
     'store': 'store', 'subscription': 'store', 'pack': 'store', 'social': 'social', 'activite': 'activite', 'agenda': 'agenda',
     'appointment': 'rdv', 'rendez_vous': 'rdv', 'appro': 'appro', 'approval': 'approbations', 'automation': 'integrations',
     'avis': 'avis_google', 'budget': 'pilotage', 'compta': 'compta', 'contenus': 'contenus', 'crm': 'crm', 'deliverable': 'projets',
-    'dev': 'dev', 'event_booking': 'evenements', 'feuilles': 'feuilles_temps', 'flotte': 'flotte', 'fne': 'fne', 'fonds': 'fonds',
+    'dev': 'dev', 'event_booking': 'evenements', 'feuilles': 'feuilles_temps', 'flotte': 'flotte', 'fne': 'fne', 'fonds': 'fonds', 'audiovisuel': 'audiovisuel',
     'fournisseurs': 'portail_fournisseurs', 'helpdesk': 'helpdesk', 'hosting': 'hebergement', 'intervention': 'interventions',
     'interventions': 'interventions', 'juridique': 'juridique', 'location': 'location', 'maintenance': 'maintenance',
     'marches': 'marches_publics', 'materiel': 'materiel', 'notes_frais': 'notes_frais', 'order': 'ventes', 'payment': 'ventes',

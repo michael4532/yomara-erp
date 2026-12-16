@@ -18,7 +18,7 @@ import '../../core/json.dart';
 const _sectionIcons = {
   'ventes': Icons.receipt_long_outlined, 'commercial': Icons.storefront_outlined, 'crm': Icons.handshake_outlined, 'contenus': Icons.campaign_outlined, 'juridique': Icons.gavel_outlined,
   'dev': Icons.code, 'projets': Icons.view_kanban_outlined, 'tickets': Icons.confirmation_number_outlined, 'helpdesk': Icons.support_agent, 'interventions': Icons.build_outlined,
-  'flotte': Icons.directions_car_outlined, 'achats': Icons.shopping_cart_outlined, 'fonds': Icons.request_page_outlined, 'agenda': Icons.event_outlined, 'autres': Icons.edit_note,
+  'flotte': Icons.directions_car_outlined, 'achats': Icons.shopping_cart_outlined, 'fonds': Icons.request_page_outlined, 'audiovisuel': Icons.movie_outlined, 'agenda': Icons.event_outlined, 'autres': Icons.edit_note,
 };
 
 Color _statusColor(String? s) => switch (s) { 'sent' => YColors.blue, 'approved' => YColors.success, 'returned' => YColors.danger, _ => YColors.muted };

@@ -22,10 +22,7 @@ class CrmSetup
         if (Stage::withoutGlobalScopes()->withTrashed()->where('company_id', $company->id)->exists()) {
             return;
         }
-        foreach (self::STAGES as $i => [$name, $prob, $kind, $color]) {
-            $s = new Stage(['name' => $name, 'probability' => $prob, 'kind' => $kind, 'color' => $color, 'sequence' => ($i + 1) * 10]);
-            $s->company_id = $company->id;
-            $s->save();
-        }
+        // Le pipeline par défaut crée ses étapes (modèle « Vente classique »)
+        \App\Modules\Crm\Models\Pipeline::defaultFor($company->id);
     }
 }

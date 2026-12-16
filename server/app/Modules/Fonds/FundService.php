@@ -28,6 +28,8 @@ class FundService
 
     public const TYPES = ['funds' => 'Fonds', 'equipment' => 'Matériel / équipement', 'service' => 'Prestation'];
 
+    public const NATURES = ['purchase' => 'Acquisition', 'rental' => 'Location', 'stock' => 'Déjà en stock', 'service' => 'Prestation'];
+
     public const METHODS = ['bank_transfer' => 'Virement bancaire', 'cash' => 'Espèces (caisse)', 'mobile_money' => 'Mobile Money', 'cheque' => 'Chèque',
         'equipment' => 'Remise de matériel', 'purchase' => 'Achat direct par le siège', 'other' => 'Autre'];
 
@@ -137,7 +139,7 @@ class FundService
             $r ??= new FundRequest(['company_id' => $c->id, 'requester_id' => $u->id, 'status' => 'draft']);
             foreach (['title', 'department', 'to_department', 'priority', 'needed_by', 'purpose', 'project_id',
                 'motive', 'motive_other', 'requester_function', 'project_label', 'beneficiary', 'beneficiary_structure', 'payment_method', 'payment_other',
-                'attachments_other', 'remarks'] as $k) {
+                'attachments_other', 'remarks', 'event_id'] as $k) {
                 if (array_key_exists($k, $d)) {
                     $r->{$k} = is_string($d[$k]) ? (trim($d[$k]) ?: null) : $d[$k];
                 }
@@ -178,6 +180,7 @@ class FundService
                 foreach ($lines as $i => $l) {
                     $qty = max(0.001, (float) ($l['quantity'] ?? 1));
                     $unit = max(0, (float) ($l['unit_amount'] ?? 0));
+                    $pending = (bool) ($l['price_pending'] ?? false);
                     $line = ! empty($l['id']) ? FundLine::where('request_id', $r->id)->find($l['id']) : null;
                     $line ??= new FundLine(['company_id' => $c->id, 'request_id' => $r->id]);
                     $line->fill([
@@ -186,6 +189,9 @@ class FundService
                         'product_id' => $l['product_id'] ?? null,
                         'quantity' => $qty, 'unit_amount' => $unit, 'amount' => round($qty * $unit, 2),
                         'note' => isset($l['note']) ? Str::limit(trim((string) $l['note']), 250, '') ?: null : $line->note,
+                        'section' => array_key_exists('section', $l) ? (Str::limit(trim((string) $l['section']), 120, '') ?: null) : $line->section,
+                        'nature' => array_key_exists('nature', $l) ? (array_key_exists((string) $l['nature'], self::NATURES) ? $l['nature'] : null) : $line->nature,
+                        'price_pending' => $pending,
                         'sort' => $i,
                     ])->save();
                     $keep[] = $line->id;
@@ -537,6 +543,8 @@ class FundService
             'submitted_at' => $r->submitted_at, 'decided_at' => $r->decided_at, 'provided_at' => $r->provided_at, 'closed_at' => $r->closed_at, 'created_at' => $r->created_at,
             'late' => $r->needed_by && $r->needed_by->lt(now()->startOfDay()) && ! in_array($r->status, ['closed', 'rejected', 'cancelled', 'provided'], true),
             'kinds' => FundLine::where('request_id', $r->id)->distinct()->pluck('type')->all(),
+            'event_id' => $r->event_id,
+            'pending_prices' => FundLine::where('request_id', $r->id)->where('price_pending', true)->count(),
             'can' => [
                 'edit' => in_array($r->status, ['draft', 'question'], true) && ($r->requester_id === $u->id || $u->hasPermission('fonds.manage')),
                 'submit' => $r->status === 'draft' && ($r->requester_id === $u->id || $u->hasPermission('fonds.manage')),
@@ -550,7 +558,10 @@ class FundService
         ];
         if ($full) {
             $out['lines'] = FundLine::where('request_id', $r->id)->orderBy('sort')->orderBy('id')->get()->map(fn ($l) => $l->only(['id', 'type', 'description', 'product_id', 'quantity', 'unit_amount', 'amount',
-                'approved_quantity', 'approved_amount', 'provided_quantity', 'provided_amount', 'note']) + ['type_label' => self::TYPES[$l->type] ?? $l->type])->values();
+                'approved_quantity', 'approved_amount', 'provided_quantity', 'provided_amount', 'note', 'section', 'nature']) + ['type_label' => self::TYPES[$l->type] ?? $l->type,
+                    'price_pending' => (bool) $l->price_pending, 'nature_label' => self::NATURES[$l->nature] ?? null])->values();
+            $out['sections'] = FundLine::where('request_id', $r->id)->orderBy('sort')->get()->groupBy(fn ($l) => $l->section ?? '')
+                ->map(fn ($g, $k) => ['section' => $k === '' ? null : $k, 'count' => $g->count(), 'amount' => round((float) $g->sum('amount'), 2), 'pending' => $g->where('price_pending', true)->count()])->values();
             $ev = FundEvent::where('request_id', $r->id)->orderBy('id')->get();
             $who = User::whereIn('id', $ev->pluck('user_id')->filter())->pluck('name', 'id');
             $out['events'] = $ev->map(fn ($e) => ['id' => $e->id, 'type' => $e->type, 'label' => self::EVENTS[$e->type] ?? $e->type, 'body' => $e->body, 'data' => $e->data,

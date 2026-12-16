@@ -8,6 +8,7 @@ use App\Modules\Crm\Models\Lead;
 use App\Modules\Crm\Models\Stage;
 use Illuminate\Support\Facades\Route;
 
+EntityController::routes('pipelines', \App\Modules\Crm\Models\Pipeline::class);
 EntityController::routes('stages', Stage::class);
 EntityController::routes('leads', Lead::class);
 EntityController::routes('activities', Activity::class);

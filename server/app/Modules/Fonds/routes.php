@@ -16,6 +16,7 @@ Route::middleware('perm:fonds.request,fonds.approve,fonds.provide,fonds.view,fon
 Route::middleware('perm:fonds.request,fonds.manage')->group(function () {
     Route::post('requests', [C::class, 'store']);
     Route::put('requests/{id}', [C::class, 'update'])->whereNumber('id');
+    Route::post('import-lines', [C::class, 'importLines'])->middleware('throttle:30,1');
 });
 Route::middleware('perm:fonds.manage')->group(function () {
     Route::put('settings', [C::class, 'saveSettings']);

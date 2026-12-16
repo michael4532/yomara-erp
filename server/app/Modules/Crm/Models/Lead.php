@@ -30,7 +30,7 @@ class Lead extends Model
     protected $fillable = [
         'title', 'partner_id', 'contact_name', 'company_name', 'email', 'phone', 'city', 'source', 'stage_id',
         'expected_revenue', 'probability', 'expected_close_date', 'owner_id', 'priority', 'tags', 'notes', 'lost_reason', 'quote_id',
-        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'external_ref',
+        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'external_ref', 'pipeline_id',
     ];
 
     protected function casts(): array
@@ -68,6 +68,7 @@ class Lead extends Model
             'utm_campaign' => 'nullable|string|max:150',
             'utm_content' => 'nullable|string|max:150',
             'external_ref' => 'nullable|string|max:64',
+            'pipeline_id' => ['nullable', 'uuid', Rule::exists('crm_pipelines', 'id')->where('company_id', $company)->whereNull('deleted_at')],
             'quote_id' => ['nullable', 'uuid', Rule::exists('trade_documents', 'id')->where('company_id', $company)->where('direction', 'sale')],
         ];
     }
@@ -86,7 +87,17 @@ class Lead extends Model
         static::saving(function (self $l) {
             if (! $l->exists) {
                 $l->owner_id ??= auth()->id();
-                $l->stage_id ??= Stage::where('kind', 'open')->orderBy('sequence')->value('id');
+            }
+            // Pipeline et étape vont ensemble : l'étape choisie donne le pipeline ; un changement de
+            // pipeline sans étape de ce pipeline ramène à sa première étape en cours.
+            $cid = $l->company_id ?? app('tenant')->id; // company_id n'est posé qu'à « creating », après « saving »
+            $stage = $l->stage_id ? Stage::withoutGlobalScopes()->where('company_id', $cid)->find($l->stage_id) : null;
+            if ($stage && ($l->isDirty('stage_id') || ! $l->exists || ! $l->pipeline_id)) {
+                $l->pipeline_id = $stage->pipeline_id ?? Pipeline::defaultFor($cid)->id;
+            }
+            $l->pipeline_id ??= Pipeline::defaultFor($cid)->id;
+            if (! $stage || $stage->pipeline_id !== $l->pipeline_id) {
+                $l->stage_id = Stage::firstOpen($l->pipeline_id, $cid)?->id;
             }
             if ($l->isDirty('stage_id') || ! $l->exists) {
                 $stage = $l->stage_id ? Stage::find($l->stage_id) : null;
@@ -111,6 +122,11 @@ class Lead extends Model
                 \App\Modules\Crm\Sequences::stopFor($l->company_id, (string) $l->id, $l->status === 'won' ? 'affaire gagnée' : 'affaire perdue');
             }
         });
+    }
+
+    public function pipeline(): BelongsTo
+    {
+        return $this->belongsTo(Pipeline::class, 'pipeline_id');
     }
 
     public function stage(): BelongsTo

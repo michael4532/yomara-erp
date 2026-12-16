@@ -180,6 +180,13 @@ Route::middleware('throttle:portal')->group(function () {
     Route::post('livrable/{token}', [$c, 'decide'])->middleware('throttle:10,10');
 });
 
+// Vidéos soumises à la validation du client (module Production audiovisuelle)
+Route::middleware('throttle:portal')->group(function () {
+    $c = \App\Modules\Audiovisuel\PublicReviewController::class;
+    Route::get('video/{token}', [$c, 'show']);
+    Route::post('video/{token}', [$c, 'decide'])->middleware('throttle:10,10');
+});
+
 // Centre d'aide et suivi des tickets clients (module Service client)
 Route::middleware('throttle:portal')->group(function () {
     $c = \App\Modules\Helpdesk\PublicHelpController::class;

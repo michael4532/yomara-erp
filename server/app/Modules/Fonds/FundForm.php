@@ -282,9 +282,27 @@ class FundForm
         $html .= $band($n++.'. Détails du décaissement', $P);
         $html .= '<table cellpadding="3" border="0.3" style="border-color:#C9D3DF"><tr><td width="25%" '.$th.'>Objet du décaissement</td><td width="75%"><b>'.$e($r->title).'</b>'.($r->purpose ? '<br>'.nl2br($e($r->purpose)) : '').'</td></tr></table>';
         $html .= '<table cellpadding="3" border="0.3" style="border-color:#C9D3DF"><tr '.$th.'><td width="7%">N°</td><td width="45%">Description des dépenses</td><td width="9%" align="right">Qté</td><td width="17%" align="right">Prix unitaire ('.$e($cur).')</td><td width="22%" align="right">Montant ('.$e($cur).')</td></tr>';
-        foreach ($lines as $i => $l) {
-            $html .= '<tr><td>'.sprintf('%02d', $i + 1).'</td><td>'.$e($l->description).($l->note ? '<br><span style="color:#666;font-size:7pt">'.$e($l->note).'</span>' : '').'</td><td align="right">'.$qty($l->quantity).'</td><td align="right">'.$num($l->unit_amount).'</td><td align="right">'.$num($l->amount).'</td></tr>';
+        // Lignes par section (chapiteau, stands…) avec sous-total ; nature et prix à confirmer signalés
+        $groups = collect($lines)->values()->groupBy(fn ($l) => (string) ($l->section ?? ''));
+        $sectioned = $groups->count() > 1 || $groups->keys()->first() !== '';
+        $i = 0;
+        foreach ($groups as $section => $rows) {
+            if ($sectioned) {
+                $html .= '<tr><td colspan="5" style="background-color:#DCE6F2;color:'.$P.';font-weight:bold">'.$e($section !== '' ? $section : 'Autres besoins').'</td></tr>';
+            }
+            foreach ($rows as $l) {
+                $nat = FundService::NATURES[$l->nature ?? ''] ?? null;
+                $pend = (bool) ($l->price_pending ?? false);
+                $sub = trim(($nat ? $nat : '').($l->note ? ($nat ? ' — ' : '').$l->note : ''));
+                $html .= '<tr><td>'.sprintf('%02d', ++$i).'</td><td>'.$e($l->description).($sub !== '' ? '<br><span style="color:#666;font-size:7pt">'.$e($sub).'</span>' : '').'</td><td align="right">'.$qty($l->quantity).'</td>'
+                    .($pend && ! (float) $l->unit_amount ? '<td align="right" style="background-color:#FFF4C2">à confirmer</td><td align="right" style="background-color:#FFF4C2">—</td>'
+                        : '<td align="right"'.($pend ? ' style="background-color:#FFF4C2"' : '').'>'.$num($l->unit_amount).($pend ? '*' : '').'</td><td align="right">'.$num($l->amount).'</td>').'</tr>';
+            }
+            if ($sectioned) {
+                $html .= '<tr><td colspan="4" align="right" style="color:'.$P.';font-weight:bold">Sous-total '.$e($section !== '' ? $section : 'autres besoins').'</td><td align="right" style="font-weight:bold">'.$num((float) $rows->sum('amount')).'</td></tr>';
+            }
         }
+        $pendingCount = collect($lines)->filter(fn ($l) => (bool) ($l->price_pending ?? false))->count();
         $sum = fn (string $label, string $v, bool $strong = false) => '<tr><td colspan="4" align="right" style="background-color:#EEF3F8;color:'.$P.';font-weight:bold">'.$label.'</td><td align="right"'.($strong ? ' style="font-weight:bold"' : '').'>'.$v.'</td></tr>';
         $html .= $sum('MONTANT BRUT', $num($amounts['gross']));
         if ($amounts['discount'] > 0) {
@@ -297,7 +315,7 @@ class FundForm
         if ($amounts['taxes']) {
             $html .= $sum('TOTAL DES TAXES', $num($amounts['taxes_total']));
         }
-        $html .= '<tr><td colspan="4" align="right" style="background-color:'.$P.';color:#FFFFFF;font-weight:bold">TOTAL À DÉCAISSER</td><td align="right" style="background-color:'.$P.';color:#FFFFFF;font-weight:bold">'.$num($amounts['total']).' '.$e($cur).'</td></tr>';
+        $html .= '<tr><td colspan="4" align="right" style="background-color:'.$P.';color:#FFFFFF;font-weight:bold">TOTAL À DÉCAISSER'.($pendingCount ? ' (hors '.$pendingCount.' prix à confirmer)' : '').'</td><td align="right" style="background-color:'.$P.';color:#FFFFFF;font-weight:bold">'.$num($amounts['total']).' '.$e($cur).'</td></tr>';
         if (in_array($r->status, ['approved', 'partial', 'provided', 'closed'], true)) {
             $html .= '<tr><td colspan="4" align="right" style="font-weight:bold;color:#006C3B">Montant accordé</td><td align="right" style="font-weight:bold;color:#006C3B">'.$num($r->total_approved).'</td></tr>';
         }

@@ -1,5 +1,10 @@
 # Notes de version
 
+## 0.99.124
+- Nouveau module « Production audiovisuelle » : productions (reportage, émission, spot, captation, clip…) du brief à la livraison ; tournages avec rendez-vous, lieu, équipe et rôles, matériel du parc et liste des plans (personne ou matériel déjà pris le même jour signalé) ; emplacement des rushes ; post-production par étapes (dérushage, montage, étalonnage, son, infographie 2D et 3D, sous-titres, export) attribuées aux monteurs et infographistes ; versions envoyées au client, qui regarde la vidéo dans la page (YouTube, Vimeo, Drive) et valide ou demande des modifications ; planning, « Mes tâches » et charge de l'équipe ; activité reprise dans les rapports d'activité.
+- CRM : plusieurs pipelines (un par activité : salon, émission, sponsoring, nouveaux projets), chacun avec ses étapes, sa couleur et son équipe ; modèles d'étapes à la création ; étapes modifiables (nom, probabilité, ordre, ajout, suppression) ; statistiques par pipeline. Les opportunités existantes passent dans le « Pipeline principal ».
+- Appels de fonds : sections avec sous-totaux (ex. Chapiteau 1 500 m², Stands), nature de chaque ligne (acquisition, location, déjà en stock, prestation), prix à confirmer (total « hors prix à confirmer »), événement concerné, et import d'un budget Excel ou CSV.
+
 ## 0.99.123
 - Serveur momentanément indisponible (502/503/504 renvoyés par l'hébergeur quand il est saturé ou pendant une mise à jour) : l'application retente seule après 2, 5 puis 10 secondes, sans message. Les envois (POST) ne sont rejoués que sur 503, réponse refusée avant tout traitement.
 - Si le serveur reste indisponible : message clair « momentanément surchargé ou en cours de mise à jour » au lieu de « Erreur du serveur (503) ».

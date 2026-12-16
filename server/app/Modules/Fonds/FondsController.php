@@ -40,13 +40,33 @@ class FondsController extends Controller
         return ['data' => $q->map(fn ($x) => $this->svc->toApi($x, $u))->values()];
     }
 
+    /** Lignes lues dans un budget Excel ou CSV (rien n'est enregistré : le formulaire les reprend). */
+    public function importLines(Request $r)
+    {
+        $r->validate(['file' => 'required|file|max:5120|mimes:xlsx,csv,txt']);
+        $f = $r->file('file');
+        try {
+            $res = FundImport::parse($f->getRealPath(), $f->getClientOriginalExtension());
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Fichier illisible : enregistrez-le en .xlsx ou .csv et réessayez.'], 422);
+        }
+        if (! $res['lines']) {
+            return response()->json(['message' => 'Aucune ligne trouvée : le tableau doit avoir une ligne d\'en-tête avec « Quantité » et « Prix unitaire ».'], 422);
+        }
+
+        return ['data' => $res];
+    }
+
     public function meta(Request $r)
     {
         $c = app('tenant');
         $users = User::where('company_id', $c->id)->where('is_active', true)->orderBy('name')->get();
 
         return ['data' => [
-            'statuses' => FundService::STATUSES, 'types' => FundService::TYPES, 'methods' => FundService::METHODS, 'settings' => $this->svc->settings($c),
+            'statuses' => FundService::STATUSES, 'types' => FundService::TYPES, 'natures' => FundService::NATURES,
+            'events' => $c->hasModule('evenements') && \Illuminate\Support\Facades\Schema::hasTable('ev_events')
+                ? \Illuminate\Support\Facades\DB::table('ev_events')->where('company_id', $c->id)->whereNull('deleted_at')->orderByDesc('start_date')->limit(50)->get(['id', 'name'])
+                : [], 'methods' => FundService::METHODS, 'settings' => $this->svc->settings($c),
             'approvers' => $users->filter(fn ($u) => $u->hasPermission('fonds.approve') || $u->hasPermission('fonds.manage'))->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'providers' => $users->filter(fn ($u) => $u->hasPermission('fonds.provide') || $u->hasPermission('fonds.manage'))->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'treasury' => $c->hasModule('tresorerie') ? \Illuminate\Support\Facades\DB::table('tr_accounts')->where('company_id', $c->id)->whereNull('deleted_at')->where('active', true)->orderBy('name')->get(['id', 'name', 'kind']) : [],
@@ -80,6 +100,8 @@ class FondsController extends Controller
             'lines' => ($creating ? 'required' : 'sometimes').'|array|max:100', 'lines.*.id' => 'nullable|integer', 'lines.*.type' => 'nullable|in:funds,equipment,service',
             'lines.*.description' => 'nullable|string|max:255', 'lines.*.quantity' => 'nullable|numeric|min:0', 'lines.*.unit_amount' => 'nullable|numeric|min:0',
             'lines.*.note' => 'nullable|string|max:255', 'lines.*.product_id' => 'nullable|string|max:40',
+            'lines.*.section' => 'nullable|string|max:120', 'lines.*.nature' => 'nullable|in:purchase,rental,stock,service', 'lines.*.price_pending' => 'nullable|boolean',
+            'event_id' => 'nullable|string|max:40',
             'motive' => 'nullable|string|max:60', 'motive_other' => 'nullable|string|max:120', 'requester_function' => 'nullable|string|max:120', 'project_label' => 'nullable|string|max:160',
             'beneficiary' => 'nullable|string|max:160', 'beneficiary_structure' => 'nullable|string|max:160', 'payment_method' => 'nullable|string|max:60', 'payment_other' => 'nullable|string|max:120',
             'attachments' => 'nullable|array|max:20', 'attachments.*' => 'string|max:60', 'attachments_other' => 'nullable|string|max:120',

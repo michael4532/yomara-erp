@@ -19,7 +19,7 @@ class ActivityCollector
     public const SECTIONS = [
         'ventes' => 'Ventes', 'commercial' => 'Terrain commercial', 'crm' => 'Relation client (CRM)', 'contenus' => 'Marketing & communication', 'juridique' => 'Juridique',
         'dev' => 'Développement', 'projets' => 'Projets', 'tickets' => 'Demandes internes', 'helpdesk' => 'Service client', 'interventions' => 'Interventions',
-        'flotte' => 'Déplacements & parc automobile', 'achats' => 'Achats', 'fonds' => 'Appels de fonds', 'agenda' => 'Réunions & rendez-vous', 'autres' => 'Autres activités',
+        'flotte' => 'Déplacements & parc automobile', 'achats' => 'Achats', 'fonds' => 'Appels de fonds', 'audiovisuel' => 'Production audiovisuelle', 'agenda' => 'Réunions & rendez-vous', 'autres' => 'Autres activités',
     ];
 
     protected array $cols = [];
@@ -229,6 +229,21 @@ class ActivityCollector
             }
             foreach ($this->t('af_requests')->where('approver_id', $uid)->whereBetween('decided_at', [$from, $end])->get() as $r) {
                 $add('fonds', 'af_dec:'.$r->id, $r->decided_at, 'Décision sur l\'appel de fonds '.$r->number.' : '.$r->title, null, (float) $r->total_approved);
+            }
+        }
+
+        // Production audiovisuelle : tâches de post-production terminées et tournages faits
+        if ($this->has($c, 'audiovisuel', 'av_tasks')) {
+            $titles = $this->t('av_productions')->pluck('title', 'id');
+            $steps = \App\Modules\Audiovisuel\AvService::STEPS;
+            foreach ($this->t('av_tasks')->where('assignee_id', $uid)->where('status', 'done')->whereBetween('done_at', [$from, $end])->get() as $t) {
+                $add('audiovisuel', 'av_task:'.$t->id, $t->done_at, ($steps[$t->step] ?? 'Tâche').' : '.($titles[$t->production_id] ?? '?'), null, null, $t->hours ? (int) round($t->hours * 60) : null);
+            }
+            foreach ($this->t('av_shoots')->where('status', 'done')->whereBetween('date', [$from, $to])->get() as $sh) {
+                $me = collect(json_decode((string) $sh->crew, true) ?: [])->first(fn ($m) => (int) ($m['user_id'] ?? 0) === $uid);
+                if ($me) {
+                    $add('audiovisuel', 'av_shoot:'.$sh->id, $sh->date, 'Tournage : '.($titles[$sh->production_id] ?? '?').($sh->location ? ' — '.$sh->location : ''), $me['role'] ?? null);
+                }
             }
         }
 

@@ -27,9 +27,10 @@ class CrmController extends Controller
         $from = Carbon::parse($r->query('from', now()->startOfYear()->toDateString()))->startOfDay();
         $to = Carbon::parse($r->query('to', now()->toDateString()))->endOfDay();
         $owner = $r->query('owner_id');
+        $pipeline = $r->query('pipeline_id');
 
-        $base = fn () => Lead::query()->when($owner, fn ($q) => $q->where('owner_id', $owner));
-        $stages = Stage::orderBy('sequence')->get();
+        $base = fn () => Lead::query()->when($owner, fn ($q) => $q->where('owner_id', $owner))->when($pipeline, fn ($q) => $q->where('pipeline_id', $pipeline));
+        $stages = Stage::when($pipeline, fn ($q) => $q->where('pipeline_id', $pipeline))->orderBy('sequence')->get();
         $open = $base()->where('status', 'open')->get();
         $won = $base()->where('status', 'won')->whereBetween('won_at', [$from, $to])->get();
         $lost = $base()->where('status', 'lost')->whereBetween('lost_at', [$from, $to])->get();

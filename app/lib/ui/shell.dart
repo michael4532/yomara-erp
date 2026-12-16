@@ -14,6 +14,7 @@ import '../core/sync_engine.dart';
 import '../core/tutorials.dart';
 import '../files/web_link.dart';
 import '../state/session.dart';
+import 'screens/audiovisuel_screen.dart';
 import 'screens/activity_log_screen.dart';
 import 'screens/admin/admin_companies_screen.dart';
 import 'screens/event_extras.dart' show AdminEventsScreen;
@@ -311,6 +312,8 @@ class _AppShellState extends State<AppShell> {
       NavItem('acquisition', tr('Publicité & acquisition'), Icons.ads_click, (_) => const AcquisitionScreen(), section: 'Commerce'),
     if (s.hasModule('veille') && ['veille.view', 'veille.manage', 'veille.report'].any(s.can))
       NavItem('veille', tr('Veille concurrentielle'), Icons.radar, (_) => const VeilleScreen(), section: 'Commerce'),
+    if (s.hasModule('audiovisuel') && ['audiovisuel.use', 'audiovisuel.view', 'audiovisuel.manage'].any(s.can))
+      NavItem('audiovisuel', tr('Production audiovisuelle'), Icons.movie_outlined, (_) => const AudiovisuelScreen(), section: 'Commerce'),
     if (s.hasModule('social') && ['social.view', 'social.manage', 'social.publish', 'social.accounts'].any(s.can))
       NavItem('social', tr('Réseaux sociaux'), Icons.share_outlined, (_) => const SocialScreen(), section: 'Commerce'),
     if (s.hasModule('sites_connectes') && ['sites_connectes.view', 'sites_connectes.manage'].any(s.can))

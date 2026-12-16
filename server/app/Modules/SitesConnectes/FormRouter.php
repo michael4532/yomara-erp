@@ -141,7 +141,7 @@ class FormRouter
                 'source' => 'website',
             ]);
             $lead->external_ref = $x['ref'];
-            $lead->stage_id = $stage?->id ?? Stage::where('kind', 'open')->where('name', 'Nouveau')->value('id');
+            $lead->stage_id = $stage?->id ?? Stage::defaultOpenId();
             $lead->notes = $note;
         } else {
             // Mise à jour de la même affaire : nouvelle note en tête, l'historique est gardé
