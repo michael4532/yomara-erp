@@ -36,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'perm' => \App\Http\Middleware\RequirePermission::class,
             'superadmin' => \App\Http\Middleware\SuperAdminOnly::class,
             'weblang' => \App\Http\Middleware\WebLocale::class,
+            'throttle' => \App\Http\Middleware\ThrottlePerRoute::class, // un compteur par route, pas un seul pour toutes
         ]);
         $middleware->web(prepend: [\App\Http\Middleware\EnsureInstalled::class]);
         // L'app Flutter (bureau / web sur un autre domaine) appelle l'API : CORS ouvert sur /api.
@@ -53,6 +54,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e, $request) {
             if ($e->getPrevious() instanceof \Illuminate\Database\Eloquent\ModelNotFoundException && ($request->is('api/*') || $request->expectsJson())) {
                 return response()->json(['message' => 'Élément introuvable : il a peut-être été supprimé entre-temps. Actualisez l\'écran.'], 404);
+            }
+        });
+        // « Too Many Attempts. » : message en français avec le délai d'attente
+        $exceptions->render(function (\Illuminate\Http\Exceptions\ThrottleRequestsException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                $wait = max(1, (int) ($e->getHeaders()['Retry-After'] ?? 60));
+                $when = $wait >= 60 ? (int) ceil($wait / 60).' min' : $wait.' s';
+
+                return response()->json(['message' => 'Trop de demandes en peu de temps pour cette action : réessayez dans '.$when.'.'], 429, $e->getHeaders());
             }
         });
     })->create();

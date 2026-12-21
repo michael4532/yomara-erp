@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.99.127
+- Fin des « Too Many Attempts » pendant la configuration : chaque action limitée a désormais son propre compteur (avant, l'enregistrement des notifications, le profil, la licence… épuisaient la limite d'autres actions comme « Renvoyer l'e-mail de bienvenue »). Message en français avec le délai d'attente.
+- YoMail (applications Windows et mobile) : si la copie locale est vide ou illisible, la boîte est rechargée entièrement depuis le serveur ; une erreur de lecture s'affiche telle quelle au lieu de « Hors ligne ».
+
 ## 0.99.126
 - Super admin › Sociétés et Installations : cochez plusieurs modules, choisissez la durée (1, 3, 6, 12, 24 mois, sans fin ou un nombre de mois au choix) et activez-les en une fois ; les montants sont répartis selon le prix catalogue, un seul message récapitulatif est envoyé au client.
 - Chaque module affiche sa validité (« Jusqu'au … », « … · N j » en orange sous 14 jours, « Expiré le … » en rouge) ; actions groupées « Fixer l'échéance » et « Désactiver ».
