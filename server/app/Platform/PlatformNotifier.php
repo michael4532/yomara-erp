@@ -49,11 +49,14 @@ class PlatformNotifier
     }
 
     /** Notification aux gestionnaires de la société cliente (et à l'auteur de la commande) + e-mail, dans la langue de chacun. */
-    public static function client(Company $company, ?int $userId, string $title, string $body, array $rows = [], string $ref = '', array $attachments = []): void
+    public static function client(Company $company, ?int $userId, string $title, string $body, array $rows = [], string $ref = '', array $attachments = [], bool $mail = true): void
     {
         $managers = User::withoutGlobalScopes()->where('company_id', $company->id)->where('is_active', true)->get()
             ->filter(fn ($u) => $u->id === $userId || $u->hasPermission('core.settings.manage'));
         rescue(fn () => AppNotification::send($company->id, $managers->pluck('id'), 'store', $title, $body, 'store', $ref), null, false);
+        if (! $mail) {
+            return; // notification dans l'application seulement
+        }
         $to = [];
         foreach ($managers as $u) {
             if ($u->email) {
@@ -172,8 +175,8 @@ class PlatformNotifier
             (string) $o->id, self::receipt($o));
     }
 
-    public static function grantedByAdmin(Company $c, string $what, ?string $until): void
+    public static function grantedByAdmin(Company $c, string $what, ?string $until, bool $mail = true): void
     {
-        self::client($c, null, '« '.$what.' » est activé', '« '.$what.' » vient d\'être activé pour '.$c->name.($until ? ' jusqu\'au '.$until : '').' par notre équipe. Il apparaît dans votre menu.', ['Produit' => $what, 'Valable' => $until ?: 'sans date de fin']);
+        self::client($c, null, '« '.$what.' » est activé', '« '.$what.' » vient d\'être activé pour '.$c->name.($until ? ' jusqu\'au '.$until : '').' par notre équipe. Il apparaît dans votre menu.', ['Produit' => $what, 'Valable' => $until ?: 'sans date de fin'], '', [], $mail);
     }
 }

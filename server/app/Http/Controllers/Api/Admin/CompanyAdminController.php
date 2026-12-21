@@ -55,6 +55,10 @@ class CompanyAdminController extends Controller
             'online_count' => $c->online_count,
             'trial_ends_at' => $c->trial_ends_at,
             'subscription_ends_at' => $c->subscription_ends_at,
+            // Modules activés au cas par cas : nombre et échéances proches (14 jours)
+            'manual_modules' => $c->moduleOverrides->where('enabled', true)->count(),
+            'expiring_modules' => $c->moduleOverrides->filter(fn ($o) => $o->enabled && $o->expires_at && $o->expires_at->isFuture() && $o->expires_at->lte(now()->addDays(14)))->count(),
+            'expired_modules' => $c->moduleOverrides->filter(fn ($o) => $o->enabled && $o->expires_at && $o->expires_at->isPast())->count(),
             'monthly' => $c->id === $editor || data_get($c->settings, 'store_demo') ? 0 : $billing->companyMonthly($c, $modules)['total'],
             'created_at' => $c->created_at,
         ])];
@@ -134,6 +138,8 @@ class CompanyAdminController extends Controller
             'key' => $m->key,
             'name' => $m->name,
             'category' => $m->category,
+            'description' => $m->description,
+            'depends' => array_values(array_diff($m->depends ?? [], ['core'])),
             'is_core' => $m->is_core,
             'available' => $m->is_available,
             'globally_active' => $m->is_active,
@@ -202,15 +208,20 @@ class CompanyAdminController extends Controller
     }
 
     /**
-     * Activation manuelle par l'éditeur : un module ou une formule pour N mois (0 = sans fin), sans paiement en ligne
-     * (geste commercial, paiement reçu en direct…). Trace dans les commandes, client prévenu par notification et e-mail.
+     * Activation manuelle par l'éditeur : un ou plusieurs modules, ou une formule, pour N mois (0 = sans fin), sans paiement
+     * en ligne (geste commercial, paiement reçu en direct…). Trace dans les commandes, client prévenu par notification et e-mail.
+     * Plusieurs modules : « keys » (et « amounts » par module) ; un seul e-mail récapitulatif au client.
      */
     public function grant(Request $request, int $id, ModuleRegistry $registry)
     {
         $company = Company::withoutGlobalScope('real')->findOrFail($id);
         $d = $request->validate([
             'type' => 'required|in:module,plan',
-            'key' => 'required_if:type,module|nullable|string|max:60',
+            'key' => 'required_without_all:keys,plan_id|nullable|string|max:60',
+            'keys' => 'nullable|array|min:1|max:80',
+            'keys.*' => 'string|max:60',
+            'amounts' => 'nullable|array',
+            'amounts.*' => 'nullable|numeric|min:0|max:100000000',
             'plan_id' => 'required_if:type,plan|nullable|integer|exists:plans,id',
             'months' => 'required|integer|min:0|max:120',
             'amount' => 'nullable|numeric|min:0|max:100000000',
@@ -221,42 +232,101 @@ class CompanyAdminController extends Controller
             'note' => 'nullable|string|max:300',
         ]);
         $months = (int) $d['months'];
-        $amount = ($d['payment_method'] ?? null) === 'free' ? 0.0 : round((float) ($d['amount'] ?? 0), 2);
+        $free = ($d['payment_method'] ?? null) === 'free';
+        $amount = $free ? 0.0 : round((float) ($d['amount'] ?? 0), 2);
         $method = $d['payment_method'] ?? ($amount > 0 ? 'cash' : 'free');
+        $receipt = $request->boolean('send_receipt', true);
+
         if ($d['type'] === 'plan') {
             $plan = Plan::findOrFail($d['plan_id']);
             $start = $company->plan_id === $plan->id && $company->subscription_ends_at?->isFuture() ? $company->subscription_ends_at->copy() : now();
             $end = $months > 0 ? $start->copy()->addMonthsNoOverflow($months) : null;
             $company->update(['plan_id' => $plan->id, 'status' => 'active', 'trial_ends_at' => null, 'subscription_ends_at' => $end]);
-            $key = 'plan:'.$plan->code;
-            $label = 'Formule '.$plan->name;
             $registry->flush();
             $registry->ensureSetup($company->fresh(), $plan->effectiveModules());
-        } else {
-            $module = Module::where('key', $d['key'])->firstOrFail();
-            abort_if($module->is_core, 422, 'Le module de base est toujours actif.');
-            $missing = array_diff($module->depends ?? [], $company->enabledModules());
-            if ($missing) {
-                return response()->json(['message' => 'Activez d\'abord : '.Module::whereIn('key', $missing)->pluck('name')->implode(', ')], 422);
+            $order = $this->grantOrder($company, 'plan:'.$plan->code, $months, $amount, $method, $start, $end, $d, $request);
+            $label = 'Formule '.$plan->name;
+            $this->grantNotify($company, $receipt, [$order], $label, $end);
+
+            return ['message' => $label.' activé pour '.$company->name.$this->until($end).($receipt ? '. Reçu envoyé au client.' : '.'), 'order' => ['id' => $order->id, 'number' => $order->number], 'modules' => $this->modules($id, $registry)['data'], 'company' => $company->fresh('plan')];
+        }
+
+        // Modules : dépendances d'abord (un module et ce dont il dépend peuvent être activés ensemble)
+        $keys = array_values(array_unique($d['keys'] ?? [$d['key']]));
+        $mods = Module::whereIn('key', $keys)->get()->keyBy('key');
+        if ($mods->count() !== count($keys)) {
+            return response()->json(['message' => 'Module inconnu : '.implode(', ', array_diff($keys, $mods->keys()->all()))], 422);
+        }
+        abort_if($mods->contains(fn ($m) => $m->is_core), 422, 'Le module de base est toujours actif.');
+        $ordered = [];
+        $visit = function (string $k) use (&$visit, &$ordered, $mods) {
+            if (isset($ordered[$k]) || ! $mods->has($k)) {
+                return;
             }
+            $ordered[$k] = false;
+            foreach ($mods[$k]->depends ?? [] as $dep) {
+                $visit($dep);
+            }
+            $ordered[$k] = true;
+        };
+        foreach ($keys as $k) {
+            $visit($k);
+        }
+        $orders = [];
+        $done = [];
+        $errors = [];
+        $end = null;
+        foreach (array_keys($ordered) as $k) {
+            $module = $mods[$k];
+            $missing = array_diff($module->depends ?? [], $company->enabledModules(), $done);
+            if ($missing) {
+                $errors[] = $module->name.' : activez d\'abord '.Module::whereIn('key', $missing)->pluck('name')->implode(', ');
+
+                continue;
+            }
+            $amt = $free ? 0.0 : (count($keys) > 1 ? round((float) ($d['amounts'][$k] ?? 0), 2) : $amount);
             $cm = CompanyModule::firstOrNew(['company_id' => $company->id, 'module_key' => $module->key]);
             $start = $cm->exists && $cm->enabled && $cm->expires_at?->isFuture() ? $cm->expires_at->copy() : now();
             $end = $months > 0 ? $start->copy()->addMonthsNoOverflow($months) : null;
             $cm->fill(['enabled' => true, 'expires_at' => $end, 'source' => 'purchase', 'billing' => $months === 0 ? 'one_time' : ($months % 12 === 0 ? 'yearly' : 'monthly')]);
             // Prix négocié gardé pour les renouvellements : prix mensuel de cette société
-            if ($request->boolean('keep_price') && $months > 0 && $amount > 0) {
-                $cm->price_override = round($amount / $months, 2);
+            if ($request->boolean('keep_price') && $months > 0 && $amt > 0) {
+                $cm->price_override = round($amt / $months, 2);
             }
             $cm->expiry_notice = null;
             $cm->save();
-            $key = $module->key;
-            $label = $module->name;
+            $done[] = $k;
             $registry->flush();
             if ($company->status !== 'license') {
-                $registry->ensureSetup($company->fresh(), [$key]);
+                $registry->ensureSetup($company->fresh(), [$k]);
             }
+            $orders[] = $this->grantOrder($company, $k, $months, $amt, $method, $start, $end, $d, $request);
         }
-        $order = \App\Models\ModuleOrder::create([
+        if (! $orders) {
+            return response()->json(['message' => implode("\n", $errors) ?: 'Aucun module activé.'], 422);
+        }
+        $labels = array_map(fn ($k) => $mods[$k]->name, $done);
+        $label = count($labels) === 1 ? $labels[0] : count($labels).' modules ('.implode(', ', $labels).')';
+        $this->grantNotify($company, $receipt, $orders, $label, $end);
+        $msg = $label.' activé'.(count($labels) > 1 ? 's' : '').' pour '.$company->name.$this->until($end).($receipt ? (count($orders) === 1 ? '. Reçu envoyé au client.' : '. Client prévenu.') : '.');
+        if ($errors) {
+            $msg .= ' Non activé : '.implode(' ; ', $errors).'.';
+        }
+        $first = $orders[0];
+
+        return ['message' => $msg, 'activated' => $done, 'errors' => $errors, 'order' => count($orders) === 1 ? ['id' => $first->id, 'number' => $first->number] : null,
+            'orders' => array_map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'module_key' => $o->module_key], $orders),
+            'modules' => $this->modules($id, $registry)['data'], 'company' => $company->fresh('plan')];
+    }
+
+    protected function until($end): string
+    {
+        return $end ? ' jusqu\'au '.$end->format('d/m/Y') : ' sans date de fin';
+    }
+
+    protected function grantOrder(Company $company, string $key, int $months, float $amount, string $method, $start, $end, array $d, Request $request): ModuleOrder
+    {
+        $order = ModuleOrder::create([
             'company_id' => $company->id, 'user_id' => null, 'module_key' => $key, 'billing' => $months === 0 ? 'one_time' : ($months % 12 === 0 ? 'yearly' : 'monthly'),
             'amount' => $amount, 'base_amount' => $amount, 'currency' => config('erp.defaults.currency', 'XOF'), 'status' => 'paid', 'paid_at' => now(),
             'payment_method' => $method, 'payer_reference' => $d['reference'] ?? null,
@@ -265,13 +335,18 @@ class CompanyAdminController extends Controller
         ]);
         $order->update(['number' => sprintf('MAN-%s-%05d', now()->format('Y'), $order->id)]);
         ActivityLog::record('admin.company.grant', $company, ['what' => $key, 'months' => $months, 'order' => $order->number]);
-        // Le client reçoit l'e-mail de confirmation avec le reçu PDF (sauf si l'éditeur ne le veut pas)
-        if ($request->boolean('send_receipt', true)) {
-            rescue(fn () => \App\Platform\PlatformNotifier::grantedWithReceipt($company, $order->fresh()), null, false);
-        } else {
-            rescue(fn () => \App\Platform\PlatformNotifier::grantedByAdmin($company, $label, $end?->format('d/m/Y')), null, false);
-        }
 
-        return ['message' => $label.' activé pour '.$company->name.($end ? ' jusqu\'au '.$end->format('d/m/Y') : ' sans date de fin').($request->boolean('send_receipt', true) ? '. Reçu envoyé au client.' : '.'), 'order' => ['id' => $order->id, 'number' => $order->number], 'modules' => $this->modules($id, $registry)['data'], 'company' => $company->fresh('plan')];
+        return $order;
+    }
+
+    /** Client prévenu : reçu PDF (une seule activation) ou un message récapitulatif (plusieurs, ou sans reçu). */
+    protected function grantNotify(Company $company, bool $receipt, array $orders, string $label, $end): void
+    {
+        if ($receipt && count($orders) === 1) {
+            rescue(fn () => \App\Platform\PlatformNotifier::grantedWithReceipt($company, $orders[0]->fresh()), null, false);
+        } else {
+            // Plusieurs modules : un seul message ; sans reçu demandé : notification dans l'application seulement
+            rescue(fn () => \App\Platform\PlatformNotifier::grantedByAdmin($company, $label, $end?->format('d/m/Y'), $receipt), null, false);
+        }
     }
 }

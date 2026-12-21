@@ -1,5 +1,12 @@
 # Notes de version
 
+## 0.99.126
+- Super admin › Sociétés et Installations : cochez plusieurs modules, choisissez la durée (1, 3, 6, 12, 24 mois, sans fin ou un nombre de mois au choix) et activez-les en une fois ; les montants sont répartis selon le prix catalogue, un seul message récapitulatif est envoyé au client.
+- Chaque module affiche sa validité (« Jusqu'au … », « … · N j » en orange sous 14 jours, « Expiré le … » en rouge) ; actions groupées « Fixer l'échéance » et « Désactiver ».
+- Filtres des modules : Tous, Actifs, Inactifs, Inclus dans la formule, Activés manuellement, Expirent sous 14 j, Expirés, par catégorie et recherche.
+- Fiche société repensée : en-tête avec statut, formule, échéances, modules actifs, facturation mensuelle, utilisateurs et alertes d'expiration.
+- Liste des sociétés : colonne Modules (activés à la main, bientôt expirés, expirés) et filtre correspondant.
+
 ## 0.99.125
 - Discussions : interface modernisée. En-tête allégé (un bouton « Nouvelle discussion », les autres actions dans « … »), recherche arrondie, filtres Toutes / Non lues / Personnes / Groupes en pastilles égales qui ne débordent plus, conversations en cartes avec survol et sélection, accueil illustré avec « Nouvelle discussion » et « Nouveau groupe ». Conversation : en-tête avec pastille en ligne et bouton « Réunion », bulles plus aérées (dégradé bleu pour vos messages, blanches pour les autres), séparateurs de jours, zone de saisie en pilule avec bouton envoyer / micro animé.
 
