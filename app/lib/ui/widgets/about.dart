@@ -7,6 +7,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 
+import 'version_footer.dart';
 import 'package:yomara_erp/core/safe_launch.dart';
 /// « À propos » : version, copyright, licence AGPL et lien vers le code source (article 13 de l'AGPL).
 Future<void> showYomaraAbout(BuildContext context) {
@@ -35,6 +36,14 @@ Future<void> showYomaraAbout(BuildContext context) {
         ]),
       ),
       actions: [
+        TextButton.icon(
+          onPressed: () {
+            Navigator.pop(ctx);
+            checkForUpdates(context);
+          },
+          icon: const Icon(Icons.system_update_alt, size: 18),
+          label: Text(tr('Mises à jour')),
+        ),
         TextButton.icon(
           onPressed: () => safeLaunchUrl(Uri.parse('https://www.gnu.org/licenses/agpl-3.0.html'), mode: LaunchMode.externalApplication),
           icon: const Icon(Icons.gavel_outlined, size: 18),

@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.99.129
+- Version du logiciel affichée en pied de menu (web, Windows, Mac, Android, iPhone), avec le numéro du correctif installé et la version du serveur si elle diffère ; aussi sur l'écran de connexion.
+- « Vérifier les mises à jour » (pied de menu, menu du profil sur téléphone, À propos) : nouvelle interface web à recharger, correctif de l'application téléchargé puis redémarrage, nouvelle application à installer (versions des boutiques) et, pour l'administrateur, nouvelle version du logiciel à installer sur le serveur.
+
 ## 0.99.128
 - YoMail : les grosses boîtes se chargent aussi sur téléphone et PC. Le premier chargement arrive par paquets d'environ 1,5 Mo (au lieu d'un bloc unique qui pouvait dépasser 8 Mo et le délai d'attente, d'où « Hors ligne ») ; les e-mails s'affichent au fil des paquets.
 - Réponses volumineuses du serveur compressées (gzip) : environ 5 fois moins de données à télécharger.

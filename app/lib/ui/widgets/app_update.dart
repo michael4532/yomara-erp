@@ -498,3 +498,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
     );
   }
 }
+
+/// Liens d'installation de la nouvelle application (Windows, Mac, Android…).
+Future<void> showAppDownloads(BuildContext context, {required String server, required Map<String, dynamic> apps}) =>
+    showDialog(context: context, builder: (_) => _AppDownloadDialog(server: server, apps: apps));

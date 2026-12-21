@@ -156,6 +156,7 @@ import '../core/local_db.dart';
 import 'widgets/common.dart';
 import 'widgets/nav_badges.dart';
 import '../i18n/i18n.dart';
+import 'widgets/version_footer.dart';
 import '../core/json.dart';
 
 class NavItem {
@@ -1268,10 +1269,10 @@ class _Sidebar extends StatelessWidget {
               if (onCustomizeBar != null)
                 _NavTile(item: NavItem('bottom_bar', tr('Barre du bas'), Icons.tune_rounded, (_) => const SizedBox()), selected: false, onTap: onCustomizeBar!),
               const _UserCard(),
-              // Mention de l'éditeur, toujours visible en pied de menu
+              // Mention de l'éditeur, version du logiciel et vérification des mises à jour, toujours en pied de menu
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
-                child: Text('© ${DateTime.now().year} Yomara Technologies', style: TextStyle(fontSize: 11, color: SbColors.muted), overflow: TextOverflow.ellipsis),
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
+                child: VersionFooter(color: SbColors.muted),
               ),
             ] else
               const Padding(padding: EdgeInsets.all(6), child: SyncBadge(compact: true)),
@@ -2254,6 +2255,15 @@ Future<void> _accountSheet(BuildContext context) => showAdaptiveSheet<void>(
           onTap: () {
             Navigator.pop(c);
             chooseAppearance(context);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.system_update_alt),
+          title: Text(tr('Vérifier les mises à jour')),
+          subtitle: Text(tr('Version ${AppConfig.appVersion}${platformLabel().isNotEmpty ? ' · ${platformLabel()}' : ''}')),
+          onTap: () {
+            Navigator.pop(c);
+            checkForUpdates(context);
           },
         ),
         ListTile(
