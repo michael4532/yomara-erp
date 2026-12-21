@@ -13,7 +13,12 @@
     @else
       <div style="font-size:48px">⏳</div>
       <h1>Paiement en cours de confirmation</h1>
-      <p class="muted">Le prestataire n'a pas encore confirmé. Cette page se met à jour automatiquement.</p>
+      @if (($tx->meta['push'] ?? false) && $tx->gateway?->driver === 'feexpay')
+        <p class="muted"><strong>Validez la demande de paiement sur votre téléphone</strong> (notification ou menu Mobile Money, puis votre code secret). Cette page se met à jour automatiquement.</p>
+        <a class="muted" href="{{ url('/payments/'.$tx->id.'/feexpay') }}">Rien reçu ? Changer de réseau ou de numéro</a>
+      @else
+        <p class="muted">Le prestataire n'a pas encore confirmé. Cette page se met à jour automatiquement.</p>
+      @endif
       <script>setTimeout(() => location.reload(), 5000)</script>
     @endif
     @if ($back)<a class="btn alt" style="text-align:center;text-decoration:none" href="{{ $back }}">Retour</a>@endif

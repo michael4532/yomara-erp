@@ -62,6 +62,8 @@ Route::middleware('throttle:public-pay')->group(function () {
     Route::post('pay/{token}/{gateway}', [\App\Http\Controllers\PublicPaymentController::class, 'start'])->whereNumber('gateway');
     Route::get('payments/{tx}/return', [\App\Http\Controllers\PublicPaymentController::class, 'back'])->whereUuid('tx');
     Route::get('payments/{tx}/kkiapay', [\App\Http\Controllers\PublicPaymentController::class, 'kkiapay'])->whereUuid('tx');
+    Route::get('payments/{tx}/feexpay', [\App\Http\Controllers\PublicPaymentController::class, 'feexpay'])->whereUuid('tx');
+    Route::post('payments/{tx}/feexpay', [\App\Http\Controllers\PublicPaymentController::class, 'feexpayStart'])->whereUuid('tx');
 });
 
 // Sauvegardes : retour de connexion Google Drive / Dropbox, téléchargement d'une archive (lien signé)

@@ -98,6 +98,59 @@ class PublicPaymentController extends Controller
         return view('pay.kkiapay', ['tx' => $tx, 'key' => $gw->publicKey(), 'sandbox' => $tx->gateway->mode === 'test', 'meta' => (array) $tx->meta]);
     }
 
+    /** FeexPay : choix du pays, du réseau et du numéro (la clé API reste sur le serveur). */
+    public function feexpay(string $tx)
+    {
+        $tx = PaymentTransaction::with('gateway')->findOrFail($tx);
+        abort_unless($tx->gateway?->driver === 'feexpay', 404);
+        if ($tx->status !== 'pending') {
+            return redirect('/payments/'.$tx->id.'/return');
+        }
+        $gw = \App\Payments\GatewayRegistry::make($tx->gateway);
+
+        return view('pay.feexpay', ['tx' => $tx, 'networks' => \App\Payments\Gateways\FeexPay::NETWORKS, 'country' => $gw->defaultCountry(), 'cards' => $gw->cards(),
+            'meta' => (array) $tx->meta, 'sandbox' => $tx->gateway->mode === 'test', 'error' => session('error')]);
+    }
+
+    public function feexpayStart(Request $request, string $tx)
+    {
+        $tx = PaymentTransaction::with('gateway')->findOrFail($tx);
+        abort_unless($tx->gateway?->driver === 'feexpay', 404);
+        if ($tx->status !== 'pending') {
+            return redirect('/payments/'.$tx->id.'/return');
+        }
+        $d = $request->validate([
+            'country' => 'required|string|size:2', 'network' => 'required|string|max:30', 'phone' => 'required|string|max:30',
+            'name' => 'nullable|string|max:120', 'email' => 'nullable|email|max:160', 'city' => 'nullable|string|max:80',
+        ]);
+        /** @var \App\Payments\Gateways\FeexPay $gw */
+        $gw = \App\Payments\GatewayRegistry::make($tx->gateway);
+        $meta = (array) $tx->meta;
+        try {
+            if ($d['network'] === 'card') {
+                if (! $gw->cards() || empty($d['email']) || empty($d['name']) || empty($d['city'])) {
+                    throw new PaymentException('Pour payer par carte, indiquez vos nom, e-mail et ville.');
+                }
+                $r = $gw->requestCard($tx, $d + ['description' => $meta['description'] ?? '']);
+            } else {
+                $r = $gw->requestToPay($tx, strtoupper($d['country']), $d['network'], $d['phone'],
+                    ['name' => $d['name'] ?? ($meta['name'] ?? ''), 'email' => $d['email'] ?? ($meta['email'] ?? null), 'description' => $meta['description'] ?? '']);
+            }
+        } catch (PaymentException $e) {
+            return redirect('/payments/'.$tx->id.'/feexpay')->withInput()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect('/payments/'.$tx->id.'/feexpay')->withInput()->with('error', 'FeexPay est momentanément injoignable : réessayez dans un instant.');
+        }
+        // Nouvelle demande (autre réseau, nouvel essai) : la référence FeexPay remplace la précédente
+        // (les références précédentes restent vérifiées : un premier essai validé en retard n'est pas perdu)
+        $refs = array_values(array_unique(array_filter(array_merge((array) ($meta['refs'] ?? []), [$tx->reference]))));
+        $tx->update(['reference' => $r['reference'], 'meta' => array_merge($meta, ['network' => $d['network'], 'push' => $r['payment_url'] === null, 'refs' => array_slice($refs, -5)])]);
+
+        return $r['payment_url'] ? redirect()->away($r['payment_url']) : redirect('/payments/'.$tx->id.'/return?attente=1');
+    }
+
     /** KKiaPay : identifiant de transaction reçu au retour du widget ou par notification (jamais réutilisable pour un autre paiement). */
     protected function attachKkiapay(PaymentTransaction $tx, $transactionId): void
     {
@@ -152,6 +205,12 @@ class PublicPaymentController extends Controller
         }
         if (! $tx && is_string($sessionId) && $sessionId !== '') {
             $tx = PaymentTransaction::with('gateway')->where('reference', $sessionId)->first();
+        }
+        if (! $tx && $driver === 'feexpay' && is_string($r = $request->input('reference')) && $r !== '') {
+            $tx = PaymentTransaction::with('gateway')->where('reference', $r)->first();
+        }
+        if (! $tx && $driver === 'feexpay' && is_string($p = $request->input('callback_info')) && \Illuminate\Support\Str::isUuid($p)) {
+            $tx = PaymentTransaction::with('gateway')->find($p);
         }
         if (! $tx && $driver === 'kkiapay' && is_string($p = $request->input('partnerId')) && \Illuminate\Support\Str::isUuid($p)) {
             $tx = PaymentTransaction::with('gateway')->find($p);

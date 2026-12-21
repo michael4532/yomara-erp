@@ -28,6 +28,12 @@ class GatewayRegistry
             'fields' => ['secret_key' => 'Clé secrète (sk_…)'],
             'docs' => 'https://docs.fedapay.com',
         ],
+        'feexpay' => [
+            'label' => 'FeexPay', 'online' => true, 'class' => Gateways\FeexPay::class,
+            'channels' => 'MTN, Orange, Wave, Moov, Djamo, Celtiis, T-Money, Flooz, Free ; cartes bancaires (après validation KYB)', 'countries' => 'CI, BJ, TG, SN, BF, CG',
+            'fields' => ['shop_id' => 'Identifiant de la boutique (menu Développeurs)', 'api_key' => 'Clé API (fp_…)', 'country' => 'Pays proposé en premier (CI, BJ, TG, SN, BF, CG)', 'cards' => 'Cartes bancaires activées ? (oui / non)'],
+            'docs' => 'https://docs.feexpay.me',
+        ],
         'wave' => [
             'label' => 'Wave', 'online' => true, 'class' => Gateways\Wave::class,
             'channels' => 'Wave', 'countries' => 'CI, SN, ML, BF, UG, GM',
@@ -117,6 +123,7 @@ class GatewayRegistry
         'moneroo' => 'payment.success',
         'notchpay' => 'payment.complete',
         'kkiapay' => 'transaction.success',
+        'feexpay' => 'Paiement réussi (SUCCESSFUL)',
     ];
 
     public static function meta(string $driver): array

@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.99.130
+- Nouveau moyen de paiement FeexPay : Mobile Money en Côte d'Ivoire (MTN, Orange, Wave, Moov, Djamo), au Bénin, au Togo, au Sénégal, au Burkina Faso et au Congo, et cartes bancaires (après validation KYB chez FeexPay). Le payeur choisit son pays, son réseau et son numéro ; MTN et Moov envoient la demande sur le téléphone, Wave et Orange ouvrent la page de l'opérateur. Statut toujours revérifié auprès de FeexPay ; un premier essai validé en retard est rattrapé.
+- « Vérifier les mises à jour » interroge tout de suite le serveur de diffusion.
+
 ## 0.99.129
 - Version du logiciel affichée en pied de menu (web, Windows, Mac, Android, iPhone), avec le numéro du correctif installé et la version du serveur si elle diffère ; aussi sur l'écran de connexion.
 - « Vérifier les mises à jour » (pied de menu, menu du profil sur téléphone, À propos) : nouvelle interface web à recharger, correctif de l'application téléchargé puis redémarrage, nouvelle application à installer (versions des boutiques) et, pour l'administrateur, nouvelle version du logiciel à installer sur le serveur.
