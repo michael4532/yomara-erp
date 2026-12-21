@@ -202,7 +202,8 @@ class _CheckDialogState extends State<_CheckDialog> {
     if (admin) {
       _stepTo('Recherche d\'une nouvelle version du logiciel…');
       try {
-        final st = Map<String, dynamic>.from(await s.api.get('system/update/status'));
+        // force : interroge tout de suite le serveur de diffusion (sinon réponse gardée jusqu'à 3 h)
+        final st = Map<String, dynamic>.from(await s.api.get('system/update/status', query: {'force': '1'}));
         final latest = st['latest'] is Map ? asMap(st['latest']) : null;
         if (st['available'] == true && latest != null) {
           _add(_Line(_Kind.action, 'Yomara ERP ${latest['version']} disponible pour le serveur', 'Version installée : ${st['current'] ?? server}. L\'assistant sauvegarde avant d\'installer et revient en arrière en cas de problème.',
