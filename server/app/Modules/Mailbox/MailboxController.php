@@ -158,6 +158,12 @@ class MailboxController extends Controller
         $rows = $q->orderBy('updated_at')->orderBy('id')->limit($limit)->get();
         $out = [];
         $deleted = [];
+        // Paquets d'environ 1,5 Mo au plus : une boîte chargée (gros e-mails HTML) ne doit pas dépasser le délai
+        // d'un téléphone en 4G ; le reste suit au paquet suivant (« more »)
+        $budget = 1_500_000;
+        $size = 0;
+        $last = null;
+        $cut = false;
         foreach ($rows as $m) {
             if ($m->deleted_at) {
                 $deleted[] = $m->id;
@@ -167,12 +173,18 @@ class MailboxController extends Controller
                     $row['html'] = null;
                     $row['body_loaded'] = false;
                 }
+                $len = strlen((string) $row['html']) + strlen((string) ($row['text'] ?? '')) + 2000;
+                if ($out && $size + $len > $budget) {
+                    $cut = true;
+                    break;
+                }
+                $size += $len;
                 $out[] = $row;
             }
+            $last = $m;
         }
-        $last = $rows->last();
 
-        return ['data' => $out, 'deleted' => $deleted, 'cursor' => $last ? $last->updated_at->format('Y-m-d H:i:s').'|'.$last->id : $r->query('since', ''), 'more' => $rows->count() === $limit];
+        return ['data' => $out, 'deleted' => $deleted, 'cursor' => $last ? $last->updated_at->format('Y-m-d H:i:s').'|'.$last->id : $r->query('since', ''), 'more' => $cut || $rows->count() === $limit];
     }
 
     public function messages(Request $r)

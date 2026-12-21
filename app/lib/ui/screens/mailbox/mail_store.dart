@@ -165,8 +165,9 @@ class MailStore extends ChangeNotifier {
       final firstLoad = _messages.isEmpty;
       final inboxIds = {for (final f in folders.where((f) => f['role'] == 'inbox')) f['id']};
       final fresh = <Map<String, dynamic>>[];
-      for (var i = 0; i < 20; i++) {
-        final r = await api.get('mailbox/changes', query: {'since': cursor, 'limit': '200'});
+      for (var i = 0; i < 60; i++) {
+        // Paquets plafonnés côté serveur (~1,5 Mo) et délai large : une grosse boîte se charge aussi en 4G
+        final r = await api.getLong('mailbox/changes', query: {'since': cursor, 'limit': '100'}, timeout: const Duration(seconds: 60));
         final rows = [for (final m in (r['data'] as List)) asMap(m)];
         final put = <String, String>{};
         for (final m in rows) {
@@ -182,6 +183,10 @@ class MailStore extends ChangeNotifier {
         await _box?.deleteAll(del.map((e) => '$e'));
         cursor = '${r['cursor'] ?? cursor}';
         await _put('mb_cursor', cursor);
+        // Affichage au fil des paquets : les premiers e-mails apparaissent sans attendre toute la boîte
+        loading = false;
+        revision++;
+        notifyListeners();
         if (r['more'] != true) break;
       }
       // messages de dossiers ou comptes disparus

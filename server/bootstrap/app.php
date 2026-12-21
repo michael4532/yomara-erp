@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Pas de page de connexion Laravel : un invité reçoit un 401 JSON (API) ou est renvoyé vers l'application
         $middleware->redirectGuestsTo(fn ($request) => $request->is('api/*') ? null : url('/app/'));
         $middleware->api(append: [\App\Http\Middleware\ApiKeyScope::class, \App\Http\Middleware\SetLocale::class, \App\Http\Middleware\Idempotency::class]);
+        $middleware->api(prepend: [\App\Http\Middleware\CompressJson::class]); // en dernier sur la réponse : rien ne la relit après
         $middleware->alias([
             'installed' => \App\Http\Middleware\EnsureInstalled::class,
             'tenant' => \App\Http\Middleware\SetTenant::class,

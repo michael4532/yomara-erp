@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.99.128
+- YoMail : les grosses boîtes se chargent aussi sur téléphone et PC. Le premier chargement arrive par paquets d'environ 1,5 Mo (au lieu d'un bloc unique qui pouvait dépasser 8 Mo et le délai d'attente, d'où « Hors ligne ») ; les e-mails s'affichent au fil des paquets.
+- Réponses volumineuses du serveur compressées (gzip) : environ 5 fois moins de données à télécharger.
+
 ## 0.99.127
 - Fin des « Too Many Attempts » pendant la configuration : chaque action limitée a désormais son propre compteur (avant, l'enregistrement des notifications, le profil, la licence… épuisaient la limite d'autres actions comme « Renvoyer l'e-mail de bienvenue »). Message en français avec le délai d'attente.
 - YoMail (applications Windows et mobile) : si la copie locale est vide ou illisible, la boîte est rechargée entièrement depuis le serveur ; une erreur de lecture s'affiche telle quelle au lieu de « Hors ligne ».
