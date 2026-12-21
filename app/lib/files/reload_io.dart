@@ -31,11 +31,15 @@ Future<bool> restartApp({Future<void> Function()? beforeExit}) async {
       // PowerShell (et non « cmd /c start "" … ») : les guillemets passés par Dart y sont compris, cmd les
       // recevait échappés et Windows cherchait « \\ » (« Impossible de trouver '\\' »)
       final path = exe.replaceAll("'", "''");
-      await Process.start(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', "Start-Sleep -Seconds 2; Start-Process -FilePath '$path'"],
-        mode: ProcessStartMode.detached,
-      );
+      // Version Microsoft Store (paquet MSIX, installé dans WindowsApps) : l'exécutable ne se lance pas
+      // directement, on relance l'application par son identifiant de paquet.
+      final store = exe.toLowerCase().contains(r'\windowsapps\');
+      final cmd = store
+          ? "Start-Sleep -Seconds 2; \$p = Get-AppxPackage -Name 'MichaelTANON.YomaraERP' | Select-Object -First 1; "
+                "if (\$p) { \$id = (Get-AppxPackageManifest \$p).Package.Applications.Application | Select-Object -First 1 -ExpandProperty Id; "
+                "Start-Process ('shell:AppsFolder\\' + \$p.PackageFamilyName + '!' + \$id) } else { Start-Process -FilePath '$path' }"
+          : "Start-Sleep -Seconds 2; Start-Process -FilePath '$path'";
+      await Process.start('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', cmd], mode: ProcessStartMode.detached);
     } else if (Platform.isMacOS && exe.contains('.app/')) {
       final app = exe.substring(0, exe.indexOf('.app/') + 4);
       await Process.start('/bin/sh', ['-c', 'sleep 2; open -n "\$0"', app], mode: ProcessStartMode.detached);
