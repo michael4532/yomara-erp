@@ -79,9 +79,17 @@ class MailStore extends ChangeNotifier {
   Future<void> init() async {
     if (LocalDb.isOpen) {
       _box = await LocalDb.extraBox('mailbox');
-      for (final v in _box!.values) {
-        final m = Map<String, dynamic>.from(jsonDecode(v));
-        _messages[m['id'] as int] = m;
+      try {
+        for (final v in _box!.values) {
+          final m = Map<String, dynamic>.from(jsonDecode(v));
+          _messages[(m['id'] as num).toInt()] = m;
+        }
+      } catch (e) {
+        // Copie locale illisible : effacée, la boîte est rechargée depuis le serveur
+        debugPrint('YoMail cache: $e');
+        _messages.clear();
+        await _box!.clear();
+        await _put('mb_cursor', '');
       }
       final idx = _state('mb_index');
       if (idx is String) _applyIndex(Map<String, dynamic>.from(jsonDecode(idx)));
@@ -152,7 +160,8 @@ class MailStore extends ChangeNotifier {
       final d = asMap(idx['data']);
       _applyIndex(d);
       await _put('mb_index', jsonEncode(d));
-      var cursor = (_state('mb_cursor') as String?) ?? '';
+      // Copie locale vide (premier chargement interrompu, cache effacé) : on repart de zéro au lieu de ne demander que les nouveautés
+      var cursor = _messages.isEmpty ? '' : ((_state('mb_cursor') as String?) ?? '');
       final firstLoad = _messages.isEmpty;
       final inboxIds = {for (final f in folders.where((f) => f['role'] == 'inbox')) f['id']};
       final fresh = <Map<String, dynamic>>[];
@@ -162,10 +171,10 @@ class MailStore extends ChangeNotifier {
         final put = <String, String>{};
         for (final m in rows) {
           if (!firstLoad && !_messages.containsKey(m['id']) && m['seen'] != true && inboxIds.contains(m['folder_id'])) fresh.add(m);
-          _messages[m['id'] as int] = m;
+          _messages[(m['id'] as num).toInt()] = m;
           put['${m['id']}'] = jsonEncode(m);
         }
-        final del = [for (final x in (r['deleted'] as List? ?? const [])) x as int];
+        final del = [for (final x in (r['deleted'] as List? ?? const [])) (x as num).toInt()];
         for (final id in del) {
           _messages.remove(id);
         }
@@ -192,8 +201,11 @@ class MailStore extends ChangeNotifier {
       } else {
         error = e.detail;
       }
-    } catch (e) {
-      offline = true;
+    } catch (e, st) {
+      // Erreur de lecture (donnée inattendue, copie locale abîmée…) : affichée telle quelle, pas déguisée en « Hors ligne »
+      debugPrint('YoMail refresh: $e\n$st');
+      offline = false;
+      error = 'Lecture de la boîte impossible : $e';
     } finally {
       loading = false;
       syncing = false;
