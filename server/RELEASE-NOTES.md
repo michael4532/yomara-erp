@@ -1,5 +1,12 @@
 # Notes de version
 
+## 0.99.131
+- « Discussions d'équipe » devient YoChat, avec une interface propre à Yomara (bandeau nuit, collègues en ligne, bulles dégradées, zone de saisie flottante). WhatsApp Business et WhatsApp Web adoptent le même style.
+- YoChat : glisser-déposer de fichiers dans la conversation, aperçu avant envoi et commentaire sur chaque fichier (comme WhatsApp) ; modification d'un message envoyé et du commentaire d'un fichier.
+- Profil : photo, présentation, e-mail de contact et liens sociaux (LinkedIn, Facebook, Instagram, X, TikTok, YouTube, WhatsApp, site web), visibles par les collègues sur leur fiche.
+- Documents : glisser-déposer des fichiers dans un dossier, panneau d'envoi avec la progression de chaque fichier (comme Google Drive), bouton « Actualiser », interface modernisée.
+- Documents : partage façon Google Drive. Partagez un document avec des collègues en lecteur ou en éditeur (ils sont prévenus et le retrouvent dans « Partagés avec moi »), et choisissez l'accès général : restreint, ou toute personne disposant du lien (durée, mot de passe et nombre de téléchargements en option).
+
 ## 0.99.130
 - Nouveau moyen de paiement FeexPay : Mobile Money en Côte d'Ivoire (MTN, Orange, Wave, Moov, Djamo), au Bénin, au Togo, au Sénégal, au Burkina Faso et au Congo, et cartes bancaires (après validation KYB chez FeexPay). Le payeur choisit son pays, son réseau et son numéro ; MTN et Moov envoient la demande sur le téléphone, Wave et Orange ouvrent la page de l'opérateur. Statut toujours revérifié auprès de FeexPay ; un premier essai validé en retard est rattrapé.
 - « Vérifier les mises à jour » interroge tout de suite le serveur de diffusion.

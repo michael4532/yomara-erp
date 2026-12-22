@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -13,14 +14,16 @@ import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/voice/voice.dart';
-import '../widgets/my_profile.dart' show PersonAvatar;
+import '../widgets/my_profile.dart' show PersonAvatar, showMyProfile;
+import '../widgets/yo_chat_kit.dart';
+import '../widgets/file_drop.dart';
 import 'chat_wallpaper.dart';
 import 'chat_files.dart';
 import 'xchat_screen.dart' show openExternalChat, refreshExternalUnread, xchatUnread;
 import 'visio_screen.dart' show openVisioRoom;
 import '../../core/paste/paste_files.dart';
 
-/// Discussions d'équipe : la messagerie interne de l'entreprise (conversations privées et groupes).
+/// YoChat : la messagerie interne de l'entreprise (conversations privées et groupes).
 
 /// Conversation à ouvrir à l'arrivée sur l'écran (depuis la bulle flottante ou une notification).
 final chatOpenRequest = ValueNotifier<String?>(null);
@@ -170,6 +173,7 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
   String _q = '';
   String? _open;
   Timer? _poll;
+  List<Map<String, dynamic>> _people = [];
 
   @override
   void initState() {
@@ -178,16 +182,37 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
     chatOpenRequest.value = null;
     chatOpenRequest.addListener(_onRequest);
     _load();
+    _loadPeople();
     ChatLive.acquire(context.read<Session>());
     ChatLive.rev.addListener(_onLive);
     _poll = Timer.periodic(const Duration(seconds: 60), (_) {
       _load(quiet: true); // filet de sécurité
+      _loadPeople();
       refreshExternalUnread(context);
     });
     refreshExternalUnread(context);
   }
 
   void _onLive() => _load(quiet: true);
+
+  Future<void> _loadPeople() async {
+    try {
+      final r = await context.read<Session>().api.get('discussions/people');
+      if (mounted) setState(() => _people = [for (final p in (r['data'] as List? ?? const [])) asMap(p)]);
+    } catch (_) {}
+  }
+
+  /// Ouvre (ou crée) la conversation privée avec une personne.
+  Future<void> _talkTo(Map<String, dynamic> p) async {
+    try {
+      final r = await context.read<Session>().api.post('discussions/conversations', {'type': 'direct', 'user_id': p['id']});
+      await _load(quiet: true);
+      final id = '${asMap(r['data'])['id'] ?? ''}';
+      if (id.isNotEmpty && mounted) _select(id);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -260,33 +285,54 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
       if (q.isNotEmpty && !'${c['name']} ${(c['members'] as List? ?? []).map((m) => (m as Map)['name']).join(' ')}'.toLowerCase().contains(q)) return false;
       return true;
     }).toList();
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final unreadCount = _convs.where((c) => toDouble(c['unread']) > 0).length;
+    final session = context.watch<Session>();
+    final online = _people.where((p) => p['online'] == true).toList();
     final list = Container(
-      color: dark ? Theme.of(context).colorScheme.surface : Colors.white,
+      decoration: const BoxDecoration(gradient: YoChatColors.railGradient),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 10, 4),
+            padding: const EdgeInsets.fromLTRB(16, 16, 10, 6),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    tr('Discussions'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.4),
+                // Mon profil : photo, présentation, liens sociaux
+                Tooltip(
+                  message: tr('Mon profil YoChat'),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () async {
+                      await showMyProfile(context);
+                      if (mounted) setState(() {});
+                    },
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      YoRingAvatar(name: '${session.user['name'] ?? ''}', url: session.user['avatar_url'] as String?, size: 40, ring: YoChatColors.yellow),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(color: YoChatColors.yellow, shape: BoxShape.circle),
+                          child: const Icon(Icons.edit, size: 10, color: YoChatColors.night),
+                        ),
+                      ),
+                    ]),
                   ),
                 ),
+                const SizedBox(width: 12),
+                const Expanded(child: Align(alignment: Alignment.centerLeft, child: YoWordmark(size: 19))),
                 ValueListenableBuilder<int>(
                   valueListenable: xchatUnread,
                   builder: (_, n, _) => PopupMenuButton<String>(
                     tooltip: tr('Plus'),
                     position: PopupMenuPosition.under,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    icon: Badge(isLabelVisible: n > 0, label: Text('$n'), child: const Icon(Icons.more_horiz)),
+                    icon: Badge(isLabelVisible: n > 0, label: Text('$n'), child: const Icon(Icons.more_horiz, color: Colors.white)),
                     onSelected: (v) async {
                       switch (v) {
+                        case 'profile':
+                          await showMyProfile(context);
+                          if (mounted) setState(() {});
                         case 'group':
                           _new(group: true);
                         case 'external':
@@ -299,6 +345,7 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
                       }
                     },
                     itemBuilder: (_) => [
+                      _menuItem('profile', Icons.account_circle_outlined, 'Mon profil (photo, liens sociaux)'),
                       _menuItem('group', Icons.group_add_outlined, 'Nouveau groupe'),
                       _menuItem('external', Icons.business_outlined, n > 0 ? 'Autres entreprises ($n)' : 'Autres entreprises'),
                       _menuItem('files', Icons.folder_shared_outlined, 'Fichiers partagés'),
@@ -306,45 +353,54 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 2),
                 Tooltip(
                   message: tr('Nouvelle discussion'),
-                  child: FilledButton(
-                    onPressed: () => _new(),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(40, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: InkWell(
+                    onTap: () => _new(),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: YoChatColors.yellow, borderRadius: BorderRadius.circular(14)),
+                      child: const Icon(Icons.edit_square, size: 20, color: YoChatColors.night),
                     ),
-                    child: const Icon(Icons.edit_square, size: 20),
                   ),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-            child: TextField(
-              decoration: InputDecoration(
-                isDense: true,
-                filled: true,
-                fillColor: dark ? Colors.white.withValues(alpha: .06) : const Color(0xFFF1F4F9),
-                prefixIcon: const Icon(Icons.search, size: 20),
-                hintText: tr('Rechercher'),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: YColors.blue, width: 1.4),
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 11),
+          Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: YoGlassSearch(onChanged: (v) => setState(() => _q = v))),
+          // Collègues en ligne : un geste pour leur écrire
+          if (online.isNotEmpty)
+            SizedBox(
+              height: 86,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                children: [
+                  for (final p in online)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _talkTo(p),
+                        onLongPress: () => showPersonCard(context, p, onMessage: () => _talkTo(p)),
+                        child: SizedBox(
+                          width: 54,
+                          child: Column(children: [
+                            YoRingAvatar(name: '${p['name']}', url: p['avatar_url'] as String?, size: 48, online: true, ring: YoChatColors.online),
+                            const SizedBox(height: 4),
+                            Text('${p['name']}'.split(' ').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              onChanged: (v) => setState(() => _q = v),
             ),
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-            child: _Segments(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+            child: YoGlassChips(
               value: _filter,
               items: {'all': tr('Toutes'), 'unread': tr('Non lues'), 'direct': tr('Personnes'), 'group': tr('Groupes')},
               counts: {'unread': unreadCount},
@@ -353,24 +409,28 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: CircularProgressIndicator(color: YoChatColors.yellow))
                 : rows.isEmpty
                 ? ListView(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(28),
                     children: [
-                      EmptyState(
-                        icon: Icons.forum_outlined,
-                        title: tr(_convs.isEmpty ? 'Discutez avec votre équipe' : 'Aucune conversation'),
-                        message: tr(
+                      const Icon(Icons.forum_rounded, size: 54, color: YoChatColors.yellow),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr(_convs.isEmpty ? 'Discutez avec votre équipe' : 'Aucune conversation'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        tr(
                           _convs.isEmpty
-                              ? 'Écrivez à un collègue ou créez un groupe (service, projet, événement) : messages, vocaux, photos, fichiers et réunions vidéo, sans quitter l\'ERP.'
+                              ? 'Écrivez à un collègue ou créez un groupe : messages, vocaux, photos, fichiers et réunions vidéo, sans quitter l\'ERP.'
                               : 'Changez de filtre ou de recherche.',
                         ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: YoChatColors.soft),
                       ),
-                      if (_convs.isEmpty)
-                        Center(
-                          child: FilledButton.icon(onPressed: _new, icon: const Icon(Icons.edit_square), label: Text(tr('Nouvelle discussion'))),
-                        ),
                     ],
                   )
                 : RefreshIndicator(
@@ -388,8 +448,7 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
     if (!wide) return list;
     return Row(
       children: [
-        SizedBox(width: 360, child: list),
-        VerticalDivider(width: 1, color: Theme.of(context).brightness == Brightness.dark ? null : YColors.line),
+        SizedBox(width: 370, child: list),
         Expanded(
           child: _open == null ? _Welcome(onNew: () => _new(), onGroup: () => _new(group: true)) : _ConversationView(key: ValueKey(_open), id: _open!, convs: () => _convs, onChanged: _load),
         ),
@@ -409,69 +468,6 @@ class _DiscussionsScreenState extends State<DiscussionsScreen> {
   );
 }
 
-/// Sélecteur à pastilles égales (Toutes, Non lues, Personnes, Groupes), avec compteur.
-class _Segments extends StatelessWidget {
-  const _Segments({required this.value, required this.items, required this.onChanged, this.counts = const {}});
-
-  final String value;
-  final Map<String, String> items;
-  final Map<String, int> counts;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: dark ? Colors.white.withValues(alpha: .06) : const Color(0xFFF1F4F9), borderRadius: BorderRadius.circular(12)),
-      child: Row(
-        children: [
-          for (final e in items.entries)
-            Expanded(
-              child: GestureDetector(
-                onTap: () => onChanged(e.key),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(vertical: 7),
-                  decoration: BoxDecoration(
-                    color: value == e.key ? (dark ? Theme.of(context).colorScheme.surfaceContainerHighest : Colors.white) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(9),
-                    boxShadow: value == e.key && !dark ? [BoxShadow(color: Colors.black.withValues(alpha: .07), blurRadius: 6, offset: const Offset(0, 1))] : null,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          e.value,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, fontWeight: value == e.key ? FontWeight.w700 : FontWeight.w500, color: value == e.key ? null : Theme.of(context).hintColor),
-                        ),
-                      ),
-                      if ((counts[e.key] ?? 0) > 0) ...[
-                        const SizedBox(width: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(color: YColors.blue, borderRadius: BorderRadius.circular(8)),
-                          child: Text(
-                            '${counts[e.key]}',
-                            style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Une conversation de la liste : avatar, nom, heure, aperçu, non lus.
 class _ConvTile extends StatefulWidget {
   const _ConvTile({required this.c, required this.selected, required this.me, required this.onTap});
 
@@ -490,13 +486,13 @@ class _ConvTileState extends State<_ConvTile> {
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
-    final hint = Theme.of(context).hintColor;
     final unread = toDouble(c['unread']).toInt();
     final last = asMap(c['last']);
     final mine = last['user_id'] != null && toDouble(last['user_id']).toInt() == widget.me;
     final who = c['type'] == 'group' && last['user_name'] != null && !mine ? '${'${last['user_name']}'.split(' ').first} : ' : (mine ? 'Vous : ' : '');
     final muted = c['muted'] == true;
-    final bg = widget.selected ? YColors.blue.withValues(alpha: .10) : (_hover ? hint.withValues(alpha: .06) : Colors.transparent);
+    final group = c['type'] == 'group';
+    final sel = widget.selected;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -504,13 +500,25 @@ class _ConvTileState extends State<_ConvTile> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          margin: const EdgeInsets.symmetric(vertical: 1),
+          duration: const Duration(milliseconds: 140),
+          margin: const EdgeInsets.symmetric(vertical: 2),
           padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+            color: sel ? Colors.white.withValues(alpha: .12) : (_hover ? Colors.white.withValues(alpha: .06) : Colors.transparent),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: sel ? YoChatColors.yellow.withValues(alpha: .7) : Colors.transparent),
+          ),
           child: Row(
             children: [
-              _Avatar(c, size: 46),
+              YoRingAvatar(
+                name: '${c['name'] ?? '?'}',
+                url: c['avatar_url'] as String?,
+                size: 50,
+                online: c['online'] == true,
+                group: group,
+                color: c['color'] == null ? null : _hex(c['color']),
+                ring: unread > 0 && !muted ? YoChatColors.yellow : null,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -521,20 +529,20 @@ class _ConvTileState extends State<_ConvTile> {
                         if (c['pinned'] == true)
                           const Padding(
                             padding: EdgeInsets.only(right: 4),
-                            child: Icon(Icons.push_pin, size: 13, color: YColors.muted),
+                            child: Icon(Icons.push_pin, size: 13, color: YoChatColors.soft),
                           ),
                         Expanded(
                           child: Text(
                             '${c['name']}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14.5, fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w600),
+                            style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w600),
                           ),
                         ),
                         const SizedBox(width: 6),
                         Text(
                           tr(_listTime(c['last_at'])),
-                          style: TextStyle(fontSize: 11.5, color: unread > 0 && !muted ? YColors.blue : hint, fontWeight: unread > 0 ? FontWeight.w700 : null),
+                          style: TextStyle(fontSize: 11.5, color: unread > 0 && !muted ? YoChatColors.yellow : YoChatColors.soft, fontWeight: unread > 0 ? FontWeight.w700 : null),
                         ),
                       ],
                     ),
@@ -543,27 +551,27 @@ class _ConvTileState extends State<_ConvTile> {
                       children: [
                         Expanded(
                           child: Text(
-                            last.isEmpty ? tr(c['type'] == 'group' ? '${(c['members'] as List? ?? []).length} membres' : 'Nouvelle conversation') : '${tr(who)}${last['text'] ?? ''}',
+                            last.isEmpty ? tr(group ? '${(c['members'] as List? ?? []).length} membres' : 'Nouvelle conversation') : '${tr(who)}${last['text'] ?? ''}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13, color: unread > 0 ? Theme.of(context).colorScheme.onSurface : hint, fontWeight: unread > 0 ? FontWeight.w600 : null),
+                            style: TextStyle(fontSize: 13, color: unread > 0 ? Colors.white : YoChatColors.soft, fontWeight: unread > 0 ? FontWeight.w600 : null),
                           ),
                         ),
                         if (muted)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 4),
-                            child: Icon(Icons.notifications_off_outlined, size: 14, color: hint),
+                          const Padding(
+                            padding: EdgeInsets.only(left: 4),
+                            child: Icon(Icons.notifications_off_outlined, size: 14, color: YoChatColors.soft),
                           ),
                         if (unread > 0)
                           Container(
                             margin: const EdgeInsets.only(left: 6),
                             constraints: const BoxConstraints(minWidth: 20),
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(color: muted ? YColors.muted : YColors.blue, borderRadius: BorderRadius.circular(10)),
+                            decoration: BoxDecoration(color: muted ? YoChatColors.soft : YoChatColors.yellow, borderRadius: BorderRadius.circular(10)),
                             child: Text(
                               '$unread',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                              style: const TextStyle(color: YoChatColors.night, fontSize: 11, fontWeight: FontWeight.w900),
                             ),
                           ),
                       ],
@@ -589,52 +597,68 @@ class _Welcome extends StatelessWidget {
   Widget build(BuildContext context) {
     final hint = Theme.of(context).hintColor;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      color: dark ? null : const Color(0xFFF6F8FC),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(32),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 132,
-              height: 112,
-              child: Stack(
-                children: [
-                  Positioned(
-                    left: 0,
-                    top: 8,
-                    child: _BubbleShape(color: YColors.blue.withValues(alpha: .14), w: 86, h: 58, icon: Icons.more_horiz, iconColor: YColors.blue),
-                  ),
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: _BubbleShape(color: YColors.blue, w: 92, h: 62, icon: Icons.chat_bubble_rounded, iconColor: Colors.white, mine: true),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(tr('Vos discussions d\'équipe'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.2)),
-            const SizedBox(height: 8),
-            Text(
-              tr('Choisissez une conversation à gauche, ou écrivez à un collègue. Messages, vocaux, fichiers et réunions vidéo, sans quitter l\'ERP.'),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: hint, height: 1.45),
-            ),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
+    final tips = [
+      (Icons.file_download_outlined, 'Glissez un fichier dans une conversation, ajoutez un commentaire, envoyez.'),
+      (Icons.edit_outlined, 'Survolez un de vos messages pour le modifier, y répondre ou le supprimer.'),
+      (Icons.account_circle_outlined, 'Touchez votre photo en haut à gauche : photo, présentation, liens sociaux.'),
+    ];
+    return CustomPaint(
+      painter: YoCanvasPainter(dark),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                FilledButton.icon(onPressed: onNew, icon: const Icon(Icons.edit_square, size: 18), label: Text(tr('Nouvelle discussion'))),
-                OutlinedButton.icon(onPressed: onGroup, icon: const Icon(Icons.group_add_outlined, size: 18), label: Text(tr('Nouveau groupe'))),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 20),
+                  decoration: BoxDecoration(gradient: YoChatColors.railGradient, borderRadius: BorderRadius.circular(26)),
+                  child: const YoWordmark(size: 30),
+                ),
+                const SizedBox(height: 22),
+                Text(tr('La messagerie de votre équipe'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.3)),
+                const SizedBox(height: 8),
+                Text(
+                  tr('Messages, vocaux, photos, fichiers et réunions vidéo, sans quitter l\'ERP.'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: hint, height: 1.45),
+                ),
+                const SizedBox(height: 18),
+                for (final (i, t) in tips)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(16)),
+                    child: Row(children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(color: YoChatColors.yellow.withValues(alpha: .22), borderRadius: BorderRadius.circular(12)),
+                        child: Icon(i, size: 20, color: YoChatColors.night),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(tr(t), style: const TextStyle(height: 1.35))),
+                    ]),
+                  ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: YoChatColors.yellow, foregroundColor: YoChatColors.night),
+                      onPressed: onNew,
+                      icon: const Icon(Icons.edit_square, size: 18),
+                      label: Text(tr('Nouvelle discussion')),
+                    ),
+                    OutlinedButton.icon(onPressed: onGroup, icon: const Icon(Icons.group_add_outlined, size: 18), label: Text(tr('Nouveau groupe'))),
+                  ],
+                ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -807,6 +831,7 @@ class _ConversationViewState extends State<_ConversationView> {
   bool _loading = true, _older = true, _sending = false;
   Map<String, dynamic>? _reply;
   Map<String, dynamic>? _editing;
+  bool _dropHover = false;
   int _readUpTo = 0;
   int _deliveredUpTo = 0; // arrivé sur un appareil des autres membres
   DateTime _typingSent = DateTime(2000);
@@ -918,14 +943,15 @@ class _ConversationViewState extends State<_ConversationView> {
 
   Future<void> _send() async {
     final t = _text.text.trim();
-    if (t.isEmpty || _sending) return;
+    final caption = _editing != null && _editing!['kind'] != 'text';
+    if ((t.isEmpty && !caption) || _sending) return;
     final api = context.read<Session>().api;
     setState(() => _sending = true);
     try {
       if (_editing != null) {
         await api.put('discussions/messages/${_editing!['id']}', {'body': t});
         setState(() {
-          _editing!['body'] = t;
+          _editing!['body'] = t.isEmpty ? null : t;
           _editing!['edited'] = true;
           _editing = null;
         });
@@ -951,13 +977,13 @@ class _ConversationViewState extends State<_ConversationView> {
     if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
   });
 
-  Future<void> _upload(List<int> bytes, String name, {String kind = 'file', int? duration}) async {
+  Future<void> _upload(List<int> bytes, String name, {String kind = 'file', int? duration, String caption = ''}) async {
     if (bytes.length > 25 * 1024 * 1024) return toast(context, tr('Fichier trop lourd (25 Mo au plus).'), error: true);
     setState(() => _sending = true);
     try {
       final r = await context.read<Session>().api.uploadForm(
         'discussions/conversations/${widget.id}/messages',
-        {'kind': kind, 'duration': ?duration?.toString(), if (_reply != null) 'reply_to': '${_reply!['id']}'},
+        {'kind': kind, 'duration': ?duration?.toString(), if (_reply != null) 'reply_to': '${_reply!['id']}', if (caption.trim().isNotEmpty) 'body': caption.trim()},
         'file',
         bytes,
         name,
@@ -976,53 +1002,37 @@ class _ConversationViewState extends State<_ConversationView> {
   }
 
   Future<void> _pasted(List<PastedFile> files) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr(files.length == 1 ? (files.first.mime.startsWith('image/') ? 'Envoyer cette image ?' : 'Envoyer ce fichier ?') : 'Envoyer ces ${files.length} fichiers ?')),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final f in files)
-                  f.mime.startsWith('image/') && f.mime != 'image/svg+xml'
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxHeight: files.length == 1 ? 320 : 120, maxWidth: files.length == 1 ? 420 : 120),
-                            child: Image.memory(f.bytes, fit: BoxFit.contain),
-                          ),
-                        )
-                      : Chip(
-                          avatar: const Icon(Icons.insert_drive_file_outlined, size: 18),
-                          label: Text(f.name, overflow: TextOverflow.ellipsis),
-                        ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
-          FilledButton.icon(autofocus: true, onPressed: () => Navigator.pop(ctx, true), icon: const Icon(Icons.send, size: 18), label: Text(tr('Envoyer'))),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    for (final f in files) {
-      await _upload(f.bytes, f.name);
+    await _compose([for (final f in files) YoOutgoing(f.name, Uint8List.fromList(f.bytes))]);
+  }
+
+
+  Future<List<YoOutgoing>> _pick() async {
+    final picked = await FilePicker.pickFiles();
+    return [for (final f in picked) YoOutgoing(f.name, Uint8List.fromList(await f.readAsBytes()))];
+  }
+
+  Future<void> _attach() async {
+    final files = await _pick();
+    if (files.isNotEmpty && mounted) await _compose(files);
+  }
+
+  /// Aperçu avant envoi, comme WhatsApp : un commentaire par fichier, puis envoi dans l'ordre.
+  Future<void> _compose(List<YoOutgoing> files) async {
+    final out = await showYoSendSheet(context, files, addMore: _pick, to: '${c['name'] ?? ''}');
+    if (out == null || !mounted) return;
+    for (final f in out) {
+      await _upload(f.bytes, f.name, caption: f.caption.text);
       if (!mounted) return;
     }
     _focus.requestFocus();
   }
 
-  Future<void> _attach() async {
-    final picked = await FilePicker.pickFiles();
-    for (final f in picked) {
-      await _upload(await f.readAsBytes(), f.name);
+  Future<void> _dropped(List<DroppedFile> files) async {
+    final out = <YoOutgoing>[];
+    for (final (name, read) in files) {
+      out.add(YoOutgoing(name, await read()));
     }
+    if (out.isNotEmpty && mounted) await _compose(out);
   }
 
   Future<void> _recordToggle() async {
@@ -1110,6 +1120,21 @@ class _ConversationViewState extends State<_ConversationView> {
     }
   }
 
+  /// Conversation privée : fiche du collègue (photo, présentation, e-mail, liens sociaux).
+  Future<void> _personCard() async {
+    final members = [for (final m in (c['members'] as List? ?? const [])) asMap(m)];
+    final me = _myId(context);
+    final other = members.where((m) => toDouble(m['id']).toInt() != me).firstOrNull;
+    if (other == null) return _settings();
+    try {
+      final r = await context.read<Session>().api.get('discussions/people');
+      final p = [for (final x in (r['data'] as List? ?? const [])) asMap(x)].where((x) => toDouble(x['id']).toInt() == toDouble(other['id']).toInt()).firstOrNull;
+      if (mounted) await showPersonCard(context, p ?? other);
+    } catch (_) {
+      if (mounted) await showPersonCard(context, other);
+    }
+  }
+
   Future<void> _settings() async {
     await showDialog(
       context: context,
@@ -1127,6 +1152,8 @@ class _ConversationViewState extends State<_ConversationView> {
         PopupMenuItem(value: 'reply', child: Text(tr('Répondre'))),
         if ((m['body'] ?? '') != '') PopupMenuItem(value: 'copy', child: Text(tr('Copier'))),
         if (mine && m['kind'] == 'text') PopupMenuItem(value: 'edit', child: Text(tr('Modifier'))),
+        if (mine && (m['kind'] == 'image' || m['kind'] == 'file'))
+          PopupMenuItem(value: 'edit', child: Text(tr((m['body'] ?? '') == '' ? 'Ajouter un commentaire' : 'Modifier le commentaire'))),
         if (mine)
           PopupMenuItem(
             value: 'delete',
@@ -1144,7 +1171,7 @@ class _ConversationViewState extends State<_ConversationView> {
         toast(context, tr('Copié.'));
       case 'edit':
         setState(() => (_editing = m, _reply = null));
-        _text.text = '${m['body']}';
+        _text.text = '${m['body'] ?? ''}';
         _focus.requestFocus();
       case 'delete':
         if (!await confirm(context, tr('Supprimer ce message ?'), tr('Il sera remplacé par « Message supprimé » pour tout le monde.'), ok: tr('Supprimer'), danger: true)) return;
@@ -1230,11 +1257,23 @@ class _ConversationViewState extends State<_ConversationView> {
             children: [
               if (widget.onClose != null && !widget.compact) IconButton(onPressed: widget.onClose, icon: const Icon(Icons.arrow_back)),
               const SizedBox(width: 4),
-              _Avatar(conv, size: widget.compact ? 32 : 38),
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: group ? _settings : _personCard,
+                child: YoRingAvatar(
+                  name: '${conv['name'] ?? '?'}',
+                  url: conv['avatar_url'] as String?,
+                  size: widget.compact ? 34 : 44,
+                  online: conv['online'] == true,
+                  group: group,
+                  color: conv['color'] == null ? null : _hex(conv['color']),
+                  ring: YoChatColors.yellow,
+                ),
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: InkWell(
-                  onTap: _settings,
+                  onTap: group ? _settings : _personCard,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1279,7 +1318,7 @@ class _ConversationViewState extends State<_ConversationView> {
                 if (context.read<Session>().hasModule('visio'))
                   IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Réunion vidéo Yomeet'), onPressed: _meet, icon: const Icon(Icons.videocam_outlined, size: 20)),
                 if (widget.onExpand != null)
-                  IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Ouvrir dans Discussions'), onPressed: widget.onExpand, icon: const Icon(Icons.open_in_full, size: 18)),
+                  IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Ouvrir dans YoChat'), onPressed: widget.onExpand, icon: const Icon(Icons.open_in_full, size: 18)),
                 if (widget.onClose != null) IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Fermer'), onPressed: widget.onClose, icon: const Icon(Icons.close, size: 20)),
               ] else ...[
                 if (context.read<Session>().hasModule('visio') && MediaQuery.of(context).size.width < 700)
@@ -1362,21 +1401,30 @@ class _ConversationViewState extends State<_ConversationView> {
             ),
           ),
         Expanded(
-          child: ValueListenableBuilder<int>(
+          child: FileDropZone(
+            onHover: (h) => setState(() => _dropHover = h),
+            onFiles: _dropped,
+            child: Stack(children: [
+              Positioned.fill(
+                child: ValueListenableBuilder<int>(
             valueListenable: ChatWall.changed,
             builder: (context, _, _) => ChatWallpaper(
               spec: ChatWall.of(widget.id),
-              child: Container(
-                color: wall ? null : (Theme.of(context).brightness == Brightness.dark ? null : const Color(0xFFF6F8FC)),
+              child: CustomPaint(
+                painter: wall ? null : YoCanvasPainter(Theme.of(context).brightness == Brightness.dark),
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : items.isEmpty
                     ? Center(
                         child: Text(tr(_results != null ? 'Aucun message trouvé.' : 'Écrivez le premier message 👋'), style: TextStyle(color: hint)),
                       )
-                    : ListView(controller: _scroll, reverse: true, padding: const EdgeInsets.fromLTRB(16, 10, 16, 10), children: items),
+                    : ListView(controller: _scroll, reverse: true, padding: const EdgeInsets.fromLTRB(40, 10, 40, 10), children: items),
               ),
             ),
+          ),
+              ),
+              Positioned.fill(child: YoDropOverlay(visible: _dropHover)),
+            ]),
           ),
         ),
         if (_reply != null || _editing != null)
@@ -1389,7 +1437,7 @@ class _ConversationViewState extends State<_ConversationView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tr(_editing != null ? 'Modifier le message' : 'Répondre à ${_reply!['user_name'] ?? ''} : ${_reply!['body'] ?? _reply!['file_name'] ?? ''}'),
+                    tr(_editing != null ? (_editing!['kind'] == 'text' ? 'Modifier le message' : 'Commentaire de « ${_editing!['file_name'] ?? 'fichier'} »') : 'Répondre à ${_reply!['user_name'] ?? ''} : ${_reply!['body'] ?? _reply!['file_name'] ?? ''}'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1410,8 +1458,8 @@ class _ConversationViewState extends State<_ConversationView> {
         SafeArea(
           top: false,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            color: Theme.of(context).brightness == Brightness.dark ? Theme.of(context).colorScheme.surface : Colors.white,
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+            color: Theme.of(context).brightness == Brightness.dark ? YoChatColors.canvasDark : YoChatColors.canvas,
             child: recording
                 ? Row(
                     children: [
@@ -1439,8 +1487,9 @@ class _ConversationViewState extends State<_ConversationView> {
                         child: Container(
                           padding: const EdgeInsets.fromLTRB(4, 2, 12, 2),
                           decoration: BoxDecoration(
-                            color: Theme.of(context).brightness == Brightness.dark ? Colors.white.withValues(alpha: .06) : const Color(0xFFF1F4F9),
-                            borderRadius: BorderRadius.circular(24),
+                            color: Theme.of(context).colorScheme.surface,
+                            borderRadius: BorderRadius.circular(26),
+                            boxShadow: [BoxShadow(color: YoChatColors.night.withValues(alpha: .10), blurRadius: 18, offset: const Offset(0, 6))],
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -1466,7 +1515,7 @@ class _ConversationViewState extends State<_ConversationView> {
                                     maxLines: 6,
                                     textCapitalization: TextCapitalization.sentences,
                                     decoration: InputDecoration(
-                                      hintText: tr('Écrire un message…'),
+                                      hintText: tr('Écrire un message… (glissez un fichier pour l\'envoyer)'),
                                       isDense: true,
                                       filled: false,
                                       border: InputBorder.none,
@@ -1493,16 +1542,16 @@ class _ConversationViewState extends State<_ConversationView> {
                         duration: const Duration(milliseconds: 160),
                         transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
                         child: _text.text.trim().isEmpty && VoiceRecorder.supported
-                            ? IconButton.filledTonal(
+                            ? IconButton.filled(
                                 key: const ValueKey('mic'),
-                                style: IconButton.styleFrom(minimumSize: const Size(46, 46)),
+                                style: IconButton.styleFrom(minimumSize: const Size(50, 50), backgroundColor: YoChatColors.night, foregroundColor: YoChatColors.yellow),
                                 tooltip: tr('Message vocal'),
                                 onPressed: _sending ? null : _recordToggle,
                                 icon: const Icon(Icons.mic_none_rounded),
                               )
                             : IconButton.filled(
                                 key: const ValueKey('send'),
-                                style: IconButton.styleFrom(minimumSize: const Size(46, 46)),
+                                style: IconButton.styleFrom(minimumSize: const Size(50, 50), backgroundColor: YoChatColors.yellow, foregroundColor: YoChatColors.night),
                                 tooltip: tr('Envoyer (Entrée) · Maj+Entrée : nouvelle ligne'),
                                 onPressed: _sending || _text.text.trim().isEmpty ? null : _send,
                                 icon: const Icon(Icons.send_rounded),
@@ -1640,6 +1689,21 @@ class _Bubble extends StatelessWidget {
         'meet' => _MeetCard(m: m, fg: fg),
         _ => SelectableText('${m['body'] ?? ''}', style: TextStyle(color: fg, fontSize: 14.5, height: 1.35)),
       };
+      // Commentaire joint à une photo ou à un fichier
+      if ((m['kind'] == 'image' || m['kind'] == 'file') && '${m['body'] ?? ''}'.trim().isNotEmpty) {
+        content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            content,
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 280),
+              child: SelectableText('${m['body']}', style: TextStyle(color: fg, fontSize: 14.5, height: 1.35)),
+            ),
+          ],
+        );
+      }
     }
     final r = asMap(m['reply_to']);
     final bubble = GestureDetector(
@@ -1651,7 +1715,7 @@ class _Bubble extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(13, 8, 13, 6),
         decoration: BoxDecoration(
           color: mine ? null : bg,
-          gradient: mine ? const LinearGradient(colors: [Color(0xFF2F7BF5), Color(0xFF1A5FD6)], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+          gradient: mine ? YoChatColors.mineGradient : null,
           borderRadius: BorderRadius.circular(18).copyWith(bottomRight: mine ? const Radius.circular(5) : null, bottomLeft: mine ? null : const Radius.circular(5)),
           boxShadow: [
             BoxShadow(
@@ -1698,7 +1762,7 @@ class _Bubble extends StatelessWidget {
                   // Accusés : ✓ envoyé · ✓✓ distribué (gris) · ✓✓ lu (couleur)
                   Tooltip(
                     message: tr(read ? (group ? 'Lu par tous' : 'Lu') : (delivered || read ? (group ? 'Distribué à tous' : 'Distribué') : 'Envoyé')),
-                    child: Icon(read || delivered ? Icons.done_all : Icons.done, size: 15, color: read ? const Color(0xFF7CF7FF) : fg.withValues(alpha: .6)),
+                    child: Icon(read || delivered ? Icons.done_all : Icons.done, size: 15, color: read ? YoChatColors.yellow : fg.withValues(alpha: .6)),
                   ),
                 ],
               ],
@@ -1707,6 +1771,7 @@ class _Bubble extends StatelessWidget {
         ),
       ),
     );
+    final withMenu = deleted || m['kind'] == 'system' ? bubble : YoHoverMenu(mine: mine, onMenu: onMenu, child: bubble);
     // Groupes : la photo de l'auteur à côté de ses messages
     if (group && !mine) {
       return Row(
@@ -1716,11 +1781,11 @@ class _Bubble extends StatelessWidget {
             padding: EdgeInsets.only(top: showName ? 8 : 0, right: 6),
             child: showName ? PersonAvatar(name: '${m['user_name'] ?? ''}', url: m['user_avatar'] as String?, radius: 14) : const SizedBox(width: 28),
           ),
-          Flexible(child: bubble),
+          Flexible(child: withMenu),
         ],
       );
     }
-    return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: bubble);
+    return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: withMenu);
   }
 }
 

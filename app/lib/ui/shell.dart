@@ -448,7 +448,7 @@ class _AppShellState extends State<AppShell> {
     if (s.hasModule('whatsapp') && (s.can('whatsapp.use') || s.can('whatsapp.manage')))
       NavItem('whatsapp', tr('WhatsApp'), Icons.chat_outlined, (_) => const WhatsappScreen(), section: 'Collaboration'),
     if (s.hasModule('discussions'))
-      NavItem('discussions', tr('Discussions d\'équipe'), Icons.forum_rounded, (_) => const DiscussionsScreen(), section: 'Collaboration'),
+      NavItem('discussions', tr('YoChat'), Icons.forum_rounded, (_) => const DiscussionsScreen(), section: 'Collaboration'),
     NavItem('whatsapp_web', tr('WhatsApp Web'), Icons.forum_outlined, (_) => const WhatsAppWebScreen(), section: 'Collaboration'),
     if (s.hasModule('visio') && (s.can('visio.use') || s.can('visio.webinar') || s.can('visio.manage')))
       NavItem('visio', tr('Yomeet : réunions & webinaires'), Icons.video_call_outlined, (_) => const VisioScreen(), section: 'Collaboration'),
@@ -1024,7 +1024,7 @@ class _AppShellState extends State<AppShell> {
             // Support client : chat en direct avec l'éditeur (personnes désignées par la société)
             // au-dessus de l'emplacement des boutons « Nouveau… » des écrans, pour ne jamais les recouvrir
             if (!session.isSuperAdmin && _current != 'discussions') Positioned(right: wide ? 24 : 16, bottom: wide ? 96 : 160, child: const SupportButton()),
-            // Discussions d'équipe : bulle des messages non lus (façon Messenger), au-dessus du support
+            // YoChat : bulle des messages non lus (façon Messenger), au-dessus du support
             if (session.hasModule('discussions') && _current != 'discussions')
               Positioned(right: wide ? 24 : 16, bottom: session.isSuperAdmin ? (wide ? 96 : 160) : (wide ? 164 : 228), child: ChatBubble(onOpen: () => _go('discussions'))),
           ]),

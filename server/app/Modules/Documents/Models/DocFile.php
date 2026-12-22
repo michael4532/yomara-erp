@@ -51,7 +51,8 @@ class DocFile extends Model
     {
         $ids = DocumentAccess::visibleFolderIds($user);
         if ($ids !== null) {
-            $q->where(fn ($w) => $w->whereNull('folder_id')->orWhereIn('folder_id', $ids ?: ['00000000-0000-0000-0000-000000000000']));
+            $shared = array_keys(DocumentAccess::sharedWith($user));
+            $q->where(fn ($w) => $w->whereNull('folder_id')->orWhereIn('folder_id', $ids ?: ['00000000-0000-0000-0000-000000000000'])->when($shared, fn ($w) => $w->orWhereIn('id', $shared)));
         }
     }
 
@@ -79,7 +80,7 @@ class DocFile extends Model
         if ($creating) {
             throw new \DomainException('Déposez le fichier depuis l\'application connectée.');
         }
-        if (! DocumentAccess::canSee($user, $this->folder_id)) {
+        if (! DocumentAccess::canSee($user, $this->folder_id) && ! DocumentAccess::sharedEditor($user, $this)) {
             throw new \DomainException('Document inaccessible.');
         }
         if (array_key_exists('folder_id', $data) && ! DocumentAccess::canSee($user, $data['folder_id'])) {
@@ -124,6 +125,12 @@ class DocFile extends Model
 
     public function toSyncArray(): array
     {
-        return $this->toArray();
+        $user = auth()->user();
+
+        return $this->toArray() + [
+            // « Partagés avec moi » et icône de partage, comme sur Google Drive
+            'shared_role' => $user ? (DocumentAccess::sharedWith($user)[$this->id] ?? null) : null,
+            'shared_count' => DocumentAccess::shareCounts((int) $this->company_id)[$this->id] ?? 0,
+        ];
     }
 }

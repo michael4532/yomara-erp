@@ -14,9 +14,46 @@ class DocumentAccess
 {
     protected static array $cache = [];
 
+    protected static array $members = [];
+
     public static function flush(): void
     {
         static::$cache = [];
+        static::$members = [];
+    }
+
+    /** Documents partagés avec cette personne : [id du fichier => 'viewer' | 'editor']. */
+    public static function sharedWith($user): array
+    {
+        if (! $user || ! (static::$members['table'] ??= \Illuminate\Support\Facades\Schema::hasTable('dc_file_members'))) {
+            return [];
+        }
+
+        return static::$members[$user->company_id.':'.$user->id] ??= \Illuminate\Support\Facades\DB::table('dc_file_members')
+            ->where('company_id', $user->company_id)->where('user_id', $user->id)->pluck('role', 'file_id')->all();
+    }
+
+    /** Nombre de personnes avec qui chaque document est partagé : [id du fichier => n]. */
+    public static function shareCounts(int $companyId): array
+    {
+        if (! (static::$members['table'] ??= \Illuminate\Support\Facades\Schema::hasTable('dc_file_members'))) {
+            return [];
+        }
+
+        return static::$members['count:'.$companyId] ??= \Illuminate\Support\Facades\DB::table('dc_file_members')->where('company_id', $companyId)
+            ->selectRaw('file_id, count(*) as n')->groupBy('file_id')->pluck('n', 'file_id')->map(fn ($n) => (int) $n)->all();
+    }
+
+    /** Le document est visible : son dossier l'est, ou il a été partagé avec la personne. */
+    public static function canSeeFile($user, $file): bool
+    {
+        return static::canSee($user, $file->folder_id) || isset(static::sharedWith($user)[$file->id]);
+    }
+
+    /** Partagé avec la personne en éditeur (nouvelle version, renommage). */
+    public static function sharedEditor($user, $file): bool
+    {
+        return (static::sharedWith($user)[$file->id] ?? null) === 'editor';
     }
 
     /** @return Collection<string, Folder> */

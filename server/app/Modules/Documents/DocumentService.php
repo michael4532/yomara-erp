@@ -151,7 +151,7 @@ class DocumentService
             throw new \DomainException('Espace de stockage de la société plein ('.self::human($u['quota']).'). Videz la corbeille, supprimez d\'anciennes versions ou ajoutez de l\'espace (Documents › Espace de stockage).');
         }
         if ($checkAccess) {
-            if ($file && (! DocumentAccess::canSee($user, $file->folder_id) || ! $file->canEdit($user))) {
+            if ($file && (! (DocumentAccess::canSee($user, $file->folder_id) || DocumentAccess::sharedEditor($user, $file)) || ! $file->canEdit($user))) {
                 throw new \DomainException('Document verrouillé ou inaccessible.');
             }
             if (! $file && ! DocumentAccess::canSee($user, $folderId)) {

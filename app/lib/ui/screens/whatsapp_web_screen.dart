@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../../i18n/i18n.dart';
 import '../theme.dart';
+import '../widgets/yo_chat_kit.dart';
 import '../widgets/whatsapp_web_frame.dart';
 
 /// Numéro au format international sans « + » (0X XX… ivoirien → 225…).
@@ -54,7 +55,10 @@ class WhatsAppWebScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final body = whatsappEmbedded ? WhatsAppWebView(url: initialUrl) : _launcher(context);
     if (!standalone) return body;
-    return Scaffold(appBar: AppBar(title: Text(tr('WhatsApp'))), body: body);
+    return Scaffold(
+      appBar: AppBar(backgroundColor: YoChatColors.night, foregroundColor: Colors.white, title: const YoWordmark(second: 'Web', size: 17)),
+      body: body,
+    );
   }
 
   Widget _launcher(BuildContext context) {
@@ -66,14 +70,9 @@ class WhatsAppWebScreen extends StatelessWidget {
     ];
     final hero = Container(
       padding: const EdgeInsets.all(28),
-      decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF0B3D36), Color(0xFF128C7E)], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+      decoration: const BoxDecoration(gradient: YoChatColors.railGradient),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(color: const Color(0xFF25D366), borderRadius: BorderRadius.circular(15)),
-          child: const Icon(Icons.chat_rounded, color: Colors.white, size: 28),
-        ),
+        const YoWordmark(second: 'Web', size: 24, icon: Icons.chat_rounded),
         const SizedBox(height: 18),
         Text(tr('WhatsApp, à côté de votre ERP'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, height: 1.2)),
         const SizedBox(height: 10),
@@ -93,8 +92,8 @@ class WhatsAppWebScreen extends StatelessWidget {
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(color: const Color(0xFF25D366).withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
-                child: Icon(icon, size: 19, color: const Color(0xFF128C7E)),
+                decoration: BoxDecoration(color: YoChatColors.yellow.withValues(alpha: .22), borderRadius: BorderRadius.circular(10)),
+                child: Icon(icon, size: 19, color: YoChatColors.night),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -110,7 +109,7 @@ class WhatsAppWebScreen extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF128C7E), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            style: FilledButton.styleFrom(backgroundColor: YoChatColors.yellow, foregroundColor: YoChatColors.night, padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
             onPressed: () => openWhatsAppWindow(initialUrl),
             icon: const Icon(Icons.open_in_new),
             label: Text(tr('Ouvrir WhatsApp')),

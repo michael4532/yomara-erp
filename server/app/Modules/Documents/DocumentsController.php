@@ -24,7 +24,7 @@ class DocumentsController extends Controller
     protected function file(Request $r, string $id, bool $trashed = false): DocFile
     {
         $f = ($trashed ? DocFile::onlyTrashed() : DocFile::query())->findOrFail($id);
-        abort_unless(DocumentAccess::canSee($r->user(), $f->folder_id) || ($trashed && (int) $f->deleted_by === $r->user()->id), 404);
+        abort_unless(DocumentAccess::canSeeFile($r->user(), $f) || ($trashed && (int) $f->deleted_by === $r->user()->id), 404);
 
         return $f;
     }
@@ -189,6 +189,60 @@ class DocumentsController extends Controller
         $s->forceFill(['revoked_at' => now()])->save();
 
         return ['ok' => true];
+    }
+
+    /** Personnes avec qui le document est partagé, et collègues à qui on peut le partager. */
+    public function members(Request $r, string $id)
+    {
+        $f = $this->file($r, $id);
+        $users = User::where('company_id', $f->company_id)->where('is_active', true)->orderBy('name')->get();
+        $rows = \Illuminate\Support\Facades\DB::table('dc_file_members')->where('file_id', $f->id)->get()->keyBy('user_id');
+        $card = fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'avatar_url' => $u->avatar_url ?? null];
+
+        return ['data' => [
+            'owner' => ($o = $users->firstWhere('id', $f->owner_id)) ? $card($o) : null,
+            'members' => $rows->map(fn ($m) => ($u = $users->firstWhere('id', $m->user_id)) ? $card($u) + ['role' => $m->role] : null)->filter()->values(),
+            // Collègues qui voient déjà le document par son dossier
+            'folder_access' => DocumentAccess::effective($f->folder_id)['access'],
+            'colleagues' => $users->reject(fn ($u) => $u->id === $f->owner_id || $rows->has($u->id))->map($card)->values(),
+            'can_manage' => $this->canShare($r->user(), $f),
+        ]];
+    }
+
+    protected function canShare($user, DocFile $f): bool
+    {
+        return DocumentAccess::canSee($user, $f->folder_id) && ($user->hasPermission('documents.manage') || DocumentAccess::isAdmin($user)) || (int) $f->owner_id === (int) $user->id;
+    }
+
+    public function addMembers(Request $r, string $id)
+    {
+        $f = $this->file($r, $id);
+        abort_unless($this->canShare($r->user(), $f), 403, 'Seuls les gestionnaires du dossier peuvent partager ce document.');
+        $v = $r->validate(['user_ids' => 'required|array|min:1|max:50', 'user_ids.*' => 'integer', 'role' => 'required|in:viewer,editor', 'message' => 'nullable|string|max:500']);
+        $ids = User::where('company_id', $f->company_id)->whereIn('id', $v['user_ids'])->where('id', '!=', $f->owner_id)->pluck('id');
+        foreach ($ids as $uid) {
+            \Illuminate\Support\Facades\DB::table('dc_file_members')->updateOrInsert(['file_id' => $f->id, 'user_id' => $uid],
+                ['company_id' => $f->company_id, 'role' => $v['role'], 'added_by' => $r->user()->id, 'updated_at' => now(), 'created_at' => now()]);
+        }
+        DocumentAccess::flush();
+        $f->touch();
+        \App\Models\AppNotification::send($f->company_id, $ids->all(), 'documents', $r->user()->name.' a partagé « '.$f->name.' » avec vous',
+            trim(($v['role'] === 'editor' ? 'Vous pouvez le modifier.' : 'Vous pouvez le consulter.').' '.($v['message'] ?? '')), 'documents', $f->id);
+
+        return $this->members($r, $id);
+    }
+
+    public function updateMember(Request $r, string $id, int $userId)
+    {
+        $f = $this->file($r, $id);
+        abort_unless($this->canShare($r->user(), $f), 403, 'Seuls les gestionnaires du dossier peuvent modifier le partage.');
+        $v = $r->validate(['role' => 'required|in:viewer,editor,remove']);
+        $q = \Illuminate\Support\Facades\DB::table('dc_file_members')->where('file_id', $f->id)->where('user_id', $userId);
+        $v['role'] === 'remove' ? $q->delete() : $q->update(['role' => $v['role'], 'updated_at' => now()]);
+        DocumentAccess::flush();
+        $f->touch();
+
+        return $this->members($r, $id);
     }
 
     public function roles()

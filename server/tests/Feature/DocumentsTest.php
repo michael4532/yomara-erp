@@ -209,4 +209,43 @@ class DocumentsTest extends TestCase
         $this->assertContains($signed->id, array_column($pull($commercial, 'dc_files'), 'id'));
         $this->assertSame('rejected', $del($api, 'dc_folders', $folder->id)['status']);
     }
+
+    public function test_partage_avec_des_collegues_facon_drive(): void
+    {
+        Storage::fake('local');
+        [$company, $admin, $token] = $this->makeCompany('Groupe Akwaba');
+        $this->api($token)->getJson('/api/sync/pull?cursor=0')->assertOk();
+        $role = fn (string $n) => Role::withoutGlobalScopes()->where('company_id', $company->id)->where('name', $n)->value('id');
+        $mk = fn (string $n, string $r) => User::create(['company_id' => $company->id, 'name' => $n, 'email' => strtolower($n).'@akwaba.ci', 'password' => 'secret123', 'role_id' => $role($r)]);
+        $paul = $mk('Paul', 'Comptable');
+        $jean = $mk('Jean', 'Commercial');
+        $P = fn () => $this->api($paul->createToken('t')->plainTextToken);
+        $J = fn () => $this->api($jean->createToken('t')->plainTextToken);
+        $files = fn ($c) => collect($c()->getJson('/api/sync/pull?cursor=0')->json('changes.dc_files.upserts') ?? []);
+
+        // Paul range un contrat dans son dossier privé : Jean ne le voit pas
+        $priv = $this->uuid();
+        $P()->postJson('/api/sync/push', ['mutations' => [['id' => $this->uuid(), 'op' => 'upsert', 'entity' => 'dc_folders', 'record_id' => $priv, 'data' => ['name' => 'Mes brouillons', 'access' => 'private']]]])->assertOk();
+        $f = $P()->post('/api/documents/files', ['folder_id' => $priv, 'file' => UploadedFile::fake()->createWithContent('Contrat Solibra.pdf', $this->pdf('Contrat cadre'))])->assertCreated()->json('data');
+        $this->assertNull($files($J)->firstWhere('id', $f['id']));
+        $J()->getJson("/api/documents/files/{$f['id']}/download")->assertNotFound();
+
+        // Partage en lecture : Jean le reçoit, est prévenu, peut le télécharger mais pas le modifier
+        $m = $P()->postJson("/api/documents/files/{$f['id']}/members", ['user_ids' => [$jean->id], 'role' => 'viewer', 'message' => 'Pour relecture'])->assertOk()->json('data');
+        $this->assertSame([['Jean', 'viewer']], array_map(fn ($x) => [$x['name'], $x['role']], $m['members']));
+        $this->assertSame('Paul', $m['owner']['name']);
+        $mine = $files($J)->firstWhere('id', $f['id']);
+        $this->assertSame(['viewer', 1], [$mine['shared_role'], $mine['shared_count']]);
+        $this->assertSame(1, AppNotification::where('user_id', $jean->id)->where('ref', $f['id'])->count());
+        $J()->get("/api/documents/files/{$f['id']}/download")->assertOk();
+        $J()->post("/api/documents/files/{$f['id']}/version", ['file' => UploadedFile::fake()->createWithContent('Contrat Solibra.pdf', $this->pdf('v2'))])->assertStatus(422);
+        $J()->postJson("/api/documents/files/{$f['id']}/members", ['user_ids' => [$admin->id], 'role' => 'viewer'])->assertForbidden();
+
+        // Éditeur : nouvelle version permise ; retrait : le document disparaît chez Jean
+        $P()->putJson("/api/documents/files/{$f['id']}/members/{$jean->id}", ['role' => 'editor'])->assertOk();
+        $J()->post("/api/documents/files/{$f['id']}/version", ['file' => UploadedFile::fake()->createWithContent('Contrat Solibra.pdf', $this->pdf('v2'))])->assertOk();
+        $P()->putJson("/api/documents/files/{$f['id']}/members/{$jean->id}", ['role' => 'remove'])->assertOk();
+        \App\Modules\Documents\DocumentAccess::flush();
+        $this->assertNull($files($J)->firstWhere('id', $f['id']));
+    }
 }

@@ -45,7 +45,7 @@ class OfficeController extends Controller
     public function open(Request $r, string $id)
     {
         $f = DocFile::findOrFail($id);
-        abort_unless(DocumentAccess::canSee($r->user(), $f->folder_id), 404);
+        abort_unless(DocumentAccess::canSeeFile($r->user(), $f), 404);
         abort_unless(self::kindOf($f->extension), 422, 'Ce format ne s\'ouvre pas dans l\'éditeur en ligne (Word .docx, Excel .xlsx/.xls/.ods/.csv, PowerPoint .pptx).');
         $canEdit = ($r->user()->hasPermission('documents.manage') || $r->user()->hasPermission('documents.admin')) && $f->canEdit($r->user()) && self::kindOf($f->extension) !== 'slides';
 

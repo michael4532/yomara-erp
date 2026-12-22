@@ -13,6 +13,9 @@ import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
+import '../widgets/file_drop.dart';
+import '../widgets/upload_tray.dart';
+import '../widgets/yo_chat_kit.dart' show YoDropOverlay, YoRingAvatar;
 import '../widgets/office_frame.dart';
 import '../widgets/pdf_viewer.dart';
 import '../navigation.dart' show ShellNav;
@@ -182,34 +185,47 @@ Future<void> gedSave(BuildContext context, Map f) async {
 }
 
 /// Dépôt d'un ou plusieurs fichiers (connexion nécessaire).
-Future<int> gedUpload(BuildContext context, {String? folderId, Map<String, dynamic> extra = const {}}) async {
-  final picked = await FilePicker.pickFiles();
+Future<int> gedUpload(BuildContext context, {String? folderId, Map<String, dynamic> extra = const {}, List<DroppedFile>? dropped}) async {
+  // Fichiers glissés-déposés, sinon choix dans l'explorateur
+  final picked = dropped != null
+      ? [for (final (name, read) in dropped) (name: name, readAsBytes: read)]
+      : [for (final f in await FilePicker.pickFiles()) (name: f.name, readAsBytes: () async => Uint8List.fromList(await f.readAsBytes()))];
   if (picked.isEmpty || !context.mounted) return 0;
   final api = context.read<Session>().api;
   final sync = context.read<SyncEngine>();
+  // Lecture des fichiers puis envoi un par un, avec la progression dans le panneau en bas à droite
+  final data = <(String, List<int>)>[];
+  for (final f in picked) {
+    data.add((f.name, await f.readAsBytes()));
+  }
+  if (!context.mounted) return 0;
+  final tray = UploadTray.instance;
+  final items = tray.add(context, [for (final (n, b) in data) (n, b.length)]);
   var ok = 0;
   final errors = <String>[];
-  final progress = ValueNotifier('');
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => YAlertDialog(content: Row(children: [const CircularProgressIndicator(), const SizedBox(width: 16), Expanded(child: ValueListenableBuilder(valueListenable: progress, builder: (_, v, _) => Text(tr(v))))])),
-  );
-  for (final (i, f) in picked.indexed) {
-    progress.value = 'Envoi ${i + 1}/${picked.length} : ${f.name}';
+  for (final (i, (name, bytes)) in data.indexed) {
+    final item = items[i];
     try {
-      await api.uploadForm('documents/files', {'folder_id': folderId, ...extra}, 'file', await f.readAsBytes(), f.name);
+      await api.uploadFormProgress('documents/files', {'folder_id': folderId, ...extra}, 'file', bytes, name, (sent, total) {
+        item.progress = total == 0 ? 0 : (sent / total).clamp(0, .99);
+        tray.update();
+      });
+      item
+        ..progress = 1
+        ..done = true;
       ok++;
+      // Le fichier apparaît dans la liste dès qu'il est envoyé
+      try {
+        await sync.sync();
+      } catch (_) {}
     } catch (e) {
-      errors.add('${f.name} : ${errorText(e)}');
+      item.error = errorText(e);
+      errors.add('$name : ${errorText(e)}');
     }
+    tray.update();
   }
-  if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-  try {
-    await sync.sync();
-  } catch (_) {}
-  if (context.mounted) {
-    toast(context, errors.isEmpty ? '$ok document(s) déposé(s).' : '$ok déposé(s), ${errors.length} refusé(s) : ${errors.first}', error: errors.isNotEmpty);
+  if (context.mounted && errors.isNotEmpty) {
+    toast(context, '$ok déposé(s), ${errors.length} refusé(s) : ${errors.first}', error: true);
   }
   return ok;
 }
@@ -226,6 +242,29 @@ class GedScreen extends StatefulWidget {
 class _GedScreenState extends State<GedScreen> {
   String? _folder;
   String _mode = 'browse'; // browse, search, trash, expiring
+  bool _dropHover = false;
+  bool _refreshing = false;
+
+  /// Recharge les dossiers et fichiers depuis le serveur (utile si un collègue vient d'ajouter un document).
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      await context.read<SyncEngine>().sync();
+      await _loadUsage();
+      if (_mode == 'search') await _search();
+      if (mounted) toast(context, tr('Documents à jour.'));
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _pickUpload() async {
+    await gedUpload(context, folderId: _mode == 'browse' ? _folder : null);
+    _loadUsage();
+  }
   String _q = '';
   int _rk = 0;
   Timer? _debounce;
@@ -319,16 +358,23 @@ class _GedScreenState extends State<GedScreen> {
                     '${u['files']} document(s) · société : ${gedSize(u['used'] as num)} sur ${gedSize(u['quota'] as num)}',
                   ].join(' · '),
             actions: [
+              IconButton.outlined(
+                tooltip: tr('Actualiser'),
+                onPressed: _refreshing ? null : _refresh,
+                icon: _refreshing ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh),
+              ),
               OutlinedButton.icon(onPressed: () {
                 _clearQ();
                 setState(() => _mode = 'expiring');
               }, icon: Icon(Icons.event_busy, color: expiring > 0 ? YColors.warning : null), label: Text(tr('Échéances${expiring > 0 ? ' ($expiring)' : ''}'))),
-              if (manage)
-                PopupMenuButton<String>(
+              PopupMenuButton<String>(
                   tooltip: tr('Plus'),
                   icon: const Icon(Icons.more_horiz),
                   onSelected: (k) async {
-                    if (k == 'trash') {
+                    if (k == 'shared') {
+                      _clearQ();
+                      setState(() => _mode = 'shared');
+                    } else if (k == 'trash') {
                       _clearQ();
                       setState(() => _mode = 'trash');
                     } else if (k == 'storage') {
@@ -338,7 +384,8 @@ class _GedScreenState extends State<GedScreen> {
                     }
                   },
                   itemBuilder: (_) => [
-                    PopupMenuItem(value: 'trash', child: ListTile(leading: const Icon(Icons.delete_outline), title: Text(tr('Corbeille')), contentPadding: EdgeInsets.zero)),
+                    PopupMenuItem(value: 'shared', child: ListTile(leading: const Icon(Icons.folder_shared_outlined), title: Text(tr('Partagés avec moi')), contentPadding: EdgeInsets.zero)),
+                    if (manage) PopupMenuItem(value: 'trash', child: ListTile(leading: const Icon(Icons.delete_outline), title: Text(tr('Corbeille')), contentPadding: EdgeInsets.zero)),
                     if (s.can('documents.admin'))
                       PopupMenuItem(value: 'storage', child: ListTile(leading: const Icon(Icons.cloud_outlined), title: Text(tr('Espace de stockage')), contentPadding: EdgeInsets.zero)),
                   ],
@@ -364,17 +411,22 @@ class _GedScreenState extends State<GedScreen> {
                 ),
               if (manage)
                 FilledButton.icon(
-                  onPressed: () async {
-                    await gedUpload(context, folderId: _mode == 'browse' ? _folder : null);
-                    _loadUsage();
-                  },
+                  onPressed: _pickUpload,
                   icon: const Icon(Icons.upload_file),
                   label: Text(tr('Déposer des fichiers')),
                 ),
             ],
           ),
           Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child: FileDropZone(
+              onHover: manage ? (h) => setState(() => _dropHover = h) : null,
+              onFiles: (files) async {
+                if (!manage) return toast(context, tr('Vous n\'avez pas le droit de déposer des documents.'), error: true);
+                await gedUpload(context, folderId: _mode == 'browse' ? _folder : null, dropped: files);
+                _loadUsage();
+              },
+              child: Stack(children: [
+                Positioned.fill(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (wide)
                 Container(
                   width: 270,
@@ -387,11 +439,28 @@ class _GedScreenState extends State<GedScreen> {
                       title: Text(tr('Tous les documents')),
                       onTap: () => _open(null),
                     ),
+                    ListTile(
+                      dense: true,
+                      selected: _mode == 'shared',
+                      leading: const Icon(Icons.folder_shared_outlined),
+                      title: Text(tr('Partagés avec moi')),
+                      trailing: (() {
+                        final n = LocalDb.all('dc_files').where((f) => f['shared_role'] != null).length;
+                        return n == 0 ? null : Text('$n', style: const TextStyle(fontWeight: FontWeight.w700));
+                      })(),
+                      onTap: () {
+                        _clearQ();
+                        setState(() => _mode = 'shared');
+                      },
+                    ),
                     ..._tree(null, 0),
                   ]),
                 ),
               Expanded(child: _main(context, manage, wide)),
-            ]),
+            ])),
+                Positioned.fill(child: YoDropOverlay(visible: _dropHover, label: 'Déposez vos fichiers dans ce dossier')),
+              ]),
+            ),
           ),
         ]);
       },
@@ -488,6 +557,17 @@ class _GedScreenState extends State<GedScreen> {
               : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [for (final f in rows) _FileTile(file: f, manage: manage, showPath: true)]),
         ),
       ]);
+    } else if (_mode == 'shared') {
+      final rows = allFiles.where((f) => f['shared_role'] != null).where(_match).toList()..sort((a, b) => '${b['updated_at']}'.compareTo('${a['updated_at']}'));
+      shownCount = rows.length;
+      body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 4), child: Text(tr('Partagés avec moi'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+        Expanded(
+          child: rows.isEmpty
+              ? EmptyState(icon: Icons.folder_shared_outlined, title: tr('Rien de partagé avec vous'), message: tr('Quand un collègue vous partage un document, il apparaît ici et vous êtes prévenu.'))
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [for (final f in rows) _FileTile(file: f, manage: manage, showPath: false)]),
+        ),
+      ]);
     } else if (_mode == 'search') {
       final hits = [
         for (final r in _results ?? const <Map<String, dynamic>>[])
@@ -521,7 +601,9 @@ class _GedScreenState extends State<GedScreen> {
         ),
         Expanded(
           child: folders.isEmpty && inFolder.isEmpty
-              ? EmptyState(icon: Icons.folder_open, title: tr('Dossier vide'), message: manage ? 'Créez des sous-dossiers ou déposez des fichiers (PDF, Word, Excel, photos…).' : 'Aucun document ici pour le moment.')
+              ? (manage
+                  ? _DropHint(hover: _dropHover, onPick: _pickUpload, onFolder: () => editFolder(context, parent: _folder))
+                  : EmptyState(icon: Icons.folder_open, title: tr('Dossier vide'), message: tr('Aucun document ici pour le moment.')))
               : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
                   if (folders.isNotEmpty)
                     Wrap(spacing: 10, runSpacing: 10, children: [
@@ -530,8 +612,18 @@ class _GedScreenState extends State<GedScreen> {
                           width: wide ? 230 : double.infinity,
                           child: Card(
                             margin: EdgeInsets.zero,
+                            elevation: 0,
+                            clipBehavior: Clip.antiAlias,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .6))),
                             child: ListTile(
-                              leading: Icon(f['system_key'] != null ? Icons.folder_special : Icons.folder, color: _hex(f['color'] as String?) ?? YColors.yellow, size: 30),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                              leading: Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(color: (_hex(f['color'] as String?) ?? YColors.yellow).withValues(alpha: .16), borderRadius: BorderRadius.circular(12)),
+                                child: Icon(f['system_key'] != null ? Icons.folder_special_rounded : Icons.folder_rounded, color: _hex(f['color'] as String?) ?? YColors.yellow, size: 26),
+                              ),
+                              trailing: const Icon(Icons.chevron_right, size: 18),
                               title: Text(tr('${f['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                               subtitle: Text(tr('${LocalDb.all('dc_files').where((x) => x['folder_id'] == f['id']).length} fichier(s)${f['access'] == 'private' ? ' · privé' : (f['access'] == 'roles' ? ' · restreint' : '')}'), style: const TextStyle(fontSize: 12)),
                               onTap: () => _open('${f['id']}'),
@@ -567,20 +659,29 @@ class _FileTile extends StatelessWidget {
     final partner = f['partner_id'] == null ? null : LocalDb.get('partners', '${f['partner_id']}');
     final emp = f['employee_id'] == null ? null : LocalDb.get('rh_employees', '${f['employee_id']}');
     return Card(
-      margin: const EdgeInsets.only(bottom: 6),
+      margin: const EdgeInsets.only(bottom: 8),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .6))),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
         onTap: () => gedOpen(context, f),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
           child: Row(children: [
-            Icon(gedIcon(f['extension'] as String?), color: gedColor(f['extension'] as String?), size: 30),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: gedColor(f['extension'] as String?).withValues(alpha: .12), borderRadius: BorderRadius.circular(12)),
+              child: Icon(gedIcon(f['extension'] as String?), color: gedColor(f['extension'] as String?), size: 24),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Flexible(child: Text(tr('${f['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
                   if (f['locked'] == true) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.lock, size: 14, color: YColors.muted)),
+                  if ((f['shared_count'] as num? ?? 0) > 0 || f['shared_role'] != null)
+                    Padding(padding: const EdgeInsets.only(left: 6), child: Tooltip(message: tr(f['shared_role'] != null ? 'Partagé avec vous' : 'Partagé avec ${f['shared_count']} personne(s)'), child: const Icon(Icons.people_alt_outlined, size: 15, color: YColors.muted))),
                   if ((f['current_version'] as num? ?? 1) > 1) Padding(padding: const EdgeInsets.only(left: 6), child: Text(tr('v${f['current_version']}'), style: const TextStyle(fontSize: 11, color: YColors.blue, fontWeight: FontWeight.w700))),
                 ]),
                 Text(tr([
@@ -657,7 +758,7 @@ class _FileMenu extends StatelessWidget {
         if (canEdit) PopupMenuItem(value: 'edit', child: Text(tr('Renommer, classer, échéance…'))),
         if (canEdit) PopupMenuItem(value: 'version', child: Text(tr('Déposer une nouvelle version'))),
         PopupMenuItem(value: 'versions', child: Text(tr('Historique des versions'))),
-        if (manage) PopupMenuItem(value: 'share', child: Text(tr('Partager par lien'))),
+        if (manage || file['owner_id'] == s.user['id']) PopupMenuItem(value: 'share', child: Text(tr('Partager (collègues, lien public)'))),
         if (s.hasModule('archives') && s.can('archives.manage')) PopupMenuItem(value: 'archive', child: Text(tr('Verser aux archives (copie scellée)'))),
         if (manage && (file['owner_id'] == s.user['id'] || s.can('documents.admin'))) PopupMenuItem(value: 'lock', child: Text(tr(file['locked'] == true ? 'Déverrouiller' : 'Verrouiller (lecture seule pour les autres)'))),
         if (canEdit) PopupMenuItem(value: 'delete', child: Text(tr('Supprimer'), style: TextStyle(color: YColors.danger))),
@@ -967,12 +1068,20 @@ class _ShareDialog extends StatefulWidget {
 
 class _ShareDialogState extends State<_ShareDialog> {
   List<Map<String, dynamic>>? _rows;
+  Map<String, dynamic>? _people; // owner, members, colleagues, can_manage (documents seulement)
   Object? _error;
-  final _days = TextEditingController(text: '7');
+  final _days = TextEditingController();
   final _password = TextEditingController();
   final _max = TextEditingController();
+  final _message = TextEditingController();
+  final _picked = <Map<String, dynamic>>[];
+  String _role = 'viewer';
+  bool _options = false;
+  bool _busy = false;
 
-  String get _q => widget.file != null ? 'file_id=${widget.file!['id']}' : 'folder_id=${widget.folder!['id']}';
+  bool get _isFile => widget.file != null;
+  String get _q => _isFile ? 'file_id=${widget.file!['id']}' : 'folder_id=${widget.folder!['id']}';
+  List<Map<String, dynamic>> get _active => [for (final r in _rows ?? <Map<String, dynamic>>[]) if (r['active'] == true) r];
 
   @override
   void initState() {
@@ -981,89 +1090,271 @@ class _ShareDialogState extends State<_ShareDialog> {
   }
 
   Future<void> _load() async {
+    final api = context.read<Session>().api;
     try {
-      final r = await context.read<Session>().api.get('documents/shares?$_q');
-      if (mounted) setState(() => _rows = [for (final x in r['data'] as List) asMap(x)]);
+      final r = await api.get('documents/shares?$_q');
+      Map<String, dynamic>? p;
+      if (_isFile) p = asMap((await api.get('documents/files/${widget.file!['id']}/members'))['data']);
+      if (mounted) setState(() => (_rows = [for (final x in r['data'] as List) asMap(x)], _people = p, _error = null));
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
 
-  Future<void> _create() async {
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() => _busy = true);
     try {
-      final r = await context.read<Session>().api.post('documents/shares', {
-        if (widget.file != null) 'file_id': widget.file!['id'] else 'folder_id': widget.folder!['id'],
-        if (int.tryParse(_days.text) != null) 'expires_days': int.parse(_days.text),
-        if (_password.text.trim().isNotEmpty) 'password': _password.text.trim(),
-        if (int.tryParse(_max.text) != null) 'max_downloads': int.parse(_max.text),
-      });
-      final url = '${r['data']['url']}';
-      await Clipboard.setData(ClipboardData(text: url));
-      if (mounted) toast(context, tr('Lien créé et copié.'));
-      _load();
+      await f();
     } catch (e) {
       if (mounted) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
+  Future<String> _createLink() async {
+    final r = await context.read<Session>().api.post('documents/shares', {
+      if (_isFile) 'file_id': widget.file!['id'] else 'folder_id': widget.folder!['id'],
+      if (int.tryParse(_days.text) != null) 'expires_days': int.parse(_days.text),
+      if (_password.text.trim().isNotEmpty) 'password': _password.text.trim(),
+      if (int.tryParse(_max.text) != null) 'max_downloads': int.parse(_max.text),
+    });
+    return '${r['data']['url']}';
+  }
+
+  Future<void> _copy(String url) async {
+    await Clipboard.setData(ClipboardData(text: url));
+    if (mounted) toast(context, tr('Lien copié.'));
+  }
+
+  /// Accès général : « Restreint » désactive tous les liens, « Public » en crée un.
+  Future<void> _setPublic(bool public) => _run(() async {
+        if (public) {
+          final url = await _createLink();
+          await _copy(url);
+        } else {
+          for (final r in _active) {
+            await context.read<Session>().api.delete('documents/shares/${r['id']}');
+          }
+          if (mounted) toast(context, tr('Accès restreint : les liens ne fonctionnent plus.'));
+        }
+        await _load();
+      });
+
+  Future<void> _invite() => _run(() async {
+        final r = await context.read<Session>().api.post('documents/files/${widget.file!['id']}/members', {
+          'user_ids': [for (final u in _picked) u['id']],
+          'role': _role,
+          if (_message.text.trim().isNotEmpty) 'message': _message.text.trim(),
+        });
+        if (!mounted) return;
+        toast(context, tr('Partagé avec ${_picked.length} personne(s), prévenue(s) dans l\'application.'));
+        setState(() {
+          _people = asMap(r['data']);
+          _picked.clear();
+          _message.clear();
+        });
+        context.read<SyncEngine>().sync().ignore();
+      });
+
+  Future<void> _setRole(Map u, String role) => _run(() async {
+        final r = await context.read<Session>().api.put('documents/files/${widget.file!['id']}/members/${u['id']}', {'role': role});
+        if (mounted) setState(() => _people = asMap(r['data']));
+        if (mounted) context.read<SyncEngine>().sync().ignore();
+      });
+
+  Widget _avatar(Map u, {double size = 36}) => YoRingAvatar(name: '${u['name'] ?? '?'}', url: u['avatar_url'] as String?, size: size);
+
+  Widget _section(String t) => Padding(padding: const EdgeInsets.only(top: 18, bottom: 6), child: Text(tr(t), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)));
+
   @override
   Widget build(BuildContext context) {
-    final title = widget.file != null ? '${widget.file!['name']}' : '${widget.folder!['name']}';
+    final title = _isFile ? '${widget.file!['name']}' : '${widget.folder!['name']}';
+    final hint = Theme.of(context).hintColor;
+    final p = _people;
+    final canManage = p == null || p['can_manage'] == true;
+    final colleagues = [for (final c in (p?['colleagues'] as List?) ?? const []) asMap(c)].where((c) => !_picked.any((x) => x['id'] == c['id'])).toList();
+    final public = _active.isNotEmpty;
+    final primary = Theme.of(context).colorScheme.primary;
     return YAlertDialog(
-      title: Text(tr('Partager « $title »')),
+      title: Row(children: [
+        Icon(_isFile ? gedIcon(widget.file!['extension'] as String?) : Icons.folder_rounded, color: _isFile ? gedColor(widget.file!['extension'] as String?) : YColors.yellow),
+        const SizedBox(width: 10),
+        Expanded(child: Text(tr('Partager « $title »'), maxLines: 1, overflow: TextOverflow.ellipsis)),
+      ]),
       content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Toute personne ayant le lien pourra ${widget.file != null ? 'télécharger ce document' : 'télécharger les fichiers de ce dossier'}, sans compte.'), style: TextStyle(color: Theme.of(context).hintColor)),
-            Row(children: [
-              Expanded(child: TextField(controller: _days, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Valable (jours)'), helperText: tr('vide : sans limite')))),
-              const SizedBox(width: 8),
-              Expanded(child: TextField(controller: _max, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Téléch. max.')))),
-              const SizedBox(width: 8),
-              Expanded(child: TextField(controller: _password, decoration: InputDecoration(labelText: tr('Mot de passe')))),
-            ]),
-            const SizedBox(height: 8),
-            Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add_link), label: Text(tr('Créer le lien')))),
-            const Divider(),
-            Text(tr('Liens actifs'), style: TextStyle(fontWeight: FontWeight.w700)),
-            if (_rows == null) _error != null ? OnlineOnlyNotice(error: _error!, onRetry: _load) : const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
-            if (_rows != null && _rows!.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(tr('Aucun lien.'), style: TextStyle(color: Theme.of(context).hintColor))),
-            for (final r in _rows ?? <Map<String, dynamic>>[])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(r['active'] == true ? Icons.link : Icons.link_off, color: r['active'] == true ? YColors.success : YColors.muted),
-                title: Text(tr('${r['url']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                subtitle: Text(tr([
-                  r['active'] == true ? 'actif' : 'expiré',
-                  if (r['expires_at'] != null) 'jusqu\'au ${dateFr('${r['expires_at']}'.split('T').first)}',
-                  if (r['has_password'] == true) 'mot de passe',
-                  '${r['downloads']}${r['max_downloads'] != null ? '/${r['max_downloads']}' : ''} téléchargement(s)',
-                ].join(' · '))),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(tooltip: tr('Copier'), icon: const Icon(Icons.copy), onPressed: () {
-                    Clipboard.setData(ClipboardData(text: '${r['url']}'));
-                    toast(context, tr('Lien copié.'));
-                  }),
-                  IconButton(tooltip: tr('WhatsApp'), icon: const Icon(Icons.chat_outlined, color: Color(0xFF25D366)), onPressed: () => safeLaunchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent('$title : ${r['url']}')}'), mode: LaunchMode.externalApplication)),
-                  IconButton(
-                    tooltip: tr('Désactiver'),
-                    icon: const Icon(Icons.block, color: YColors.danger),
-                    onPressed: () async {
-                      try {
-                        await context.read<Session>().api.delete('documents/shares/${r['id']}');
-                        _load();
-                      } catch (e) {
-                        if (context.mounted) toast(context, errorText(e), error: true);
-                      }
-                    },
+        width: 580,
+        child: _rows == null
+            ? (_error != null ? OnlineOnlyNotice(error: _error!, onRetry: _load) : const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator())))
+            : SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (_isFile && canManage) ...[
+                    // Ajouter des personnes (collègues de l'entreprise)
+                    Autocomplete<Map<String, dynamic>>(
+                      displayStringForOption: (u) => '${u['name']}',
+                      optionsBuilder: (v) {
+                        final q = v.text.trim().toLowerCase();
+                        return colleagues.where((u) => q.isEmpty || '${u['name']} ${u['email']}'.toLowerCase().contains(q)).take(8);
+                      },
+                      onSelected: (u) => setState(() => _picked.add(u)),
+                      fieldViewBuilder: (context, c, focus, submit) => TextField(
+                        controller: c,
+                        focusNode: focus,
+                        decoration: InputDecoration(prefixIcon: const Icon(Icons.person_add_alt_1), hintText: tr('Ajouter des collègues (nom ou e-mail)'), border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+                        onSubmitted: (_) => submit(),
+                      ),
+                      optionsViewBuilder: (context, onSel, opts) => Align(
+                        alignment: Alignment.topLeft,
+                        child: Material(
+                          elevation: 6,
+                          borderRadius: BorderRadius.circular(12),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 560),
+                            child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
+                              for (final u in opts) ListTile(leading: _avatar(u, size: 32), title: Text('${u['name']}'), subtitle: Text('${u['email'] ?? ''}'), onTap: () => onSel(u)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_picked.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final u in _picked) InputChip(avatar: _avatar(u, size: 22), label: Text('${u['name']}'), onDeleted: () => setState(() => _picked.remove(u))),
+                      ]),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        SegmentedButton<String>(
+                          segments: [
+                            ButtonSegment(value: 'viewer', icon: const Icon(Icons.visibility_outlined, size: 18), label: Text(tr('Lecteur'))),
+                            ButtonSegment(value: 'editor', icon: const Icon(Icons.edit_outlined, size: 18), label: Text(tr('Éditeur'))),
+                          ],
+                          selected: {_role},
+                          onSelectionChanged: (v) => setState(() => _role = v.first),
+                        ),
+                      ]),
+                      const SizedBox(height: 8),
+                      TextField(controller: _message, maxLines: 2, decoration: InputDecoration(hintText: tr('Message (facultatif)'), border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))))),
+                      const SizedBox(height: 8),
+                      Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _busy ? null : _invite, icon: const Icon(Icons.send), label: Text(tr('Partager')))),
+                    ],
+                  ],
+                  if (_isFile && p != null) ...[
+                    _section('Personnes ayant accès'),
+                    if (p['owner'] != null)
+                      ListTile(contentPadding: EdgeInsets.zero, leading: _avatar(asMap(p['owner'])), title: Text('${p['owner']['name']}'), subtitle: Text('${p['owner']['email'] ?? ''}'), trailing: Text(tr('Propriétaire'), style: TextStyle(color: hint))),
+                    for (final m in [for (final x in (p['members'] as List?) ?? const []) asMap(x)])
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: _avatar(m),
+                        title: Text('${m['name']}'),
+                        subtitle: Text('${m['email'] ?? ''}'),
+                        trailing: canManage
+                            ? DropdownButton<String>(
+                                value: '${m['role']}',
+                                underline: const SizedBox.shrink(),
+                                borderRadius: BorderRadius.circular(12),
+                                items: [
+                                  DropdownMenuItem(value: 'viewer', child: Text(tr('Lecteur'))),
+                                  DropdownMenuItem(value: 'editor', child: Text(tr('Éditeur'))),
+                                  DropdownMenuItem(value: 'remove', child: Text(tr('Retirer l\'accès'), style: const TextStyle(color: YColors.danger))),
+                                ],
+                                onChanged: _busy ? null : (v) => _setRole(m, v!),
+                              )
+                            : Text(tr(m['role'] == 'editor' ? 'Éditeur' : 'Lecteur'), style: TextStyle(color: hint)),
+                      ),
+                    if (p['folder_access'] == 'all')
+                      Padding(padding: const EdgeInsets.only(top: 2), child: Row(children: [Icon(Icons.groups_outlined, size: 18, color: hint), const SizedBox(width: 8), Expanded(child: Text(tr('Toute l\'équipe ayant accès aux Documents voit aussi ce fichier (dossier ouvert à tous).'), style: TextStyle(color: hint, fontSize: 12.5)))])),
+                  ],
+                  _section('Accès général'),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: (public ? YColors.success : primary).withValues(alpha: .07), borderRadius: BorderRadius.circular(14)),
+                    child: Row(children: [
+                      CircleAvatar(radius: 20, backgroundColor: (public ? YColors.success : YColors.muted).withValues(alpha: .18), child: Icon(public ? Icons.public : Icons.lock_outline, color: public ? YColors.success : YColors.muted)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          DropdownButton<bool>(
+                            value: public,
+                            underline: const SizedBox.shrink(),
+                            isDense: true,
+                            borderRadius: BorderRadius.circular(12),
+                            style: TextStyle(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface),
+                            items: [
+                              DropdownMenuItem(value: false, child: Text(tr('Restreint'))),
+                              DropdownMenuItem(value: true, child: Text(tr('Toute personne disposant du lien'))),
+                            ],
+                            onChanged: _busy || !canManage ? null : (v) => v == public ? null : _setPublic(v!),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tr(public
+                                ? 'Sans compte, toute personne ayant le lien peut ${_isFile ? 'ouvrir et télécharger ce document' : 'télécharger les fichiers de ce dossier'}.'
+                                : 'Seules les personnes ayant accès peuvent l\'ouvrir.'),
+                            style: TextStyle(color: hint, fontSize: 12.5),
+                          ),
+                        ]),
+                      ),
+                    ]),
                   ),
+                  if (canManage)
+                    TextButton.icon(onPressed: () => setState(() => _options = !_options), icon: Icon(_options ? Icons.expand_less : Icons.tune, size: 18), label: Text(tr('Options du lien (durée, mot de passe, limite)'))),
+                  if (_options) ...[
+                    Row(children: [
+                      Expanded(child: TextField(controller: _days, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Valable (jours)'), helperText: tr('vide : sans limite')))),
+                      const SizedBox(width: 8),
+                      Expanded(child: TextField(controller: _max, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Téléch. max.')))),
+                      const SizedBox(width: 8),
+                      Expanded(child: TextField(controller: _password, decoration: InputDecoration(labelText: tr('Mot de passe')))),
+                    ]),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _run(() async {
+                          await _copy(await _createLink());
+                          await _load();
+                        }),
+                        icon: const Icon(Icons.add_link),
+                        label: Text(tr('Créer un lien avec ces options')),
+                      ),
+                    ),
+                  ],
+                  if (_active.isNotEmpty) ...[
+                    _section('Liens actifs'),
+                    for (final r in _active)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.link, color: YColors.success),
+                        title: Text(tr('${r['url']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                        subtitle: Text(tr([
+                          if (r['expires_at'] != null) 'jusqu\'au ${dateFr('${r['expires_at']}'.split('T').first)}' else 'sans limite de durée',
+                          if (r['has_password'] == true) 'mot de passe',
+                          '${r['downloads']}${r['max_downloads'] != null ? '/${r['max_downloads']}' : ''} téléchargement(s)',
+                        ].join(' · ')), style: const TextStyle(fontSize: 12)),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(tooltip: tr('Copier'), icon: const Icon(Icons.copy), onPressed: () => _copy('${r['url']}')),
+                          IconButton(tooltip: tr('Envoyer par WhatsApp'), icon: const Icon(Icons.chat_outlined, color: Color(0xFF25D366)), onPressed: () => safeLaunchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent('$title : ${r['url']}')}'), mode: LaunchMode.externalApplication)),
+                          if (canManage)
+                            IconButton(
+                              tooltip: tr('Désactiver'),
+                              icon: const Icon(Icons.link_off, color: YColors.danger),
+                              onPressed: () => _run(() async {
+                                await context.read<Session>().api.delete('documents/shares/${r['id']}');
+                                await _load();
+                              }),
+                            ),
+                        ]),
+                      ),
+                  ],
                 ]),
               ),
-          ]),
-        ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Fermer')))],
+      actions: [
+        if (public) OutlinedButton.icon(onPressed: () => _copy('${_active.first['url']}'), icon: const Icon(Icons.link), label: Text(tr('Copier le lien'))),
+        FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('OK'))),
+      ],
     );
   }
 }
@@ -1379,4 +1670,73 @@ class _StorageDialogState extends State<_StorageDialog> {
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Fermer')))],
     );
   }
+}
+
+
+/// Dossier vide : grande zone de dépôt (glisser-déposer ou bouton).
+class _DropHint extends StatelessWidget {
+  const _DropHint({required this.hover, required this.onPick, required this.onFolder});
+  final bool hover;
+  final VoidCallback onPick;
+  final VoidCallback onFolder;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.primary;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: CustomPaint(
+            painter: _DashedBorder(color: hover ? c : c.withValues(alpha: .35)),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
+              decoration: BoxDecoration(color: c.withValues(alpha: hover ? .08 : .03), borderRadius: BorderRadius.circular(22)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [c, Color.lerp(c, Colors.black, .25)!], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+                  child: const Icon(Icons.cloud_upload_rounded, color: Colors.white, size: 38),
+                ),
+                const SizedBox(height: 18),
+                Text(tr('Glissez vos fichiers ici'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Text(tr('PDF, Word, Excel, photos… ils seront rangés dans ce dossier.'), textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor)),
+                const SizedBox(height: 20),
+                Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                  FilledButton.icon(onPressed: onPick, icon: const Icon(Icons.upload_file), label: Text(tr('Choisir des fichiers'))),
+                  OutlinedButton.icon(onPressed: onFolder, icon: const Icon(Icons.create_new_folder_outlined), label: Text(tr('Nouveau dossier'))),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorder extends CustomPainter {
+  _DashedBorder({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(22)));
+    for (final m in path.computeMetrics()) {
+      for (double d = 0; d < m.length; d += 14) {
+        canvas.drawPath(m.extractPath(d, d + 8), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) => old.color != color;
 }

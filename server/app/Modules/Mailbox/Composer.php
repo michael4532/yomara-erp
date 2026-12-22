@@ -34,7 +34,7 @@ class Composer
                 $att = ['name' => (string) ($x['name'] ?? 'piece-jointe'), 'mime' => (string) ($x['mime'] ?? 'application/octet-stream'), 'content' => $content];
             } elseif ($type === 'document') {
                 $f = DocFile::find($x['id'] ?? null);
-                $bytes = $f && (! $user || DocumentAccess::canSee($user, $f->folder_id)) ? app(\App\Modules\Documents\DocumentService::class)->bytes($f) : null;
+                $bytes = $f && (! $user || DocumentAccess::canSeeFile($user, $f)) ? app(\App\Modules\Documents\DocumentService::class)->bytes($f) : null;
                 if ($bytes === null) {
                     throw new \DomainException('Document introuvable ou non autorisé.');
                 }

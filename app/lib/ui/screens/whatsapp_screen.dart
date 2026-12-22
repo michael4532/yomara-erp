@@ -16,12 +16,14 @@ import 'mailbox/mail_theme.dart' show QrBox;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
+import '../widgets/yo_chat_kit.dart';
 import 'package:yomara_erp/core/safe_launch.dart';
-const _waGreen = Color(0xFF008069);
-const _waDark = Color(0xFF075E54);
-const _waOut = Color(0xFFD9FDD3);
-const _waBg = Color(0xFFEFEAE2);
-const _waBlue = Color(0xFF53BDEB);
+// Identité Yomara (et non les couleurs de WhatsApp) : nuit, bleu, jaune
+const _waGreen = YoChatColors.mine2;
+const _waDark = YoChatColors.night;
+const _waOut = Color(0xFFDCE7FF);
+const _waBg = YoChatColors.canvas;
+const _waBlue = YoChatColors.mine1;
 
 /// Messagerie WhatsApp partagée par l'équipe (façon WhatsApp Web).
 class WhatsappScreen extends StatefulWidget {
@@ -214,12 +216,16 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
   }
 
   Widget _emptyChat() => Container(
-        color: const Color(0xFFF7F5F3),
+        color: YoChatColors.canvas,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(width: 96, height: 96, decoration: BoxDecoration(color: _waGreen.withValues(alpha: .1), shape: BoxShape.circle), child: const Icon(Icons.chat, color: _waGreen, size: 48)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 20),
+                decoration: BoxDecoration(gradient: YoChatColors.railGradient, borderRadius: BorderRadius.circular(26)),
+                child: const YoWordmark(second: 'Business', size: 28, icon: Icons.storefront_rounded),
+              ),
               const SizedBox(height: 18),
               Text(tr('WhatsApp de l\'entreprise'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
@@ -253,18 +259,27 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
       floatingActionButton: phone ? FloatingActionButton(backgroundColor: _waGreen, foregroundColor: Colors.white, onPressed: _newConversation, child: const Icon(Icons.add_comment_outlined)) : null,
       body: Column(children: [
         Container(
-          color: _waDark,
-          padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+          decoration: const BoxDecoration(gradient: YoChatColors.railGradient),
+          padding: const EdgeInsets.fromLTRB(16, 14, 6, 14),
           child: SafeArea(
             bottom: false,
             child: Row(children: [
-              const Icon(Icons.chat, color: Colors.white),
-              const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr('WhatsApp'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
-                  Text(tr(_info!['provider'] == null ? 'Non connecté' : '${_info!['provider_label']}${_info!['open_now'] == true ? ' · ouvert' : ' · hors horaires'}'),
-                      style: const TextStyle(color: Colors.white70, fontSize: 11.5), overflow: TextOverflow.ellipsis),
+                  const YoWordmark(second: 'Business', size: 18, icon: Icons.storefront_rounded),
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: _info!['provider'] == null ? YoChatColors.soft : YoChatColors.whatsapp),
+                    ),
+                    Flexible(
+                      child: Text(tr(_info!['provider'] == null ? 'WhatsApp non connecté' : 'WhatsApp · ${_info!['provider_label']}${_info!['open_now'] == true ? ' · ouvert' : ' · hors horaires'}'),
+                          style: const TextStyle(color: YoChatColors.soft, fontSize: 11.5), overflow: TextOverflow.ellipsis),
+                    ),
+                  ]),
                 ]),
               ),
               IconButton(tooltip: tr('Nouvelle conversation'), color: Colors.white, icon: const Icon(Icons.add_comment_outlined), onPressed: _newConversation),
@@ -342,7 +357,7 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Row(children: [
-            _avatar('${c['name']}', 22),
+            YoRingAvatar(name: '${c['name']}', size: 46, ring: unread ? YoChatColors.yellow : null, color: _waGreen),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -358,8 +373,8 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
                     Container(
                       margin: const EdgeInsets.only(left: 6),
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(color: const Color(0xFF25D366), borderRadius: BorderRadius.circular(12)),
-                      child: Text(tr('${c['unread']}'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                      decoration: BoxDecoration(color: YoChatColors.yellow, borderRadius: BorderRadius.circular(12)),
+                      child: Text(tr('${c['unread']}'), style: const TextStyle(color: YoChatColors.night, fontSize: 11, fontWeight: FontWeight.w900)),
                     ),
                 ]),
                 if ((c['labels'] as List? ?? const []).isNotEmpty || c['assignee'] != null || c['status'] != 'open')
@@ -478,7 +493,7 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
       ),
       Expanded(
         child: CustomPaint(
-          painter: _DoodlePainter(),
+          painter: YoCanvasPainter(Theme.of(context).brightness == Brightness.dark),
           child: ListView.builder(
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),

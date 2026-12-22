@@ -8,7 +8,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/** Discussions d'équipe : conversations privées et groupes, messages, vocaux, fichiers, non lus, réunions Yomeet. */
+/** YoChat (discussions d'équipe) : conversations privées et groupes, messages, vocaux, fichiers, non lus, réunions Yomeet. */
 class DiscussionsTest extends TestCase
 {
     public function test_team_chat(): void
@@ -195,5 +195,40 @@ class DiscussionsTest extends TestCase
         $this->assertStringStartsWith('inline', $this->get($pdf['file_url'])->assertOk()->headers->get('Content-Disposition'));
         $this->assertSame('media', collect($r['data'])->firstWhere('file_name', 'clip.mp4')['type']);
         $this->assertNotNull($vid['file_url']);
+    }
+
+    public function test_yochat_profil_social_et_commentaire_de_fichier(): void
+    {
+        Storage::fake('local');
+        [$company, $admin, $T] = $this->makeCompany('Selab');
+        $awa = User::create(['company_id' => $company->id, 'name' => 'Awa', 'email' => 'awa@selab.ci', 'password' => 'secret123']);
+        $A = $awa->createToken('t')->plainTextToken;
+
+        // Profil : présentation, e-mail de contact, liens sociaux nettoyés (https ajouté, WhatsApp en wa.me, réseau inconnu ignoré)
+        $p = $this->api($A)->putJson('/api/me/profile', ['name' => 'Awa Koné', 'bio' => 'Commerciale terrain, Plateau',
+            'contact_email' => 'awa.kone@selab.ci', 'socials' => ['linkedin' => 'linkedin.com/in/awa', 'whatsapp' => '+225 07 07 07 07 07', 'x' => '', 'myspace' => 'x.com/a', 'website' => 'javascript:alert(1)']])
+            ->assertOk()->json('data');
+        $this->assertSame('Commerciale terrain, Plateau', $p['bio']);
+        $this->assertSame(['linkedin' => 'https://linkedin.com/in/awa', 'whatsapp' => 'https://wa.me/2250707070707'], $p['socials']);
+        $this->api($A)->putJson('/api/me/profile', ['name' => 'Awa Koné', 'contact_email' => 'pas-un-email'])->assertStatus(422);
+        // Les collègues voient la fiche
+        $card = collect($this->api($T)->getJson('/api/discussions/people')->json('data'))->firstWhere('name', 'Awa Koné');
+        $this->assertSame('awa.kone@selab.ci', $card['contact_email']);
+        $this->assertArrayHasKey('linkedin', $card['socials']);
+
+        // Fichier envoyé avec un commentaire, puis commentaire modifié et retiré
+        $d = $this->api($T)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $awa->id])->json('data');
+        $m = $this->api($T)->post("/api/discussions/conversations/{$d['id']}/messages", ['file' => UploadedFile::fake()->create('plan.pdf', 40, 'application/pdf'), 'body' => 'Plan du stand B12'])
+            ->assertCreated()->json('data');
+        $this->assertSame(['file', 'Plan du stand B12'], [$m['kind'], $m['body']]);
+        $this->api($T)->putJson("/api/discussions/messages/{$m['id']}", ['body' => 'Plan du stand B12 (version finale)'])->assertOk();
+        $this->api($T)->putJson("/api/discussions/messages/{$m['id']}", ['body' => ''])->assertOk();
+        $last = collect($this->api($A)->getJson("/api/discussions/conversations/{$d['id']}/messages")->json('data'))->firstWhere('id', $m['id']);
+        $this->assertNull($last['body']);
+        $this->assertTrue($last['edited']);
+        // Un message texte ne peut pas être vidé ; personne d'autre ne modifie le message
+        $t = $this->api($T)->postJson("/api/discussions/conversations/{$d['id']}/messages", ['body' => 'Bonjour'])->json('data');
+        $this->api($T)->putJson("/api/discussions/messages/{$t['id']}", ['body' => ''])->assertStatus(422);
+        $this->api($A)->putJson("/api/discussions/messages/{$t['id']}", ['body' => 'pirate'])->assertNotFound();
     }
 }

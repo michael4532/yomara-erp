@@ -201,7 +201,7 @@ class ArchivesController extends Controller
         $d = $r->validate(['file_id' => 'required|uuid', 'series_id' => ['nullable', 'integer', Rule::exists('ar_series', 'id')->where('company_id', $c->id)],
             'location' => 'nullable|string|max:190', 'keywords' => 'nullable|string|max:500']);
         $f = \App\Modules\Documents\Models\DocFile::findOrFail($d['file_id']);
-        abort_unless(\App\Modules\Documents\DocumentAccess::canSee($r->user(), $f->folder_id), 404);
+        abort_unless(\App\Modules\Documents\DocumentAccess::canSeeFile($r->user(), $f), 404);
         $v = \App\Modules\Documents\Models\DocVersion::where('file_id', $f->id)->where('number', $f->current_version)->first();
         $bytes = app(\App\Storage\StoragePool::class)->get($v?->backend_id, $v?->path ?? $f->path);
         $id = $this->svc->create($c, ['title' => pathinfo($f->name, PATHINFO_FILENAME), 'series_id' => $d['series_id'] ?? null, 'doc_date' => $f->created_at?->toDateString(),

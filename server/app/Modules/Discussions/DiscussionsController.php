@@ -105,9 +105,11 @@ class DiscussionsController extends Controller
     public function edit(Request $r, int $mid)
     {
         $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->whereNull('deleted_at')->first();
-        abort_unless($m && (int) $m->user_id === $r->user()->id && $m->kind === 'text', 404);
-        $v = $r->validate(['body' => 'required|string|max:10000']);
-        DB::table('chat_messages')->where('id', $mid)->update(['body' => trim($v['body']), 'edited_at' => now(), 'updated_at' => now()]);
+        // Texte, ou légende d'une photo / d'un fichier (comme WhatsApp)
+        abort_unless($m && (int) $m->user_id === $r->user()->id && in_array($m->kind, ['text', 'image', 'file'], true), 404);
+        $v = $r->validate(['body' => ($m->kind === 'text' ? 'required' : 'nullable').'|string|max:10000']);
+        $body = trim((string) ($v['body'] ?? ''));
+        DB::table('chat_messages')->where('id', $mid)->update(['body' => $body === '' ? null : $body, 'edited_at' => now(), 'updated_at' => now()]);
         $this->svc->bump($this->svc->memberIds($m->conversation_id));
 
         return ['ok' => true];

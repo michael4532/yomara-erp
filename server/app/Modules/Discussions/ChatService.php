@@ -45,9 +45,9 @@ class ChatService
         $online = now()->subMinutes(5);
 
         return User::where('company_id', $this->companyId())->where('is_active', true)->where('id', '!=', $me->id)->orderBy('name')
-            ->get(['id', 'name', 'email', 'job_title', 'avatar_path', 'last_seen_at'])
-            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'job_title' => $u->job_title, 'avatar_url' => \App\Http\Controllers\Api\ProfileController::avatarUrl($u->avatar_path),
-                'online' => $u->last_seen_at && $u->last_seen_at->gt($online), 'last_seen_at' => $u->last_seen_at?->toIso8601String()])->all();
+            ->get()
+            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'job_title' => $u->job_title, 'avatar_url' => \App\Http\Controllers\Api\ProfileController::avatarUrl($u->avatar_path),
+                'online' => $u->last_seen_at && $u->last_seen_at->gt($online), 'last_seen_at' => $u->last_seen_at?->toIso8601String()] + \App\Http\Controllers\Api\ProfileController::card($u))->all();
     }
 
     /** Liste des conversations de l'utilisateur, la plus récente en premier. */

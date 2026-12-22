@@ -35,6 +35,18 @@ class PersonAvatar extends StatelessWidget {
 
 /// « Mon profil » : chaque utilisateur règle son nom, sa fonction, son téléphone et sa photo,
 /// visibles dans les discussions, les e-mails (expéditeur YoMail, signature) et les menus.
+/// Réseaux du profil : libellé, icône, exemple.
+const socialNetworks = <String, (String, IconData, String)>{
+  'linkedin': ('LinkedIn', Icons.work_outline, 'linkedin.com/in/votre-nom'),
+  'facebook': ('Facebook', Icons.facebook, 'facebook.com/votre-page'),
+  'instagram': ('Instagram', Icons.camera_alt_outlined, 'instagram.com/votre-compte'),
+  'x': ('X (Twitter)', Icons.alternate_email, 'x.com/votre-compte'),
+  'tiktok': ('TikTok', Icons.music_note_outlined, 'tiktok.com/@votre-compte'),
+  'youtube': ('YouTube', Icons.smart_display_outlined, 'youtube.com/@votre-chaine'),
+  'whatsapp': ('WhatsApp', Icons.chat_outlined, '+225 07 00 00 00 00'),
+  'website': ('Site web', Icons.language, 'www.votre-site.com'),
+};
+
 Future<void> showMyProfile(BuildContext context) => showDialog(context: context, builder: (_) => const _MyProfile());
 
 class _MyProfile extends StatefulWidget {
@@ -53,6 +65,27 @@ class _MyProfileState extends State<_MyProfile> {
   late final bool _hasMail = s.hasModule('mailbox');
   bool _mailSender = true;
   bool _busy = false;
+  final _bio = TextEditingController();
+  final _contact = TextEditingController();
+  final _soc = {for (final k in socialNetworks.keys) k: TextEditingController()};
+
+  @override
+  void initState() {
+    super.initState();
+    // Présentation, e-mail de contact et liens sociaux : lus sur le serveur (pas dans les données de démarrage)
+    s.api.get('me/profile').then((r) {
+      final d = asMap(asMap(r)['data']);
+      if (!mounted) return;
+      setState(() {
+        _bio.text = '${d['bio'] ?? ''}';
+        _contact.text = '${d['contact_email'] ?? ''}';
+        final so = asMap(d['socials']);
+        for (final e in _soc.entries) {
+          e.value.text = '${so[e.key] ?? ''}';
+        }
+      });
+    }).catchError((_) {});
+  }
 
   Future<void> _photo() async {
     final picked = await FilePicker.pickFiles(type: FileType.image);
@@ -96,6 +129,9 @@ class _MyProfileState extends State<_MyProfile> {
         'name': _name.text.trim(),
         'job_title': _job.text.trim(),
         'phone': _phone.text.trim(),
+        'bio': _bio.text.trim(),
+        'contact_email': _contact.text.trim(),
+        'socials': {for (final e in _soc.entries) e.key: e.value.text.trim()},
         if (_hasMail) 'mail_sender': _mailSender,
       });
       await s.refreshBootstrap();
@@ -117,7 +153,7 @@ class _MyProfileState extends State<_MyProfile> {
           width: 460,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('Vos collègues vous voient ainsi dans les discussions d\'équipe, les e-mails et les fiches partagées.'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
+              Text(tr('Vos collègues vous voient ainsi dans YoChat, les e-mails et les fiches partagées.'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
               const SizedBox(height: 16),
               Row(children: [
                 PersonAvatar(name: _name.text, url: _avatar, radius: 40),
@@ -138,6 +174,22 @@ class _MyProfileState extends State<_MyProfile> {
               TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Téléphone professionnel'))),
               const SizedBox(height: 6),
               TextField(enabled: false, controller: TextEditingController(text: '${s.user['email'] ?? ''}'), decoration: InputDecoration(labelText: tr('E-mail de connexion (modifiable par un administrateur)'))),
+              const SizedBox(height: 10),
+              TextField(controller: _contact, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('E-mail de contact affiché (facultatif)'), prefixIcon: const Icon(Icons.alternate_email, size: 20))),
+              const SizedBox(height: 10),
+              TextField(controller: _bio, maxLength: 200, maxLines: 2, minLines: 1, decoration: InputDecoration(labelText: tr('Présentation ou statut (ex. : En déplacement jusqu\'à jeudi)'), prefixIcon: const Icon(Icons.short_text, size: 20))),
+              const SizedBox(height: 4),
+              Text(tr('Liens sociaux'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              for (final e in socialNetworks.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    controller: _soc[e.key],
+                    keyboardType: e.key == 'whatsapp' ? TextInputType.phone : TextInputType.url,
+                    decoration: InputDecoration(isDense: true, labelText: e.value.$1, hintText: e.value.$3, prefixIcon: Icon(e.value.$2, size: 20)),
+                  ),
+                ),
               if (_hasMail)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

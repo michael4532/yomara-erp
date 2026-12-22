@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../i18n/i18n.dart';
 
 import 'config.dart';
+import 'upload_send.dart';
 
 class ApiException implements Exception {
   ApiException(this.message, {this.status, this.code, this.errors, this.body});
@@ -177,6 +178,19 @@ class ApiClient {
       ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
     return http.Response.fromStream(await req.send());
   }, timeout: const Duration(minutes: 3));
+
+  /// Comme [uploadForm], avec la progression de l'envoi (octets envoyés, total).
+  Future<dynamic> uploadFormProgress(String path, Map<String, dynamic> fields, String field, List<int> bytes, String filename, void Function(int sent, int total) onProgress) async {
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..fields.addAll({
+        for (final e in fields.entries)
+          if (e.value != null) e.key: '${e.value}',
+      })
+      ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
+    final body = await req.finalize().toBytes();
+    final headers = {...Map.of(_headers)..remove('Content-Type'), ...req.headers};
+    return _send(() => sendWithProgress(_uri(path), headers, body, onProgress), timeout: const Duration(minutes: 10));
+  }
 
   /// Formulaire multipart : champs texte + plusieurs fichiers (champ => (octets, nom)).
   Future<dynamic> uploadFiles(String path, Map<String, dynamic> fields, Map<String, (List<int>, String)> files) => _send(() async {

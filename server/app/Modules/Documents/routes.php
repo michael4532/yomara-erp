@@ -9,6 +9,9 @@ Route::middleware('perm:documents.view,documents.manage,documents.admin')->group
     Route::get('search', [DocumentsController::class, 'search']);
     Route::get('files/{id}/download', [DocumentsController::class, 'download'])->whereUuid('id');
     Route::get('files/{id}/versions', [DocumentsController::class, 'versions'])->whereUuid('id');
+    Route::get('files/{id}/members', [DocumentsController::class, 'members'])->whereUuid('id');
+    Route::post('files/{id}/members', [DocumentsController::class, 'addMembers'])->whereUuid('id');
+    Route::put('files/{id}/members/{userId}', [DocumentsController::class, 'updateMember'])->whereUuid('id')->whereNumber('userId');
 });
 
 Route::middleware('perm:documents.manage,documents.admin')->group(function () {
