@@ -1,5 +1,8 @@
 # Notes de version
 
+## 0.99.133
+- PDF : les liens d'un document (vidéos, sites, e-mails, téléphones) sont cliquables dans la visionneuse du logiciel, y compris pour un PDF protégé contre la modification (YoChat, Documents, YoMail…).
+
 ## 0.99.132
 - Sécurité : composants du serveur mis à jour (Symfony, Guzzle, CommonMark, FPDI, mail-mime-parser) pour corriger des failles publiées, dont deux jugées graves (liens signés, envoi de fichiers).
 - Sécurité : logo de société récupéré depuis une adresse web seulement s'il est sur un serveur public ; fichiers de YoChat autres que photos, vidéos, audios et PDF toujours téléchargés, jamais interprétés par le navigateur.

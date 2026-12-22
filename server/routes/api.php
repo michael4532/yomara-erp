@@ -179,6 +179,15 @@ Route::middleware('installed')->group(function () {
         // Mon profil : nom, fonction, téléphone et photo choisis par l'utilisateur
         Route::get('me/profile', [\App\Http\Controllers\Api\ProfileController::class, 'show']);
         Route::put('me/profile', [\App\Http\Controllers\Api\ProfileController::class, 'update'])->middleware('throttle:30,1');
+        // Liens cliquables d'un PDF affiché dans la visionneuse (pour tout utilisateur, sans le module PDF)
+        Route::post('pdf-links', function (\Illuminate\Http\Request $r, \App\Modules\Pdf\PdfService $pdf) {
+            $r->validate(['file' => 'required|file|max:51200']);
+            @set_time_limit(60);
+            $f = $r->file('file');
+            abort_unless(str_starts_with((string) file_get_contents($f->getRealPath(), false, null, 0, 1024), '%PDF') || str_contains((string) file_get_contents($f->getRealPath(), false, null, 0, 1024), '%PDF'), 422, 'Ce fichier n\'est pas un PDF.');
+
+            return $pdf->links($f->getRealPath());
+        })->middleware('throttle:60,1');
         Route::post('me/avatar', [\App\Http\Controllers\Api\ProfileController::class, 'avatar'])->middleware('throttle:20,1');
         Route::delete('me/avatar', [\App\Http\Controllers\Api\ProfileController::class, 'removeAvatar']);
         Route::prefix('auth/2fa')->controller(\App\Http\Controllers\Api\TwoFactorController::class)->group(function () {

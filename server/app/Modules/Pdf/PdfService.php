@@ -121,6 +121,56 @@ class PdfService
 
     // ------------------------------------------------------------------ opérations
 
+    /**
+     * Liens cliquables du PDF (annotations « Link » vers une adresse web, un e-mail ou un téléphone), pour les rendre
+     * cliquables dans la visionneuse. Rectangles en fractions de page, origine en haut à gauche. Un PDF protégé
+     * seulement contre la modification (ouverture libre) est lu ; un PDF à mot de passe d'ouverture n'a pas de liens.
+     */
+    public function links(string $path, int $maxPages = 200): array
+    {
+        $raw = (string) file_get_contents($path);
+        if (! str_contains($raw, '/URI')) {
+            if (! str_contains($raw, '/Encrypt')) {
+                return ['links' => []];
+            }
+        }
+        try {
+            if (str_contains($raw, '/Encrypt')) {
+                $raw = PdfDecryptor::decrypt($raw, '');
+            }
+            $doc = (new \Smalot\PdfParser\Parser)->parseContent($raw);
+        } catch (\Throwable) {
+            return ['links' => []];
+        }
+        $out = [];
+        foreach (array_slice($doc->getPages(), 0, $maxPages) as $i => $page) {
+            $box = $page->getDetails()['MediaBox'] ?? null;
+            $box = is_array($box) && count($box) === 4 ? array_map('floatval', array_values($box)) : [0, 0, 595.28, 841.89];
+            $pw = max(1, $box[2] - $box[0]);
+            $ph = max(1, $box[3] - $box[1]);
+            $annots = $page->get('Annots');
+            $list = $annots instanceof \Smalot\PdfParser\Element\ElementArray ? $annots->getContent() : [];
+            foreach ($list as $a) {
+                $d = method_exists($a, 'getDetails') ? $a->getDetails() : [];
+                $uri = trim((string) ($d['A']['URI'] ?? ''));
+                if (($d['Subtype'] ?? '') !== 'Link' || ! preg_match('#^(https?://|mailto:|tel:)#i', $uri) || ! is_array($d['Rect'] ?? null) || count($d['Rect']) !== 4) {
+                    continue;
+                }
+                [$x0, $y0, $x1, $y1] = array_map('floatval', array_values($d['Rect']));
+                $out[] = [
+                    'page' => $i + 1, 'uri' => mb_substr($uri, 0, 2000),
+                    'x' => round((min($x0, $x1) - $box[0]) / $pw, 5), 'y' => round(($box[3] - max($y0, $y1)) / $ph, 5),
+                    'w' => round(abs($x1 - $x0) / $pw, 5), 'h' => round(abs($y1 - $y0) / $ph, 5),
+                ];
+                if (count($out) >= 1000) {
+                    break 2;
+                }
+            }
+        }
+
+        return ['links' => $out];
+    }
+
     public function info(string $path): array
     {
         $pdf = $this->blank();

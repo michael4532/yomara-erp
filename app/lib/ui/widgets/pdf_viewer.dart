@@ -8,8 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../../core/app_navigator.dart';
+import '../../core/safe_launch.dart';
 import '../../files/save_file.dart';
 import '../../i18n/i18n.dart';
 import '../../state/session.dart';
@@ -58,6 +60,63 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   /// « propriétaire », ouverture libre) se lit normalement ; seul un mot de passe d'ouverture bloque la lecture.
   bool? _opens;
   int _probeRev = -1;
+
+  /// Liens du PDF (adresses web, e-mails, téléphones) rendus cliquables par-dessus les pages.
+  List<Map<String, dynamic>> _links = const [];
+  int _linksRev = -1;
+
+  Future<void> _loadLinks() async {
+    final rev = _rev;
+    _linksRev = rev;
+    final raw = latin1.decode(_bytes, allowInvalid: true);
+    if (!raw.contains('/URI') && !raw.contains('/Encrypt')) return;
+    try {
+      final r = await context.read<Session>().api.uploadFormProgress('pdf-links', const {}, 'file', _bytes, _name, (_, _) {});
+      final list = [for (final l in (r['links'] as List? ?? const [])) Map<String, dynamic>.from(l as Map)];
+      if (mounted && rev == _rev) setState(() => _links = list);
+    } catch (_) {
+      // Hors ligne ou serveur ancien : le PDF reste lisible, sans liens cliquables
+    }
+  }
+
+  Widget _pageWithLinks(PdfPreviewPageData p, int number) {
+    final links = _links.where((l) => l['page'] == number);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 12, offset: Offset(0, 4))]),
+          child: AspectRatio(
+            aspectRatio: p.width / p.height,
+            child: LayoutBuilder(
+              builder: (context, box) => Stack(children: [
+                Positioned.fill(child: Image(image: p.image, fit: BoxFit.fill)),
+                for (final l in links)
+                  Positioned(
+                    left: (l['x'] as num) * box.maxWidth,
+                    top: (l['y'] as num) * box.maxHeight,
+                    width: (l['w'] as num) * box.maxWidth,
+                    height: (l['h'] as num) * box.maxHeight,
+                    child: Tooltip(
+                      message: '${l['uri']}',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => safeLaunchUrl(Uri.parse('${l['uri']}'), mode: LaunchMode.externalApplication),
+                          child: Container(decoration: BoxDecoration(color: const Color(0x142563EB), borderRadius: BorderRadius.circular(2))),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _probe() async {
     final rev = _rev;
@@ -198,6 +257,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     final cs = Theme.of(context).colorScheme;
     final wide = MediaQuery.sizeOf(context).width >= 760;
     if (_probeRev != _rev) _probe();
+    if (_linksRev != _rev && _opens == true) _loadLinks();
     final encrypted = _encrypted;
     // Verrouillé : il faut le mot de passe pour l'ouvrir. Protégé : lisible, mais modification interdite.
     final locked = encrypted && _opens == false;
@@ -256,6 +316,23 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                   const SizedBox(height: 16),
                   if (usePdf) FilledButton.icon(onPressed: _busy ? null : _unlock, icon: const Icon(Icons.lock_open_outlined), label: Text(tr('Saisir le mot de passe'))),
                 ]),
+              )
+            : _links.isNotEmpty
+            ? PdfPreview.builder(
+                key: ValueKey('links$_rev'),
+                build: (_) async => _bytes,
+                useActions: false,
+                canChangePageFormat: false,
+                canChangeOrientation: false,
+                canDebug: false,
+                maxPageWidth: 900,
+                pdfFileName: _name,
+                loadingWidget: const Center(child: CircularProgressIndicator()),
+                onError: (ctx, e) => Center(child: Text(tr('Ce PDF ne peut pas être affiché : $e'), textAlign: TextAlign.center)),
+                pagesBuilder: (context, pages) => Container(
+                  color: cs.surfaceContainerHighest.withValues(alpha: .6),
+                  child: ListView.builder(padding: const EdgeInsets.symmetric(vertical: 8), itemCount: pages.length, itemBuilder: (_, i) => _pageWithLinks(pages[i], i + 1)),
+                ),
               )
             : PdfPreview(
                 key: ValueKey(_rev),

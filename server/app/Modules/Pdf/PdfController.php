@@ -9,7 +9,7 @@ use Illuminate\Http\UploadedFile;
 
 class PdfController extends Controller
 {
-    public const OPS = ['info', 'texts', 'merge', 'split', 'organize', 'rotate', 'watermark', 'edit', 'annotate', 'numbers', 'protect', 'unlock', 'images'];
+    public const OPS = ['info', 'links', 'texts', 'merge', 'split', 'organize', 'rotate', 'watermark', 'edit', 'annotate', 'numbers', 'protect', 'unlock', 'images'];
 
     protected function pdfFile(UploadedFile $f): string
     {
@@ -63,6 +63,7 @@ class PdfController extends Controller
             $out = match ($op) {
                 'info' => $pdf->info($files[0]),
                 'texts' => $pdf->texts($files[0]),
+                'links' => $pdf->links($files[0]),
                 'merge' => $pdf->merge($files, (array) ($o['ranges'] ?? [])),
                 'organize' => $pdf->organize($files[0], $o['order'] ?? null, (array) ($o['rotations'] ?? [])),
                 'rotate' => $pdf->rotate($files[0], (int) ($o['angle'] ?? 90), $o['pages'] ?? null),
@@ -79,7 +80,7 @@ class PdfController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
         ActivityLog::record('pdf.'.$op, null, ['files' => count($r->file('files') ?? []) + count($r->file('images') ?? [])]);
-        if ($op === 'info' || $op === 'texts') {
+        if ($op === 'info' || $op === 'texts' || $op === 'links') {
             return $out;
         }
         $first = ($r->file('files') ?? [])[0] ?? null;
