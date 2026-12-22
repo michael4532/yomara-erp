@@ -41,3 +41,9 @@ GoogleService-Info.plist
 
 .DS_Store
 Thumbs.db
+
+# Interface web pré-compressée (générée par tools/precompress_web.py au moment du paquet)
+/server/public/app/**/*.br
+/server/public/app/**/*.gz
+/server/public/app/*.br
+/server/public/app/*.gz

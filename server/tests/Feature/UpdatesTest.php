@@ -118,4 +118,28 @@ class UpdatesTest extends TestCase
         $this->assertArrayHasKey('month_days', $day);
         $api()->deleteJson("/api/me/todos/{$t['id']}")->assertNoContent();
     }
+
+    public function test_interface_web_precompressee_jamais_perimee(): void
+    {
+        $base = sys_get_temp_dir().'/upd-'.uniqid();
+        mkdir($base.'/public/app', 0777, true);
+        file_put_contents($base.'/public/app/main.dart.js', 'ancien');
+        file_put_contents($base.'/public/app/main.dart.js.br', 'ancien-br');
+        file_put_contents($base.'/public/app/main.dart.js.gz', 'ancien-gz');
+        file_put_contents($base.'/public/app/flutter.js.gz', 'garde');
+        $pkg = $base.'/pkg.zip';
+        $z = new \ZipArchive;
+        $z->open($pkg, \ZipArchive::CREATE);
+        $z->addFromString('erp/public/app/main.dart.js', 'nouveau');
+        $z->addFromString('erp/public/app/main.dart.js.gz', 'nouveau-gz');
+        $z->close();
+
+        $u = app(\App\Services\Updates\Updater::class);
+        (fn () => $this->extract($pkg, 'erp/', $base))->call($u);
+
+        // Le .gz livré est gardé ; le .br périmé (absent du paquet) est supprimé ; les autres fichiers ne bougent pas
+        $this->assertSame('nouveau-gz', file_get_contents($base.'/public/app/main.dart.js.gz'));
+        $this->assertFileDoesNotExist($base.'/public/app/main.dart.js.br');
+        $this->assertSame('garde', file_get_contents($base.'/public/app/flutter.js.gz'));
+    }
 }

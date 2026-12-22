@@ -22,7 +22,7 @@ Future<void> shot(WidgetTester t, String name) async {
   final ro = t.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('cap')));
   final img = await ro.toImage(pixelRatio: 1);
   final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-  File('/tmp/claude-0/-home-claude/1961536b-a0a5-52be-885c-5773993d5b61/scratchpad/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+  File('${Directory.systemTemp.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
 }
 
 void main() {

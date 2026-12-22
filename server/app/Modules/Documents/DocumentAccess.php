@@ -29,8 +29,10 @@ class DocumentAccess
             return [];
         }
 
-        return static::$members[$user->company_id.':'.$user->id] ??= \Illuminate\Support\Facades\DB::table('dc_file_members')
-            ->where('company_id', $user->company_id)->where('user_id', $user->id)->pluck('role', 'file_id')->all();
+        $cid = app()->bound('tenant') ? app('tenant')->id : $user->company_id;
+
+        return static::$members[$cid.':'.$user->id] ??= \Illuminate\Support\Facades\DB::table('dc_file_members')
+            ->where('company_id', $cid)->where('user_id', $user->id)->pluck('role', 'file_id')->all();
     }
 
     /** Nombre de personnes avec qui chaque document est partagé : [id du fichier => n]. */

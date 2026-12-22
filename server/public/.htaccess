@@ -20,8 +20,43 @@
     <FilesMatch "\.(html|js|mjs|json|webmanifest)$">
         Header set Cache-Control "no-cache"
     </FilesMatch>
+    <FilesMatch "\.(js|mjs|json)\.(br|gz)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
     <FilesMatch "^(offline-sw|flutter_service_worker)\.js$">
         Header set Cache-Control "no-cache, no-store, must-revalidate"
+    </FilesMatch>
+</IfModule>
+
+# Interface web pré-compressée (tools/precompress_web.py) : le fichier .br (Brotli) ou .gz est envoyé tel quel,
+# sans recompression à chaque chargement. Sans ces fichiers, rien ne change (compression à la volée ci-dessus).
+<IfModule mod_headers.c>
+    <IfModule mod_rewrite.c>
+        RewriteEngine On
+        RewriteCond %{HTTP:Accept-Encoding} \bbr\b
+        RewriteCond %{REQUEST_FILENAME}.br -f
+        RewriteRule ^((app|scan)/.+\.(js|mjs|wasm|json))$ $1.br [L]
+        RewriteCond %{HTTP:Accept-Encoding} gzip
+        RewriteCond %{REQUEST_FILENAME}.gz -f
+        RewriteRule ^((app|scan)/.+\.(js|mjs|wasm|json))$ $1.gz [L]
+        RewriteRule \.(js|mjs|wasm|json)\.(br|gz)$ - [E=no-gzip:1,E=dont-vary:1]
+    </IfModule>
+    <FilesMatch "\.(js|mjs)\.(br|gz)$">
+        ForceType text/javascript
+    </FilesMatch>
+    <FilesMatch "\.wasm\.(br|gz)$">
+        ForceType application/wasm
+    </FilesMatch>
+    <FilesMatch "\.json\.(br|gz)$">
+        ForceType application/json
+    </FilesMatch>
+    <FilesMatch "\.(js|mjs|wasm|json)\.br$">
+        Header set Content-Encoding br
+        Header append Vary Accept-Encoding
+    </FilesMatch>
+    <FilesMatch "\.(js|mjs|wasm|json)\.gz$">
+        Header set Content-Encoding gzip
+        Header append Vary Accept-Encoding
     </FilesMatch>
 </IfModule>
 

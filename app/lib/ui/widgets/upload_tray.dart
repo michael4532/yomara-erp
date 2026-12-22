@@ -6,7 +6,7 @@ import '../../i18n/i18n.dart';
 class UploadItem {
   UploadItem(this.name, this.size);
   final String name;
-  final int size;
+  int size;
   double progress = 0; // 0..1
   String? error;
   bool done = false;

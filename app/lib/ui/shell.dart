@@ -583,15 +583,16 @@ class _AppShellState extends State<AppShell> {
       final first = s.isSuperAdmin && byId.containsKey('admin_console') ? 'admin_console' : 'dashboard';
       return [if (byId.containsKey(first)) byId[first]!, for (final id in custom) byId[id]!];
     }
+    // YoMail toujours dans la barre du bas par défaut (s'il est disponible), puis favoris et écrans clés du poste
     final picks = <String>[];
-    for (final id in [..._favorites, ...defaults]) {
+    for (final id in ['mailbox', ..._favorites, ...defaults]) {
       if (picks.length == 3) break;
       if (id != 'dashboard' && byId.containsKey(id) && !picks.contains(id)) picks.add(id);
     }
     if (s.isSuperAdmin && byId.containsKey('admin_console')) {
       // Super admin : la console remplace l'accueil ; « Ma société » reste accessible dans le menu
       final rest = <String>[];
-      for (final id in [...picks.where((i) => i != 'admin_console'), 'admin_comms', 'admin_companies']) {
+      for (final id in ['mailbox', ...picks.where((i) => i != 'admin_console'), 'admin_comms', 'admin_companies']) {
         if (byId.containsKey(id) && !rest.contains(id) && rest.length < 3) rest.add(id);
       }
       return [byId['admin_console']!, for (final id in rest) byId[id]!];

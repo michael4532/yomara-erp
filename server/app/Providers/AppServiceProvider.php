@@ -73,6 +73,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Connexion : par compte et adresse, plus un plafond par adresse IP (changement d'e-mail en boucle)
         // + plafond par compte quelle que soit l'adresse (devinette de mot de passe répartie) : 10 essais / 15 min
+        \Illuminate\Support\Facades\Queue::before(fn () => \App\Models\User::$roleCache = []);
         RateLimiter::for('login', fn (Request $r) => [Limit::perMinute(10)->by(strtolower((string) $r->input('email')).'|'.$r->ip()), Limit::perMinute(40)->by('lg-ip|'.$r->ip()),
             Limit::perMinutes(15, 10)->by('lg-acct|'.strtolower(trim((string) $r->input('email'))))]);
         // Code de double authentification : 5 essais par défi (vérifiés par le défi lui-même), plafond par adresse IP

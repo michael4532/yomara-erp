@@ -193,19 +193,19 @@ Future<int> gedUpload(BuildContext context, {String? folderId, Map<String, dynam
   if (picked.isEmpty || !context.mounted) return 0;
   final api = context.read<Session>().api;
   final sync = context.read<SyncEngine>();
-  // Lecture des fichiers puis envoi un par un, avec la progression dans le panneau en bas à droite
-  final data = <(String, List<int>)>[];
-  for (final f in picked) {
-    data.add((f.name, await f.readAsBytes()));
-  }
+  // Envoi un par un, avec la progression dans le panneau en bas à droite ; chaque fichier n'est lu qu'au moment
+  // de son envoi (déposer 20 vidéos ne charge pas tout en mémoire d'un coup)
   if (!context.mounted) return 0;
   final tray = UploadTray.instance;
-  final items = tray.add(context, [for (final (n, b) in data) (n, b.length)]);
+  final items = tray.add(context, [for (final f in picked) (f.name, 0)]);
   var ok = 0;
   final errors = <String>[];
-  for (final (i, (name, bytes)) in data.indexed) {
+  for (final (i, f) in picked.indexed) {
     final item = items[i];
+    final name = f.name;
     try {
+      final bytes = await f.readAsBytes();
+      item.size = bytes.length;
       await api.uploadFormProgress('documents/files', {'folder_id': folderId, ...extra}, 'file', bytes, name, (sent, total) {
         item.progress = total == 0 ? 0 : (sent / total).clamp(0, .99);
         tray.update();

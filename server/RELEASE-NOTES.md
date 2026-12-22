@@ -1,5 +1,16 @@
 # Notes de version
 
+## 0.99.132
+- Sécurité : composants du serveur mis à jour (Symfony, Guzzle, CommonMark, FPDI, mail-mime-parser) pour corriger des failles publiées, dont deux jugées graves (liens signés, envoi de fichiers).
+- Sécurité : logo de société récupéré depuis une adresse web seulement s'il est sur un serveur public ; fichiers de YoChat autres que photos, vidéos, audios et PDF toujours téléchargés, jamais interprétés par le navigateur.
+- Partage de documents : seuls les collègues ayant accès aux Documents sont proposés ; partage retiré quand le fichier est supprimé définitivement.
+- Plus rapide : interface web pré-compressée (Brotli), environ 30 % de moins à télécharger et plus aucune compression à chaque ouverture ; synchronisation qui lit les lignes des factures et devis en une fois ; contrôles de droits sans requête répétée.
+- YoChat façon Telegram : panneau émojis (récents, catégories) et médias de la conversation ; volet d'informations à droite (membres, photos et vidéos, documents, audios, liens) ; message de 1 à 3 émojis affiché en grand.
+- YoChat : « Supprimer pour tout le monde » ne renvoie plus d'erreur 404 sur un message déjà supprimé.
+- PDF protégé seulement contre la modification : il s'ouvre et s'imprime normalement (badge « Modification protégée ») au lieu de demander un mot de passe en boucle.
+- Application mobile : YoMail figure par défaut dans la barre du bas.
+- Envoi de documents : chaque fichier n'est lu qu'au moment de son envoi (moins de mémoire avec beaucoup de fichiers).
+
 ## 0.99.131
 - « Discussions d'équipe » devient YoChat, avec une interface propre à Yomara (bandeau nuit, collègues en ligne, bulles dégradées, zone de saisie flottante). WhatsApp Business et WhatsApp Web adoptent le même style.
 - YoChat : glisser-déposer de fichiers dans la conversation, aperçu avant envoi et commentaire sur chaque fichier (comme WhatsApp) ; modification d'un message envoyé et du commentaire d'un fichier.

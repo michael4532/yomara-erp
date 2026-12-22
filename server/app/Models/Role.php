@@ -8,6 +8,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Role extends Model
 {
+    protected static function booted(): void
+    {
+        // Droits modifiés : le cache des contrôles de droits est vidé
+        static::saved(fn () => User::$roleCache = []);
+        static::deleted(fn () => User::$roleCache = []);
+    }
+
     use BelongsToCompany;
 
     protected $fillable = ['company_id', 'name', 'parent_id', 'description', 'color', 'permissions', 'is_system'];

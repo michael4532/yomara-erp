@@ -183,7 +183,7 @@ class OrderReceipt
         }
         if (str_starts_with($l, 'http')) {
             try {
-                $r = Http::timeout(6)->get($l);
+                $r = Http::timeout(6)->withOptions(\App\Support\UrlGuard::pinned($l))->get($l);
 
                 return $r->successful() && strlen($r->body()) < 3_000_000 ? $r->body() : null;
             } catch (\Throwable) {

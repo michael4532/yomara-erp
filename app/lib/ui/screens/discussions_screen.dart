@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +15,7 @@ import '../widgets/common.dart';
 import '../widgets/voice/voice.dart';
 import '../widgets/my_profile.dart' show PersonAvatar, showMyProfile;
 import '../widgets/yo_chat_kit.dart';
+import '../widgets/yo_emoji_panel.dart';
 import '../widgets/file_drop.dart';
 import 'chat_wallpaper.dart';
 import 'chat_files.dart';
@@ -665,27 +665,6 @@ class _Welcome extends StatelessWidget {
   }
 }
 
-class _BubbleShape extends StatelessWidget {
-  const _BubbleShape({required this.color, required this.w, required this.h, required this.icon, required this.iconColor, this.mine = false});
-
-  final Color color, iconColor;
-  final double w, h;
-  final IconData icon;
-  final bool mine;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: w,
-    height: h,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(20).copyWith(bottomRight: mine ? const Radius.circular(6) : null, bottomLeft: mine ? null : const Radius.circular(6)),
-      boxShadow: mine ? [BoxShadow(color: YColors.blue.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 8))] : null,
-    ),
-    child: Icon(icon, color: iconColor, size: 28),
-  );
-}
-
 // ======================================================================= Nouvelle conversation
 
 class _NewConversation extends StatefulWidget {
@@ -832,6 +811,17 @@ class _ConversationViewState extends State<_ConversationView> {
   Map<String, dynamic>? _reply;
   Map<String, dynamic>? _editing;
   bool _dropHover = false;
+  bool _emoji = false; // panneau Émojis · Médias
+  bool _info = false; // volet d'informations à droite (grand écran), comme Telegram
+
+  /// Insère un émoji à la position du curseur.
+  void _insertEmoji(String e) {
+    final v = _text.value;
+    final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
+    final t = v.text.replaceRange(sel.start, sel.end, e);
+    _text.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: sel.start + e.length));
+    setState(() {});
+  }
   int _readUpTo = 0;
   int _deliveredUpTo = 0; // arrivé sur un appareil des autres membres
   DateTime _typingSent = DateTime(2000);
@@ -1144,6 +1134,8 @@ class _ConversationViewState extends State<_ConversationView> {
   }
 
   Future<void> _messageMenu(Map<String, dynamic> m, Offset at) async {
+    // Message supprimé, message système ou pas encore enregistré par le serveur : rien à proposer
+    if (m['deleted'] == true || m['kind'] == 'system' || m['id'] is! num) return;
     final mine = m['user_id'] != null && toDouble(m['user_id']).toInt() == _myId(context);
     final choice = await showMenu<String>(
       context: context,
@@ -1244,7 +1236,7 @@ class _ConversationViewState extends State<_ConversationView> {
     }
     final recording = _rec != null;
     final recSecs = recording ? DateTime.now().difference(_recStart!).inSeconds : 0;
-    return Column(
+    final chat = Column(
       children: [
         // En-tête
         Container(
@@ -1347,7 +1339,12 @@ class _ConversationViewState extends State<_ConversationView> {
                   onPressed: () => chooseChatWallpaper(context, convId: widget.id, convName: '${conv['name']}'),
                   icon: Icons.wallpaper_outlined,
                 ),
-                _HeadButton(tooltip: tr('Informations'), onPressed: _settings, icon: Icons.info_outline),
+                _HeadButton(
+                  tooltip: tr('Informations, médias et fichiers'),
+                  active: _info,
+                  onPressed: () => MediaQuery.sizeOf(context).width >= 1150 ? setState(() => _info = !_info) : _settings(),
+                  icon: Icons.view_sidebar_outlined,
+                ),
               ],
             ],
           ),
@@ -1454,6 +1451,19 @@ class _ConversationViewState extends State<_ConversationView> {
           ),
         // Applications : la vue (1 pixel) qui porte le micro, du démarrage jusqu'à la fin de l'enregistrement
         if (_recHost?.host != null) SizedBox(width: 1, height: 1, child: _recHost!.host),
+        if (_emoji && !recording)
+          Container(
+            color: Theme.of(context).brightness == Brightness.dark ? YoChatColors.canvasDark : YoChatColors.canvas,
+            padding: const EdgeInsets.only(top: 8),
+            child: YoEmojiPanel(
+              convId: widget.id,
+              onEmoji: _insertEmoji,
+              onAttach: () {
+                setState(() => _emoji = false);
+                _attach();
+              },
+            ),
+          ),
         // Saisie
         SafeArea(
           top: false,
@@ -1499,6 +1509,11 @@ class _ConversationViewState extends State<_ConversationView> {
                                 onPressed: _sending ? null : _attach,
                                 icon: Icon(Icons.add_circle_outline, color: Theme.of(context).hintColor),
                               ),
+                              IconButton(
+                                tooltip: tr('Émojis et médias'),
+                                onPressed: () => setState(() => _emoji = !_emoji),
+                                icon: Icon(_emoji ? Icons.keyboard_alt_outlined : Icons.emoji_emotions_outlined, color: _emoji ? YoChatColors.mine1 : Theme.of(context).hintColor),
+                              ),
                               Expanded(
                                 child: Focus(
                                   onKeyEvent: (n, e) {
@@ -1515,7 +1530,7 @@ class _ConversationViewState extends State<_ConversationView> {
                                     maxLines: 6,
                                     textCapitalization: TextCapitalization.sentences,
                                     decoration: InputDecoration(
-                                      hintText: tr('Écrire un message… (glissez un fichier pour l\'envoyer)'),
+                                      hintText: tr('Écrire un message…'),
                                       isDense: true,
                                       filled: false,
                                       border: InputBorder.none,
@@ -1563,6 +1578,90 @@ class _ConversationViewState extends State<_ConversationView> {
         ),
       ],
     );
+    // Grand écran : volet d'informations à droite (profil, médias, fichiers, liens), comme Telegram Desktop
+    if (!_info || widget.compact || MediaQuery.sizeOf(context).width < 1150) return chat;
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(child: chat),
+      _InfoPane(conv: conv, members: members, group: group, sub: sub, onClose: () => setState(() => _info = false), onSettings: _settings, onWallpaper: () => chooseChatWallpaper(context, convId: widget.id, convName: '${conv['name']}')),
+    ]);
+  }
+}
+
+/// Volet d'informations de la conversation : photo, nom, statut, actions, puis médias, documents, audios et liens.
+class _InfoPane extends StatelessWidget {
+  const _InfoPane({required this.conv, required this.members, required this.group, required this.sub, required this.onClose, required this.onSettings, required this.onWallpaper});
+  final Map<String, dynamic> conv;
+  final List<Map<String, dynamic>> members;
+  final bool group;
+  final String sub;
+  final VoidCallback onClose, onSettings, onWallpaper;
+
+  @override
+  Widget build(BuildContext context) {
+    final hint = Theme.of(context).hintColor;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    Widget action(IconData i, String label, VoidCallback f) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: f,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(color: YoChatColors.mine1.withValues(alpha: .08), borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [Icon(i, color: YoChatColors.mine2, size: 22), const SizedBox(height: 4), Text(tr(label), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600))]),
+            ),
+          ),
+        );
+    return Container(
+      width: 360,
+      decoration: BoxDecoration(
+        color: dark ? Theme.of(context).colorScheme.surface : Colors.white,
+        border: Border(left: BorderSide(color: dark ? Theme.of(context).dividerColor : YColors.line)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          decoration: const BoxDecoration(gradient: YoChatColors.railGradient),
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 20),
+          child: Column(children: [
+            Row(children: [
+              Text(tr(group ? 'Infos du groupe' : 'Infos'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              const Spacer(),
+              IconButton(tooltip: tr('Fermer'), onPressed: onClose, icon: const Icon(Icons.close, color: Colors.white)),
+            ]),
+            YoRingAvatar(name: '${conv['name'] ?? '?'}', url: conv['avatar_url'] as String?, size: 96, online: conv['online'] == true, group: group, ring: YoChatColors.yellow),
+            const SizedBox(height: 12),
+            Text('${conv['name']}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
+            const SizedBox(height: 4),
+            Text(tr(sub), textAlign: TextAlign.center, style: const TextStyle(color: YoChatColors.soft, fontSize: 12.5)),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+          child: Row(children: [
+            action(Icons.wallpaper_outlined, 'Fond', onWallpaper),
+            const SizedBox(width: 8),
+            action(group ? Icons.group_outlined : Icons.tune, group ? 'Membres' : 'Réglages', onSettings),
+          ]),
+        ),
+        if (group && members.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text(tr('${members.length} membres'), style: TextStyle(color: hint, fontWeight: FontWeight.w700, fontSize: 12.5)),
+          ),
+        if (group)
+          SizedBox(
+            height: 64,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+              for (final m in members)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Center(child: Tooltip(message: '${m['name'] ?? ''}', child: YoRingAvatar(name: '${m['name'] ?? '?'}', url: m['avatar_url'] as String?, size: 42, online: m['online'] == true))),
+                ),
+            ]),
+          ),
+        const Divider(height: 16),
+        Expanded(child: ChatFilesBrowser(convId: '${conv['id']}')),
+      ]),
+    );
   }
 }
 
@@ -1606,8 +1705,10 @@ class _Bubble extends StatelessWidget {
     }
     final dark = Theme.of(context).brightness == Brightness.dark;
     final bg = mine ? YColors.blue : (dark ? Theme.of(context).colorScheme.surfaceContainerHighest : Colors.white);
-    final fg = mine ? Colors.white : Theme.of(context).colorScheme.onSurface;
     final deleted = m['deleted'] == true;
+    // 1 à 3 émojis seuls : affichés en grand, sans bulle (comme Telegram)
+    final big = !deleted && '${m['kind']}' == 'text' && isEmojiOnly('${m['body'] ?? ''}');
+    final fg = mine && !big ? Colors.white : Theme.of(context).colorScheme.onSurface;
     Widget content;
     if (deleted) {
       content = Text(
@@ -1687,7 +1788,7 @@ class _Bubble extends StatelessWidget {
           ),
         ),
         'meet' => _MeetCard(m: m, fg: fg),
-        _ => SelectableText('${m['body'] ?? ''}', style: TextStyle(color: fg, fontSize: 14.5, height: 1.35)),
+        _ => SelectableText('${m['body'] ?? ''}', style: TextStyle(color: fg, fontSize: isEmojiOnly('${m['body'] ?? ''}') ? 40 : 14.5, height: 1.35)),
       };
       // Commentaire joint à une photo ou à un fichier
       if ((m['kind'] == 'image' || m['kind'] == 'file') && '${m['body'] ?? ''}'.trim().isNotEmpty) {
@@ -1714,11 +1815,11 @@ class _Bubble extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 560),
         padding: const EdgeInsets.fromLTRB(13, 8, 13, 6),
         decoration: BoxDecoration(
-          color: mine ? null : bg,
-          gradient: mine ? YoChatColors.mineGradient : null,
+          color: big || mine ? null : bg,
+          gradient: mine && !big ? YoChatColors.mineGradient : null,
           borderRadius: BorderRadius.circular(18).copyWith(bottomRight: mine ? const Radius.circular(5) : null, bottomLeft: mine ? null : const Radius.circular(5)),
           boxShadow: [
-            BoxShadow(
+            if (!big) BoxShadow(
               color: (mine ? YColors.blue : Colors.black).withValues(alpha: mine ? .18 : .06),
               blurRadius: mine ? 8 : 4,
               offset: const Offset(0, 1),

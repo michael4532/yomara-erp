@@ -19,6 +19,7 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \App\Models\User::$roleCache = [];
         $this->seed(PlatformSeeder::class);
         // le client de test annonce « en-us » : les pages publiques restent en français sauf demande explicite
         config(['erp.web_browser_locale' => false]);

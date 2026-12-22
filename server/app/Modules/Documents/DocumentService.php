@@ -265,6 +265,9 @@ class DocumentService
         }
         $this->disk()->deleteDirectory('documents/'.$file->company_id.'/'.$file->id);
         DocShare::where('file_id', $file->id)->delete();
+        if (\Illuminate\Support\Facades\Schema::hasTable('dc_file_members')) {
+            \Illuminate\Support\Facades\DB::table('dc_file_members')->where('file_id', $file->id)->delete();
+        }
         $file->forceDelete();
     }
 

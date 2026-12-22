@@ -54,6 +54,31 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   bool _busy = false, _changed = false;
   int _rev = 0;
 
+  /// Le PDF s'affiche-t-il sans mot de passe ? Un PDF protégé seulement contre la modification (mot de passe
+  /// « propriétaire », ouverture libre) se lit normalement ; seul un mot de passe d'ouverture bloque la lecture.
+  bool? _opens;
+  int _probeRev = -1;
+
+  Future<void> _probe() async {
+    final rev = _rev;
+    _probeRev = rev;
+    bool ok;
+    if (!_encrypted) {
+      ok = true;
+    } else {
+      try {
+        ok = false;
+        await for (final _ in Printing.raster(_bytes, pages: const [0], dpi: 12)) {
+          ok = true;
+          break;
+        }
+      } catch (_) {
+        ok = false;
+      }
+    }
+    if (mounted && rev == _rev) setState(() => _opens = ok);
+  }
+
   bool get _encrypted {
     // « /Encrypt » dans le dictionnaire de fin de fichier : PDF protégé par mot de passe
     final tail = _bytes.length > 4096 ? _bytes.sublist(_bytes.length - 4096) : _bytes;
@@ -62,7 +87,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
 
   /// Nouveau contenu (après modification, protection…) : affiché tout de suite, et enregistré si l'écran l'autorise.
   Future<void> _apply(Uint8List bytes, String name, String done) async {
-    setState(() => (_bytes = bytes, _rev++, _changed = true));
+    setState(() => (_bytes = bytes, _rev++, _changed = true, _opens = null));
     if (widget.onSave != null) {
       setState(() => _busy = true);
       try {
@@ -172,13 +197,17 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final wide = MediaQuery.sizeOf(context).width >= 760;
-    final locked = _encrypted;
+    if (_probeRev != _rev) _probe();
+    final encrypted = _encrypted;
+    // Verrouillé : il faut le mot de passe pour l'ouvrir. Protégé : lisible, mais modification interdite.
+    final locked = encrypted && _opens == false;
+    final restricted = encrypted && _opens == true;
     final usePdf = context.read<Session>().can('pdf.use');
     final actions = <(IconData, String, VoidCallback?)>[
-      if (usePdf && !locked) (Icons.edit_document, 'Modifier', _busy ? null : _edit),
-      if (usePdf && !locked) (Icons.lock_outline, 'Protéger', _busy ? null : _protect),
-      if (usePdf && locked) (Icons.lock_open_outlined, 'Retirer la protection', _busy ? null : _unlock),
-      if (usePdf && !locked) (Icons.auto_fix_high_outlined, 'Autres outils', _busy ? null : _tools),
+      if (usePdf && !encrypted) (Icons.edit_document, 'Modifier', _busy ? null : _edit),
+      if (usePdf && !encrypted) (Icons.lock_outline, 'Protéger', _busy ? null : _protect),
+      if (usePdf && encrypted && _opens != null) (Icons.lock_open_outlined, 'Retirer la protection', _busy ? null : _unlock),
+      if (usePdf && !encrypted) (Icons.auto_fix_high_outlined, 'Autres outils', _busy ? null : _tools),
       (Icons.print_outlined, 'Imprimer', () => Printing.layoutPdf(name: _name, onLayout: (_) async => _bytes)),
       (Icons.download_outlined, 'Télécharger', _download),
       if (!kIsWeb) (Icons.drive_file_move_outline, 'Enregistrer sous…', () => _download(ask: true)),
@@ -200,6 +229,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             const SizedBox(width: 10),
             Expanded(child: Text(_name, overflow: TextOverflow.ellipsis)),
             if (locked) Padding(padding: const EdgeInsets.only(left: 8), child: StatusChip(tr('Protégé'), color: YColors.warning)),
+            if (restricted) Padding(padding: const EdgeInsets.only(left: 8), child: Tooltip(message: tr('Lecture et impression permises ; modification protégée par mot de passe.'), child: StatusChip(tr('Modification protégée'), color: YColors.blue))),
           ]),
           actions: [
             if (_busy) const Padding(padding: EdgeInsets.all(16), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
@@ -213,7 +243,9 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             const SizedBox(width: 6),
           ],
         ),
-        body: locked
+        body: encrypted && _opens == null
+            ? const Center(child: CircularProgressIndicator())
+            : locked
             ? Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.lock_outline, size: 56, color: YColors.warning),

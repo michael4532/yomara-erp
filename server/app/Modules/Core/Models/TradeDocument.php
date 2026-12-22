@@ -674,6 +674,12 @@ abstract class TradeDocument extends Model
         return round($this->total - $this->amount_paid, 2);
     }
 
+    /** Synchronisation : lignes de toute la page chargées d'un coup. */
+    public static function syncPreload(\Illuminate\Support\Collection $records): void
+    {
+        (new \Illuminate\Database\Eloquent\Collection($records->all()))->loadMissing('lines');
+    }
+
     public function toSyncArray(): array
     {
         $this->loadMissing('lines');

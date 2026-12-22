@@ -62,7 +62,12 @@ class SyncController extends Controller
                 // Visibilité par enregistrement (ex. le salarié ne reçoit que sa fiche) : le reste part en suppression.
                 $class::syncVisibility($query, $request->user());
             }
-            $records = $query->get()->keyBy(fn ($r) => $r->getKey());
+            $records = $query->get();
+            // Relations chargées en une requête pour toute la page (évite une requête par enregistrement)
+            if (method_exists($class, 'syncPreload')) {
+                $class::syncPreload($records);
+            }
+            $records = $records->keyBy(fn ($r) => $r->getKey());
 
             $upserts = [];
             $deletes = [];

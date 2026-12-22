@@ -20,7 +20,6 @@ import '../widgets/yo_chat_kit.dart';
 import 'package:yomara_erp/core/safe_launch.dart';
 // Identité Yomara (et non les couleurs de WhatsApp) : nuit, bleu, jaune
 const _waGreen = YoChatColors.mine2;
-const _waDark = YoChatColors.night;
 const _waOut = Color(0xFFDCE7FF);
 const _waBg = YoChatColors.canvas;
 const _waBlue = YoChatColors.mine1;
@@ -897,39 +896,6 @@ Future<(String, List<String>)?> showTemplateDialog(BuildContext context, Map<Str
       );
     }),
   );
-}
-
-/// Fond des conversations : petits motifs discrets, comme WhatsApp.
-class _DoodlePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = _waBg);
-    final p = Paint()
-      ..color = const Color(0xFF000000).withValues(alpha: .035)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    final r = math.Random(3);
-    for (var y = 20.0; y < s.height; y += 70) {
-      for (var x = 20.0; x < s.width; x += 70) {
-        final k = r.nextInt(4);
-        final o = Offset(x + r.nextDouble() * 20, y + r.nextDouble() * 20);
-        switch (k) {
-          case 0:
-            canvas.drawCircle(o, 7, p);
-          case 1:
-            canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: o, width: 16, height: 11), const Radius.circular(3)), p);
-          case 2:
-            canvas.drawPath(Path()..moveTo(o.dx - 8, o.dy + 6)..lineTo(o.dx, o.dy - 7)..lineTo(o.dx + 8, o.dy + 6)..close(), p);
-          default:
-            canvas.drawLine(o.translate(-7, 0), o.translate(7, 0), p);
-            canvas.drawLine(o.translate(0, -7), o.translate(0, 7), p);
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
 // ---------------------------------------------------------------------------- paramètres

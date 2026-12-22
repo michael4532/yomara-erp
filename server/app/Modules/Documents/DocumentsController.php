@@ -204,8 +204,11 @@ class DocumentsController extends Controller
             'members' => $rows->map(fn ($m) => ($u = $users->firstWhere('id', $m->user_id)) ? $card($u) + ['role' => $m->role] : null)->filter()->values(),
             // Collègues qui voient déjà le document par son dossier
             'folder_access' => DocumentAccess::effective($f->folder_id)['access'],
-            'colleagues' => $users->reject(fn ($u) => $u->id === $f->owner_id || $rows->has($u->id))->map($card)->values(),
-            'can_manage' => $this->canShare($r->user(), $f),
+            // Collègues à qui partager : seulement pour qui peut partager, et seulement ceux qui ont accès aux Documents
+            'colleagues' => ($canShare = $this->canShare($r->user(), $f))
+                ? $users->reject(fn ($u) => $u->id === $f->owner_id || $rows->has($u->id))->filter(fn ($u) => $u->hasPermission('documents.view|documents.manage|documents.admin'))->map($card)->values()
+                : [],
+            'can_manage' => $canShare,
         ]];
     }
 
@@ -219,7 +222,9 @@ class DocumentsController extends Controller
         $f = $this->file($r, $id);
         abort_unless($this->canShare($r->user(), $f), 403, 'Seuls les gestionnaires du dossier peuvent partager ce document.');
         $v = $r->validate(['user_ids' => 'required|array|min:1|max:50', 'user_ids.*' => 'integer', 'role' => 'required|in:viewer,editor', 'message' => 'nullable|string|max:500']);
-        $ids = User::where('company_id', $f->company_id)->whereIn('id', $v['user_ids'])->where('id', '!=', $f->owner_id)->pluck('id');
+        $ids = User::where('company_id', $f->company_id)->where('is_active', true)->whereIn('id', $v['user_ids'])->where('id', '!=', $f->owner_id)->get()
+            ->filter(fn ($u) => $u->hasPermission('documents.view|documents.manage|documents.admin'))->pluck('id')->values();
+        abort_if($ids->isEmpty(), 422, 'Ces personnes n\'ont pas accès au module Documents : donnez-leur d\'abord ce droit.');
         foreach ($ids as $uid) {
             \Illuminate\Support\Facades\DB::table('dc_file_members')->updateOrInsert(['file_id' => $f->id, 'user_id' => $uid],
                 ['company_id' => $f->company_id, 'role' => $v['role'], 'added_by' => $r->user()->id, 'updated_at' => now(), 'created_at' => now()]);

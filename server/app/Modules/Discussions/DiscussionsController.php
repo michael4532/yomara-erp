@@ -117,8 +117,11 @@ class DiscussionsController extends Controller
 
     public function destroy(Request $r, int $mid)
     {
-        $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->whereNull('deleted_at')->first();
-        abort_unless($m && (int) $m->user_id === $r->user()->id, 404);
+        $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->first();
+        abort_unless($m && (int) $m->user_id === $r->user()->id, 404, 'Ce message n\'existe plus ou n\'est pas le vôtre.');
+        if ($m->deleted_at) {
+            return response()->noContent(); // déjà supprimé (double clic, autre appareil) : rien à faire
+        }
         if ($m->file_path) {
             Storage::disk('local')->delete($m->file_path);
         }
@@ -285,9 +288,12 @@ class DiscussionsController extends Controller
         $mime = (string) $m->mime;
         $inline = (bool) preg_match('#^(image/(jpeg|png|gif|webp)|video/(mp4|webm|ogg|quicktime)|audio/[a-z0-9.+-]+|application/pdf)$#', $mime);
 
+        $name = str_replace(['"', "\r", "\n"], '', (string) $m->file_name);
+
         return response()->file(Storage::disk('local')->path($m->file_path), [
-            'Content-Type' => $m->mime ?: 'application/octet-stream',
-            'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.str_replace('"', '', (string) $m->file_name).'"',
+            // Tout ce qui n'est pas photo, vidéo, audio ou PDF part en pièce jointe, sans être interprété par le navigateur
+            'Content-Type' => $inline ? $mime : 'application/octet-stream',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.$name.'"; filename*=UTF-8\'\''.rawurlencode($name),
             'Cache-Control' => 'private, max-age=43200', 'X-Content-Type-Options' => 'nosniff',
         ]);
     }

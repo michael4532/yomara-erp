@@ -52,6 +52,18 @@ class User extends Authenticatable
         return $this->belongsTo(Role::class)->withoutGlobalScopes();
     }
 
+    /** Rôles lus une fois par requête : filtrer une liste de personnes par droit ne coûte plus une requête par personne. */
+    public static array $roleCache = [];
+
+    protected function roleForChecks(): ?Role
+    {
+        if ($this->relationLoaded('role') || ! $this->role_id) {
+            return $this->role;
+        }
+
+        return static::$roleCache[$this->role_id] ??= Role::withoutGlobalScopes()->find($this->role_id);
+    }
+
     public function hasPermission(string $permission): bool
     {
         if ($this->is_super_admin) {
@@ -63,7 +75,7 @@ class User extends Authenticatable
             if ($this->deniedByUser($p)) {
                 continue;
             }
-            if ($this->role?->allows($p) || $this->grantedByUser($p)) {
+            if ($this->roleForChecks()?->allows($p) || $this->grantedByUser($p)) {
                 return true;
             }
         }
