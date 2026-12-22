@@ -452,7 +452,7 @@ class ImmobilierService
                 .($a['days_late'] > 0 ? '<p style="color:#b91c1c"><b>Échéance dépassée de '.$a['days_late'].' jour(s).</b></p>' : '')
                 .'<p style="font-size:8pt;color:#555">Ce document n\'est pas une quittance. La quittance est délivrée après paiement complet du loyer et des charges.</p>';
         }
-        $pdf->writeHTML($html);
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html));
 
         return $pdf->Output('', 'S');
     }
@@ -597,7 +597,7 @@ class ImmobilierService
             .'<tr bgcolor="#eef2f8" style="font-weight:bold"><td>Net revenant au propriétaire</td><td align="right">'.$m($t['net']).'</td></tr>'
             .($s['paid_out'] > 0 ? '<tr><td>Déjà reversé sur la période</td><td align="right">− '.$m($s['paid_out']).'</td></tr><tr style="font-weight:bold"><td>Reste à reverser</td><td align="right">'.$m($s['to_pay']).'</td></tr>' : '')
             .'</table><p style="color:#555">Impayés locataires à la fin de la période : '.$m($t['overdue']).' (non compris dans le net : ils seront reversés après encaissement).</p>';
-        $pdf->writeHTML($html);
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html));
 
         return $pdf->Output('', 'S');
     }

@@ -261,7 +261,7 @@ class ReportService
         $pdf->SetAutoPageBreak(true, 18);
         $pdf->AddPage();
         $pdf->SetFont('dejavusans', '', 9);
-        $pdf->writeHTML($this->body($c, $r, false), true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($this->body($c, $r, false)), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

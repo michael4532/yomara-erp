@@ -156,14 +156,14 @@ class SignaturePdf
     protected function coverPage(Fpdi $pdf, Company $company, SignRequest $r, string $originalAbs): void
     {
         $pdf->AddPage();
-        $pdf->writeHTML($this->head($company, 'Document signé électroniquement').
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($this->head($company, 'Document signé électroniquement').
             '<p style="font-size:12pt"><b>'.e($r->title).'</b></p>'.
             '<p>Le document d\'origine <b>'.e($r->original_name).'</b> est joint à ce fichier (icône trombone, ou panneau « Pièces jointes » de votre lecteur PDF). '.
             'Son empreinte SHA-256 ci-dessous permet de vérifier qu\'il n\'a pas été modifié.</p>'.
-            '<p style="font-family:dejavusansmono;font-size:8pt">'.$r->original_sha256.'</p>');
+            '<p style="font-family:dejavusansmono;font-size:8pt">'.$r->original_sha256.'</p>'));
         $pdf->Annotation(16, $pdf->GetY() + 4, 6, 6, 'Document original : '.$r->original_name, ['Subtype' => 'FileAttachment', 'Name' => 'Paperclip', 'FS' => $originalAbs]);
         $pdf->SetY($pdf->GetY() + 12);
-        $pdf->writeHTML('<p style="color:#5B6B85;font-size:9pt">Les signatures et le certificat de preuve figurent dans les pages suivantes.</p>');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe('<p style="color:#5B6B85;font-size:9pt">Les signatures et le certificat de preuve figurent dans les pages suivantes.</p>'));
     }
 
     protected function head(Company $company, string $title): string
@@ -198,9 +198,9 @@ class SignaturePdf
         foreach (array_chunk($cells, 2) as $pair) {
             $rows .= '<tr>'.implode('', $pair).(count($pair) === 1 ? '<td width="50%"></td>' : '').'</tr>';
         }
-        $pdf->writeHTML($this->head($company, 'Signatures').
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($this->head($company, 'Signatures').
             '<p><span style="font-size:12pt;font-weight:bold">'.e($r->title).'</span><br><span style="font-size:9pt;color:#5B6B85">Référence '.e($r->number).' — chaque signataire a lu et approuvé le document ci-dessus.</span></p>'.
-            '<table cellpadding="8" cellspacing="6">'.$rows.'</table>');
+            '<table cellpadding="8" cellspacing="6">'.$rows.'</table>'));
     }
 
     protected function certificatePage(Fpdi $pdf, Company $company, SignRequest $r): void
@@ -235,6 +235,6 @@ class SignaturePdf
         }
         $html .= '</table><br><p style="font-size:8pt;color:#5B6B85">Ce fichier est scellé par le cachet numérique de '.e($company->name).' : toute modification ultérieure le rend invalide (vérifiable dans les propriétés de signature du lecteur PDF). '.
             'Pour contrôler l\'authenticité d\'un exemplaire, déposez-le sur '.e(rtrim(config('app.url'), '/').'/signature/verifier').'.</p>';
-        $pdf->writeHTML($html);
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html));
     }
 }

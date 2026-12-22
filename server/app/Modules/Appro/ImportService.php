@@ -282,7 +282,7 @@ class ImportService
             $html .= '<tr><td>'.$e($x['label']).'</td><td align="right">'.$m($x['amount']).'</td></tr>';
         }
         $html .= '<tr><td><b>Coefficient d\'approche</b></td><td align="right"><b>'.$e(number_format((float) $t['coefficient'], 3, ',', ' ')).'</b></td></tr><tr><td>TVA à l\'import (récupérable, '.$e($f->vat_rate).' %)</td><td align="right">'.$m($t['vat_import']).'</td></tr></table>';
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

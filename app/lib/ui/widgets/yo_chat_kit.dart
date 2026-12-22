@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/json.dart';
@@ -433,16 +432,26 @@ class _SendSheetState extends State<_SendSheet> {
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
             child: Row(children: [
               Expanded(
-                child: TextField(
+                // Entrée envoie ; Maj + Entrée va à la ligne (sur téléphone, la touche Entrée va à la ligne, on envoie avec le bouton)
+                child: Focus(
+                  onKeyEvent: (n, e) {
+                    if (e is KeyDownEvent && (e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter) && !HardwareKeyboard.instance.isShiftPressed) {
+                      _send();
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: TextField(
                   key: ValueKey(f),
                   controller: f.caption,
                   focusNode: _focus,
                   style: const TextStyle(color: Colors.white),
                   cursorColor: YoChatColors.yellow,
                   minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _send(),
+                  maxLines: 6,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  textCapitalization: TextCapitalization.sentences,
                   decoration: InputDecoration(
                     filled: true,
                     fillColor: YoChatColors.glass,
@@ -451,6 +460,7 @@ class _SendSheetState extends State<_SendSheet> {
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                   ),
+                ),
                 ),
               ),
               const SizedBox(width: 10),

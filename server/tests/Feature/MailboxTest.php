@@ -273,7 +273,8 @@ class MailboxTest extends TestCase
         $this->assertStringNotContainsString('cid:sig@1', $full['html']);
         $this->assertTrue(collect($sent)->contains(fn ($s) => str_starts_with($s, 'PATCH') && str_ends_with($s, '/messages/M1')));
         $this->flushHeaders();
-        $this->api($token)->get('/api/mailbox/messages/'.$m->id.'/attachments/'.rtrim(strtr(base64_encode('A1'), '+/', '-_'), '='))->assertOk()->assertSee('%PDF commande', false);
+        $res = $this->api($token)->get('/api/mailbox/messages/'.$m->id.'/attachments/'.rtrim(strtr(base64_encode('A1'), '+/', '-_'), '='))->assertOk();
+        $this->assertStringContainsString('%PDF commande', file_get_contents($res->baseResponse->getFile()->getPathname()));
 
         // Réponse dans la conversation Outlook
         $this->api($token)->postJson('/api/mailbox/send', ['id' => (string) Str::uuid(), 'account_id' => $acc->id, 'to' => [['email' => 'koffi@client.ci']], 'subject' => 'RE: Bon de commande',

@@ -31,6 +31,8 @@ class Composer
                 if ($content === false) {
                     throw new \DomainException('Pièce jointe illisible : '.($x['name'] ?? ''));
                 }
+                // Photos, Word/Excel/PowerPoint et PDF allégés avant l'envoi (envoi et ouverture plus rapides chez le destinataire)
+                [$content] = \App\Support\FileOptimizer::optimize($content, pathinfo((string) ($x['name'] ?? ''), PATHINFO_EXTENSION));
                 $att = ['name' => (string) ($x['name'] ?? 'piece-jointe'), 'mime' => (string) ($x['mime'] ?? 'application/octet-stream'), 'content' => $content];
             } elseif ($type === 'document') {
                 $f = DocFile::find($x['id'] ?? null);
@@ -44,6 +46,7 @@ class Composer
                 if (! $att) {
                     continue;
                 }
+                unset($att['path']);
             } else {
                 continue;
             }

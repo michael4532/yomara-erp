@@ -207,16 +207,49 @@ class MailboxService
 
     public function attachment(Message $m, string $attId): ?array
     {
+        // Pièce jointe déjà ouverte : gardée 3 jours sur le serveur (pas de nouveau téléchargement depuis la boîte mail)
         $key = 'mb-att-'.$m->id.'-'.md5($attId);
+        $file = self::cacheDir().'/'.$key;
+        if (is_file($file.'.bin') && is_file($file.'.json')) {
+            @touch($file.'.bin');
+            $meta = json_decode((string) file_get_contents($file.'.json'), true) ?: [];
+
+            return $meta + ['content' => (string) file_get_contents($file.'.bin'), 'path' => $file.'.bin'];
+        }
         if ($hit = Cache::get($key)) {
             return unserialize(gzuncompress($hit));
         }
         $att = $this->driver($m->account)->attachment($m->account, $m, $attId);
-        if ($att && strlen($att['content']) < 5 * 1024 * 1024) {
-            Cache::put($key, gzcompress(serialize($att)), now()->addHours(6));
+        if ($att && strlen($att['content']) < 40 * 1024 * 1024) {
+            @file_put_contents($file.'.bin', $att['content']);
+            @file_put_contents($file.'.json', json_encode(array_diff_key($att, ['content' => 1])));
+            $att['path'] = $file.'.bin';
         }
 
         return $att;
+    }
+
+    public static function cacheDir(): string
+    {
+        $d = storage_path('app/mbcache');
+        if (! is_dir($d)) {
+            @mkdir($d, 0775, true);
+        }
+
+        return $d;
+    }
+
+    /** Ménage du cache des pièces jointes (non ouvertes depuis 3 jours). */
+    public static function pruneCache(int $days = 3): int
+    {
+        $n = 0;
+        foreach (glob(self::cacheDir().'/*') ?: [] as $f) {
+            if (@filemtime($f) < time() - $days * 86400 && @unlink($f)) {
+                $n++;
+            }
+        }
+
+        return $n;
     }
 
     public function loadBody(Message $m): void

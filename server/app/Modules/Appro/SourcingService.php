@@ -97,7 +97,7 @@ class SourcingService
             $html .= '</table>';
         }
         $html .= '<br><p style="color:#666">Merci d\'adresser votre offre à '.$e($c->name).($c->email ? ' ('.$e($c->email).')' : '').'.</p>';
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }
@@ -358,7 +358,7 @@ class SourcingService
             $win = collect($offers)->firstWhere('key', $cmp->awarded);
             $html .= '<p><b>Offre retenue : '.$e($win['partner_name'] ?? '').'</b>'.($cmp->award_note ? ' — '.$e($cmp->award_note) : '').'</p>';
         }
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

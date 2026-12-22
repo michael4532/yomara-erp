@@ -532,7 +532,7 @@ class Closing
             $html .= '<tr><td width="45%" bgcolor="#f2f5fa">'.$e($k).'</td><td width="55%"><b>'.$e($v ?? '—').'</b></td></tr>';
         }
         $html .= '</table>'.($l['status'] !== 'closed' ? '<p style="color:#b45309"><b>États provisoires :</b> l\'exercice n\'est pas clôturé.</p>' : '');
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
         // Bilan
         $pdf->AddPage();
         $html = $head($l['sheet']['title']).'<table cellpadding="3" border="0.3"><tr bgcolor="#1f2a44" color="#ffffff" style="font-weight:bold"><td width="7%">Réf.</td><td width="41%">ACTIF</td><td width="13%" align="right">Brut</td><td width="13%" align="right">Amort.</td><td width="13%" align="right">Net N</td><td width="13%" align="right">Net N-1</td></tr>';
@@ -543,21 +543,21 @@ class Closing
         foreach ($l['sheet']['liabilities'] as $r) {
             $html .= '<tr'.($r['total'] ? ' bgcolor="#eef2f8" style="font-weight:bold"' : '').'><td>'.$e($r['ref']).'</td><td>'.$e($r['label']).'</td><td align="right">'.$m($r['n']).'</td><td align="right">'.$m($r['n1']).'</td></tr>';
         }
-        $pdf->writeHTML($html.'</table>', true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html.'</table>'), true, false, true, false, '');
         // Compte de résultat
         $pdf->AddPage();
         $html = $head($l['income']['title']).'<table cellpadding="3" border="0.3"><tr bgcolor="#1f2a44" color="#ffffff" style="font-weight:bold"><td width="8%">Réf.</td><td width="62%">Libellé</td><td width="15%" align="right">Exercice N</td><td width="15%" align="right">Exercice N-1</td></tr>';
         foreach ($l['income']['rows'] as $r) {
             $html .= '<tr'.($r['total'] ? ' bgcolor="#eef2f8" style="font-weight:bold"' : '').'><td>'.$e($r['ref']).'</td><td>'.(($r['sign'] ?? '') === '-' ? '(−) ' : '').$e($r['label']).'</td><td align="right">'.$m($r['n']).'</td><td align="right">'.$m($r['n1']).'</td></tr>';
         }
-        $pdf->writeHTML($html.'</table>', true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html.'</table>'), true, false, true, false, '');
         // Flux de trésorerie
         $pdf->AddPage();
         $html = $head($l['cashflow']['title']).'<table cellpadding="3" border="0.3"><tr bgcolor="#1f2a44" color="#ffffff" style="font-weight:bold"><td width="8%">Réf.</td><td width="72%">Libellé</td><td width="20%" align="right">Montant</td></tr>';
         foreach ($l['cashflow']['rows'] as $r) {
             $html .= '<tr'.($r['total'] ? ' bgcolor="#eef2f8" style="font-weight:bold"' : '').'><td>'.$e($r['ref']).'</td><td>'.$e($r['label']).'</td><td align="right">'.$m($r['amount']).'</td></tr>';
         }
-        $pdf->writeHTML($html.'</table>', true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html.'</table>'), true, false, true, false, '');
         // Notes et résultat fiscal
         $pdf->AddPage();
         $html = $head('Notes annexes').'<h3>Immobilisations et amortissements</h3><table cellpadding="3" border="0.3"><tr bgcolor="#eeeeee" style="font-weight:bold"><td width="10%">Compte</td><td width="32%">Intitulé</td><td width="14%" align="right">Début</td><td width="14%" align="right">Augmentations</td><td width="14%" align="right">Diminutions</td><td width="16%" align="right">Fin</td></tr>';
@@ -577,7 +577,7 @@ class Closing
         }
         $html .= '<tr style="font-weight:bold"><td>Résultat fiscal</td><td align="right">'.$m($f['taxable']).'</td></tr><tr><td>Impôt sur les bénéfices ('.$e($f['settings']['is_rate']).' %)</td><td align="right">'.$m($f['is']).'</td></tr>'
             .'<tr><td>'.$e($f['settings']['min_label']).'</td><td align="right">'.$m($f['minimum']).'</td></tr><tr style="font-weight:bold" bgcolor="#eef2f8"><td>Impôt dû</td><td align="right">'.$m($f['due']).'</td></tr></table>';
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

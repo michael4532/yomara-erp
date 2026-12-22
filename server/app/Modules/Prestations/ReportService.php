@@ -210,7 +210,7 @@ class ReportService
             $html .= '</table>';
         }
         $html .= '<p style="color:#888;font-size:7pt">Rapport généré le '.now()->format('d/m/Y à H:i').' · période du '.$fr($d['from']).' au '.$fr($d['to']).'.</p>';
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

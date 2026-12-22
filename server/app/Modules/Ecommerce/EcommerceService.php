@@ -526,7 +526,7 @@ class EcommerceService
             $html .= '<tr><td>☐</td><td>'.$e($r['name']).'</td><td>'.$e($p?->sku ?: $p?->barcode).'</td><td align="right"><b>'.$e(rtrim(rtrim(number_format($r['q'], 2, ',', ' '), '0'), ',')).'</b> '.$e($p?->unit).'</td><td>'.$e(implode(', ', array_unique($r['orders']))).'</td></tr>';
         }
         $html .= '</table>';
-        $pdf->writeHTML($html);
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html));
         // Une fiche par commande, à glisser dans le colis
         foreach ($orders as $o) {
             $pdf->AddPage();
@@ -548,7 +548,7 @@ class EcommerceService
             $html .= '<tr bgcolor="#eef2f8" style="font-weight:bold"><td></td><td colspan="3">Total TTC</td><td align="right">'.$m($o->total).'</td></tr></table>'
                 .($o->note ? '<p><b>Note du client :</b> '.$e($o->note).'</p>' : '')
                 .'<br><br><table cellpadding="4"><tr><td width="50%">Préparée par : ____________________</td><td width="50%">Contrôlée par : ____________________</td></tr></table>';
-            $pdf->writeHTML($html);
+            $pdf->writeHTML(\App\Support\PdfHtml::safe($html));
         }
 
         return $pdf->Output('', 'S');

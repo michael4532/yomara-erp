@@ -403,7 +403,7 @@ class RecoveryService
         $html .= '<tr style="font-weight:bold"><td colspan="3" align="right">TOTAL DÛ</td><td align="right">'.$e($this->money($total, $c)).'</td></tr></table>'
             .'<p>Nous restons disponibles pour convenir d\'un règlement amiable avant l\'expiration de ce délai.</p><p>Veuillez agréer, Madame, Monsieur, l\'expression de nos salutations distinguées.</p><br><br>'
             .'<p align="right"><b>'.$e($c->name).'</b><br>La Direction</p>';
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

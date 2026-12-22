@@ -110,7 +110,7 @@ class VatReturn
             }
             $html .= '<tr bgcolor="#eef2f8" style="font-weight:bold"><td colspan="5">TOTAL</td><td align="right">'.$m($r['totals'][$k]['base']).'</td><td align="right">'.$m($r['totals'][$k]['vat']).'</td><td></td></tr></table><br>';
         }
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

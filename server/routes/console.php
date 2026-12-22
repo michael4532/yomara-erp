@@ -267,6 +267,7 @@ Artisan::command('erp:compress-files {--limit=40 : fichiers traités par passage
         \Illuminate\Support\Facades\DB::table('dc_versions')->where('id', $r->id)->update($upd);
     }
     \App\Support\FastFile::prune();
+    \App\Modules\Mailbox\MailboxService::pruneCache();
     $this->info("Compression : {$done} document(s) allégé(s), ".round($saved / 1048576, 1).' Mo gagnés.');
 })->purpose('Documents : compression des fichiers déjà déposés (photos, Office, PDF)');
 Schedule::command('erp:compress-files')->hourly()->withoutOverlapping(30);

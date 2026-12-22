@@ -446,7 +446,7 @@ class DocService
         $pdf->SetAutoPageBreak(true, 18);
         $pdf->AddPage();
         $pdf->SetFont('dejavusans', '', 9.5);
-        $pdf->writeHTML($this->html($c, $doc, false), true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($this->html($c, $doc, false)), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

@@ -374,10 +374,25 @@ class MailboxController extends Controller
         abort_unless($x, 404, 'Pièce jointe introuvable.');
         $mime = $x['mime'] ?: 'application/octet-stream';
         $safeInline = $inline && preg_match('#^image/(png|jpe?g|gif|webp|bmp)$#', $mime);
+        $headers = ['Content-Type' => $safeInline || ! $inline ? $mime : 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=86400',
+            'Content-Disposition' => ($safeInline ? 'inline' : 'attachment').'; filename="'.str_replace(['"', "\n", "\r"], '', $x['name']).'"; filename*=UTF-8\'\''.rawurlencode($x['name'])];
+        // Image affichée dans le mail : version allégée (une photo de 6 Mo s'affiche en 300 Ko)
+        if ($safeInline && strlen($x['content']) > 400 * 1024 && preg_match('#jpe?g|png|webp#', $mime)) {
+            $light = MailboxService::cacheDir().'/light-'.md5($m->id.'|'.$att).'.'.(str_contains($mime, 'png') ? 'png' : (str_contains($mime, 'webp') ? 'webp' : 'jpg'));
+            if (! is_file($light)) {
+                $small = \App\Support\FileOptimizer::image($x['content'], pathinfo($light, PATHINFO_EXTENSION), 1600, 80);
+                @file_put_contents($light, $small !== null && strlen($small) < strlen($x['content']) ? $small : $x['content']);
+            }
 
-        return response($x['content'], 200, ['Content-Type' => $safeInline || ! $inline ? $mime : 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, max-age=3600',
-            'Content-Disposition' => ($safeInline ? 'inline' : 'attachment').'; filename="'.str_replace(['"', "\n", "\r"], '', $x['name']).'"; filename*=UTF-8\'\''.rawurlencode($x['name'])]);
+            return \App\Support\FastFile::response(request(), $light, $headers, md5('light'.$m->id.'|'.$att));
+        }
+        if (! empty($x['path']) && is_file($x['path'])) {
+            // Empreinte : un fichier déjà reçu n'est pas renvoyé ; compression à l'envoi quand elle sert
+            return \App\Support\FastFile::response(request(), $x['path'], $headers, md5($m->id.'|'.$att));
+        }
+
+        return response($x['content'], 200, $headers);
     }
 
     /** Transforme un mail en tâche (Ma journée), ticket du service client ou opportunité CRM. */

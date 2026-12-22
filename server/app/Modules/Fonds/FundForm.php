@@ -244,7 +244,7 @@ class FundForm
             $pdf->SetY(12 + $h + 3);
         } else {
             $pdf->SetY(12);
-            $pdf->writeHTML('<div style="text-align:center;font-size:14pt;font-weight:bold;color:'.$P.'">'.$e($c->name).'</div>', true, false, true, false, '');
+            $pdf->writeHTML(\App\Support\PdfHtml::safe('<div style="text-align:center;font-size:14pt;font-weight:bold;color:'.$P.'">'.$e($c->name).'</div>'), true, false, true, false, '');
         }
 
         $th = 'style="background-color:#EEF3F8;color:'.$P.';font-weight:bold"';
@@ -382,7 +382,7 @@ class FundForm
             $txt = trim(implode("\n", array_filter([$r->remarks, $r->decision_note ? 'Décision : '.$r->decision_note : null])));
             $html .= $gap.'<table cellpadding="4" border="0.3" style="border-color:#C9D3DF"><tr><td width="25%" '.$th.'>Remarques / suggestions</td><td width="75%" height="50">'.nl2br($e($txt)).'</td></tr></table>';
         }
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

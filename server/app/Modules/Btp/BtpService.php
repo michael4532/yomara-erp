@@ -415,7 +415,7 @@ class BtpService
             .($x->retention > 0 ? '<tr><td>Retenue de garantie '.$e(rtrim(rtrim(number_format($s->retention_rate, 2, ',', ''), '0'), ',')).' %</td><td align="right">− '.$m($x->retention).'</td></tr>' : '')
             .'<tr bgcolor="#eef2f8" style="font-weight:bold"><td>NET À PAYER TTC</td><td align="right">'.$m($x->net).' F</td></tr></table>'
             .'<br><br><table cellpadding="4"><tr><td width="50%">L\'entreprise<br><br><br></td><td width="50%">Le maître d\'ouvrage (bon pour accord)<br><br><br></td></tr></table>';
-        $pdf->writeHTML($html);
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html));
 
         return $pdf->Output('', 'S');
     }
@@ -449,7 +449,7 @@ class BtpService
             .'<tr bgcolor="#eef2f8" style="font-weight:bold"><td>Total TTC</td><td align="right">'.$m($t['ttc']).' F</td></tr>'
             .($internal ? '<tr><td>Déboursé sec</td><td align="right">'.$m($t['cost']).'</td></tr><tr><td>Marge brute ('.$e($t['margin_rate']).' %) · coefficient '.$e($t['coefficient']).'</td><td align="right">'.$m($t['margin']).'</td></tr>' : '')
             .'</table>'.(! $internal && ($s->advance_rate > 0 || $s->retention_rate > 0) ? '<p>Conditions : '.($s->advance_rate > 0 ? 'avance de démarrage de '.$e($s->advance_rate).' % ; ' : '').'paiement sur situations mensuelles de travaux'.($s->retention_rate > 0 ? ' ; retenue de garantie de '.$e($s->retention_rate).' %, libérée à la fin du délai de garantie' : '').'.</p>' : '');
-        $pdf->writeHTML($html);
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html));
 
         return $pdf->Output('', 'S');
     }

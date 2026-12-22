@@ -1201,11 +1201,16 @@ class _ConversationViewState extends State<_ConversationView> {
       final d = DateTime.tryParse('${m['created_at']}')?.toLocal() ?? DateTime.now();
       final prev = i > 0 ? DateTime.tryParse('${list[i - 1]['created_at']}')?.toLocal() : null;
       final sameAuthor = i > 0 && list[i - 1]['user_id'] == m['user_id'] && list[i - 1]['kind'] != 'system' && prev != null && d.difference(prev).inMinutes < 5;
+      // Dernier message d'une série du même auteur : c'est là que s'affiche sa photo (groupes)
+      final next = i < list.length - 1 ? list[i + 1] : null;
+      final nextAt = next == null ? null : DateTime.tryParse('${next['created_at']}')?.toLocal();
+      final lastOfSeries = next == null || next['user_id'] != m['user_id'] || next['kind'] == 'system' || nextAt == null || nextAt.difference(d).inMinutes >= 5;
       items.add(
         _Bubble(
           m: m,
           mine: m['user_id'] != null && toDouble(m['user_id']).toInt() == me,
           showName: group && !sameAuthor,
+          showAvatar: group && lastOfSeries,
           group: group,
           onWall: wall,
           read: toDouble(m['id']).toInt() <= _readUpTo,
@@ -1678,9 +1683,14 @@ class _Bubble extends StatelessWidget {
     this.onReplyTap,
     this.group = false,
     this.onWall = false,
+    this.showAvatar = false,
   });
   final Map<String, dynamic> m;
-  final bool mine, showName, read, delivered, group, onWall;
+  final bool mine, showName, read, delivered, group, onWall, showAvatar;
+
+  /// Couleur propre à chaque membre (nom au-dessus de ses messages, comme Telegram).
+  static const _nameColors = [Color(0xFF2563EB), Color(0xFF16A34A), Color(0xFFD97706), Color(0xFF9333EA), Color(0xFFDC2626), Color(0xFF0D9488), Color(0xFFDB2777), Color(0xFF4F46E5)];
+  Color get _nameColor => _nameColors[(toDouble(m['user_id']).toInt()) % _nameColors.length];
   final void Function(Offset at) onMenu;
   final VoidCallback? onReplyTap;
 
@@ -1832,8 +1842,8 @@ class _Bubble extends StatelessWidget {
           children: [
             if (showName && !mine)
               Text(
-                ('${m['user_name'] ?? ''}'),
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: YColors.blue),
+                ('${m['user_name'] ?? 'Membre'}'),
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: _nameColor),
               ),
             if (r.isNotEmpty)
               Container(
@@ -1873,14 +1883,16 @@ class _Bubble extends StatelessWidget {
       ),
     );
     final withMenu = deleted || m['kind'] == 'system' ? bubble : YoHoverMenu(mine: mine, onMenu: onMenu, child: bubble);
-    // Groupes : la photo de l'auteur à côté de ses messages
+    // Groupes : la bulle photo de l'auteur au pied de sa série de messages (son nom en tête), comme Telegram
     if (group && !mine) {
       return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Padding(
-            padding: EdgeInsets.only(top: showName ? 8 : 0, right: 6),
-            child: showName ? PersonAvatar(name: '${m['user_name'] ?? ''}', url: m['user_avatar'] as String?, radius: 14) : const SizedBox(width: 28),
+            padding: const EdgeInsets.only(right: 6, bottom: 2),
+            child: showAvatar
+                ? Tooltip(message: '${m['user_name'] ?? ''}', child: PersonAvatar(name: '${m['user_name'] ?? '?'}', url: m['user_avatar'] as String?, radius: 16))
+                : const SizedBox(width: 32),
           ),
           Flexible(child: withMenu),
         ],

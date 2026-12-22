@@ -50,8 +50,8 @@ class FileOptimizer
             return null;
         }
         $info = @getimagesizefromstring($bytes);
-        if (! $info || $info[0] * $info[1] > 60_000_000) {
-            return null; // image géante : on ne risque pas de manquer de mémoire
+        if (! $info || $info[0] * $info[1] > 40_000_000 || ! self::memoryFor($info[0] * $info[1] * 5 * 2)) {
+            return null; // image géante, ou mémoire du serveur insuffisante : on garde l'original plutôt que d'échouer
         }
         // GIF animés et autres formats : laissés tels quels
         if (! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
@@ -96,6 +96,19 @@ class FileOptimizer
         return $ok ? $out : null;
     }
 
+    /** Assez de mémoire PHP libre pour cette opération ? */
+    protected static function memoryFor(int $bytes): bool
+    {
+        $limit = (string) ini_get('memory_limit');
+        if ($limit === '' || $limit === '-1') {
+            return true;
+        }
+        $n = (int) $limit;
+        $n *= match (strtolower(substr($limit, -1))) { 'g' => 1073741824, 'm' => 1048576, 'k' => 1024, default => 1 };
+
+        return $n - memory_get_usage(true) > $bytes;
+    }
+
     // ---------------------------------------------------------------- Word, Excel, PowerPoint
 
     public static function office(string $bytes): ?string
@@ -109,6 +122,16 @@ class FileOptimizer
         try {
             $src = new \ZipArchive;
             if ($src->open($in) !== true) {
+                return null;
+            }
+            // Archive piégée (trop de fichiers, ou contenu décompressé démesuré) : on n'y touche pas
+            $total = 0;
+            for ($i = 0; $i < min($src->numFiles, 5001); $i++) {
+                $total += (int) ($src->statIndex($i)['size'] ?? 0);
+            }
+            if ($src->numFiles > 5000 || $total > 300 * 1024 * 1024) {
+                $src->close();
+
                 return null;
             }
             // Document chiffré (mot de passe Office) : ce n'est pas une archive ordinaire, on n'y touche pas

@@ -225,7 +225,7 @@ class Exporter
                 $html .= '</tr>';
             }
             $html .= '</table>';
-            $pdf->writeHTML($html, true, false, true, false, '');
+            $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
             if ($res['truncated']) {
                 $pdf->SetFont('dejavusans', 'I', 7);
                 $pdf->Cell(0, 4, 'Résultat limité à '.ReportEngine::MAX_ROWS.' lignes.', 0, 1);

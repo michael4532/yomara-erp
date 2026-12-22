@@ -1099,7 +1099,7 @@ class Consolidation
         foreach ($s['warnings'] as $w) {
             $html .= '<p style="color:#b45309">• '.$e($w).'</p>';
         }
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         // Bilan
         $pdf->AddPage();
@@ -1114,7 +1114,7 @@ class Consolidation
             $html .= $row([$e($r['ref']), $e($r['label']), $m($r['n']), $m($r['n1'])], $cols, $r['total']);
         }
         $html .= '</table><p>'.($s['sheet']['balanced'] ? 'Bilan consolidé équilibré.' : '<span style="color:#b91c1c">Bilan consolidé déséquilibré.</span>').'</p>';
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
 
         // Compte de résultat
         $pdf->AddPage();
@@ -1122,7 +1122,7 @@ class Consolidation
         foreach ($s['income']['rows'] as $r) {
             $html .= $row([$e($r['ref']), $e((($r['sign'] ?? '') === '-' ? '(−) ' : '').$r['label']), $m($r['n']), $m($r['n1'])], $cols, $r['total']);
         }
-        $pdf->writeHTML($html.'</table>', true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html.'</table>'), true, false, true, false, '');
 
         // Flux de trésorerie
         if ($s['cashflow']) {
@@ -1131,7 +1131,7 @@ class Consolidation
             foreach ($s['cashflow']['rows'] as $r) {
                 $html .= $row([$e($r['ref']), $e($r['label']), $m($r['amount'])], $cols, $r['total']);
             }
-            $pdf->writeHTML($html.'</table>', true, false, true, false, '');
+            $pdf->writeHTML(\App\Support\PdfHtml::safe($html.'</table>'), true, false, true, false, '');
         }
         // Variation des capitaux propres
         $pdf->AddPage('L');
@@ -1140,7 +1140,7 @@ class Consolidation
         foreach ($s['equity_changes']['rows'] as $r) {
             $html .= $row([$e($r['label']), $m($r['capital']), $m($r['reserves']), $m($r['translation']), $m($r['group']), $m($r['minority']), $m($r['total'])], $cols, $r['is_total']);
         }
-        $pdf->writeHTML($html.'</table>', true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html.'</table>'), true, false, true, false, '');
 
         // Retraitements
         $pdf->AddPage('P');
@@ -1153,7 +1153,7 @@ class Consolidation
             }
             $html .= '</table><br>';
         }
-        $pdf->writeHTML($html ?: 'Aucun retraitement.', true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html ?: 'Aucun retraitement.'), true, false, true, false, '');
 
         return $pdf->Output('', 'S');
     }

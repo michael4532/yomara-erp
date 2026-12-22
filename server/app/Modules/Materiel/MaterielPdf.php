@@ -87,7 +87,7 @@ class MaterielPdf
         if ($x->signature_id) {
             $html .= '<br><span style="font-size:7.5pt;color:#64748B">Signature électronique demandée (référence '.$e(DB::table('sg_requests')->where('id', $x->signature_id)->value('number')).') : le document signé et son certificat de preuve sont conservés dans le module Signature.</span>';
         }
-        $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML(\App\Support\PdfHtml::safe($html), true, false, true, false, '');
         $pdf->SetY(-12);
         $pdf->SetFont('dejavusans', '', 7);
         $pdf->SetTextColor(148, 163, 184);
