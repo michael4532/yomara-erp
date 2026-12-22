@@ -331,6 +331,24 @@ class _UpdateDialogState extends State<UpdateDialog> {
         });
       }
     } catch (e) {
+      // Réponse perdue (hébergement qui coupe les longues requêtes) : la finalisation continue sur le serveur.
+      // On suit son avancement avant d'envisager la restauration de secours.
+      final follow = await _follow(s);
+      if (!mounted) return;
+      if (follow != null) {
+        setState(() {
+          if (follow['status'] == 'done') {
+            _step = 5;
+            _phase = _Phase.done;
+            _message = 'Yomara ERP ${follow['to_version']} est installé.';
+          } else {
+            _phase = _Phase.failed;
+            _message = 'Un contrôle a échoué. La version précédente a été restaurée automatiquement : vos données sont intactes.';
+          }
+          _log = '${follow['log'] ?? ''}'.split('\n').where((l) => l.trim().isNotEmpty).toList();
+        });
+        return;
+      }
       // Le nouveau code ne répond pas : restauration de secours sans Laravel
       final restored = await _rescue(s, token);
       if (!mounted) return;
@@ -338,9 +356,29 @@ class _UpdateDialogState extends State<UpdateDialog> {
         _phase = _Phase.failed;
         _message = restored
             ? 'La nouvelle version ne démarrait pas correctement : la version précédente a été restaurée. Vos données sont intactes.'
-            : 'La nouvelle version ne répond pas (${errorText(e)}). Ouvrez la page restore.php avec le support Yomara pour revenir à la version précédente.';
+            : 'La mise à jour se termine peut-être encore sur le serveur. Patientez quelques minutes puis rechargez la page ; si le logiciel ne répond plus, contactez le support Yomara.';
       });
     }
+  }
+
+  /// Suit la finalisation sur le serveur (jusqu'à 20 minutes) : dernière ligne de l'historique terminée ou échouée,
+  /// ou null si le serveur ne répond plus du tout.
+  Future<Map<String, dynamic>?> _follow(Session s) async {
+    final end = DateTime.now().add(const Duration(minutes: 20));
+    var errors = 0;
+    while (DateTime.now().isBefore(end) && mounted) {
+      await Future.delayed(const Duration(seconds: 10));
+      try {
+        final st = asMap(await s.api.get('system/update/status'));
+        errors = 0;
+        final h = asMap((st['history'] as List? ?? const []).firstOrNull);
+        if (h['status'] == 'done' || h['status'] == 'failed') return h;
+      } catch (_) {
+        // Serveur occupé (migrations) : quelques erreurs passagères sont normales
+        if (++errors >= 12) return null;
+      }
+    }
+    return null;
   }
 
   Future<bool> _rescue(Session s, String? token) async {

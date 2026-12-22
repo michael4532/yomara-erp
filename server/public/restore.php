@@ -22,6 +22,13 @@ if (empty($d['backup']) || ! is_file($d['backup']) || ! class_exists('ZipArchive
     echo json_encode(['ok' => false, 'message' => 'Sauvegarde introuvable.']);
     exit;
 }
+// Finalisation encore en cours (sauvegarde, migrations) : on ne défait rien, elle va se terminer
+$busy = $base.'/storage/app/updates/finishing';
+if (is_file($busy) && time() - (int) @filemtime($busy) < 180) {
+    http_response_code(409);
+    echo json_encode(['ok' => false, 'busy' => true, 'message' => 'La mise à jour se termine encore sur le serveur : patientez quelques minutes puis rechargez la page.']);
+    exit;
+}
 @set_time_limit(900);
 $protected = static function (string $rel): bool {
     foreach (['.env', 'storage', 'public/storage', 'bootstrap/cache'] as $p) {

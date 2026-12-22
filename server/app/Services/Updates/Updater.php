@@ -362,7 +362,11 @@ class Updater
 
     public function finish(): array
     {
-        @set_time_limit(900);
+        @set_time_limit(1800);
+        // Hébergement qui coupe les longues requêtes (proxy) : la finalisation continue quand même jusqu'au bout,
+        // et la restauration de secours (restore.php) attend qu'elle soit terminée au lieu de la défaire en plein milieu
+        @ignore_user_abort(true);
+        self::beat();
         $h = DB::table('upd_history')->where('status', 'installing')->latest('id')->first();
         if (! $h) {
             throw new \DomainException('Aucune mise à jour en attente de finalisation.');
@@ -375,8 +379,10 @@ class Updater
             $db = $this->backupDatabase($h->from_version);
             $this->rescue(['db_backup' => $db]);
             $log[] = 'Base de données sauvegardée.';
+            self::beat();
             Artisan::call('migrate', ['--force' => true]);
             $log[] = 'Base de données mise à jour.';
+            self::beat();
             app(ModuleRegistry::class)->syncToDatabase();
             Artisan::call('optimize:clear');
             $this->health();
@@ -384,19 +390,30 @@ class Updater
             DB::table('upd_history')->where('id', $h->id)->update(['status' => 'done', 'log' => implode("\n", $log), 'updated_at' => now()]);
             @unlink(self::dir().'/lock');
             @unlink(self::dir().'/latest.json');
+            @unlink(self::dir().'/finishing');
             \App\Models\ActivityLog::record('admin.system.update', null, ['from' => $h->from_version, 'to' => $h->to_version]);
 
             return ['ok' => true, 'version' => $h->to_version, 'log' => $log];
         } catch (\Throwable $e) {
             $log[] = 'Échec : '.$e->getMessage();
             DB::table('upd_history')->where('id', $h->id)->update(['status' => 'failed', 'log' => implode("\n", $log), 'updated_at' => now()]);
+            @unlink(self::dir().'/finishing');
             $restored = $this->rollback();
 
             return ['ok' => false, 'error' => $e->getMessage(), 'rolled_back' => $restored['ok'], 'version' => $restored['version'] ?? null, 'log' => [...$log, ...$restored['log']]];
         }
     }
 
-    /** Vérifie que l'application fonctionne : base, modules, routes, rendu d'une réponse API. */
+    /** Finalisation en cours (signe de vie, renouvelé pendant la sauvegarde et les migrations). */
+    public static function beat(): void
+    {
+        @file_put_contents(self::dir().'/finishing', (string) time());
+    }
+
+    /** Tables recalculées ou sans valeur après un retour arrière : seule leur structure est sauvegardée. */
+    protected const BACKUP_SKIP_DATA = ['sync_changes', 'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches', 'failed_jobs', 'messaging_logs', 'telescope_entries', 'telescope_entries_tags', 'pulse_entries', 'pulse_aggregates', 'pulse_values'];
+
+        /** Vérifie que l'application fonctionne : base, modules, routes, rendu d'une réponse API. */
     public function health(): void
     {
         DB::select('select 1');
@@ -447,6 +464,10 @@ class Updater
         }
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
             $dst = $dir.'/db-'.$version.'-'.$stamp.'.sql';
+            // mysqldump (bien plus rapide) quand le serveur l'a ; sinon export par PHP
+            if ($this->mysqldump($dst)) {
+                return $dst;
+            }
             $out = fopen($dst, 'wb');
             fwrite($out, "SET FOREIGN_KEY_CHECKS=0;\n");
             $pdo = DB::connection()->getPdo();
@@ -454,10 +475,24 @@ class Updater
                 $table = array_values((array) $row)[0];
                 $create = array_values((array) DB::selectOne('SHOW CREATE TABLE `'.$table.'`'))[1];
                 fwrite($out, "DROP TABLE IF EXISTS `$table`;\n$create;\n");
+                self::beat();
+                if (in_array($table, self::BACKUP_SKIP_DATA, true)) {
+                    continue;
+                }
+                $buf = '';
+                $n = 0;
                 foreach (DB::table($table)->cursor() as $r) {
                     $vals = array_map(fn ($v) => $v === null ? 'NULL' : $pdo->quote((string) $v), (array) $r);
-                    fwrite($out, 'INSERT INTO `'.$table.'` VALUES ('.implode(',', $vals).");\n");
+                    $buf .= 'INSERT INTO `'.$table.'` VALUES ('.implode(',', $vals).");\n";
+                    if (strlen($buf) > 1048576) {
+                        fwrite($out, $buf);
+                        $buf = '';
+                    }
+                    if (++$n % 20000 === 0) {
+                        self::beat();
+                    }
                 }
+                fwrite($out, $buf);
             }
             fwrite($out, "SET FOREIGN_KEY_CHECKS=1;\n");
             fclose($out);
@@ -468,7 +503,59 @@ class Updater
         return null;
     }
 
-    protected function restoreDatabase(string $path): void
+    protected function mysqldump(string $dst): bool
+    {
+        if (! function_exists('proc_open')) {
+            return false;
+        }
+        $bin = null;
+        foreach (['/usr/bin/mysqldump', '/usr/local/bin/mysqldump', '/usr/bin/mariadb-dump'] as $p) {
+            if (@is_executable($p)) {
+                $bin = $p;
+                break;
+            }
+        }
+        if (! $bin) {
+            return false;
+        }
+        $c = DB::connection()->getConfig();
+        $cmd = [$bin, '--single-transaction', '--quick', '--skip-lock-tables', '--no-tablespaces', '--default-character-set=utf8mb4',
+            '-h', (string) ($c['host'] ?? '127.0.0.1'), '-P', (string) ($c['port'] ?? 3306), '-u', (string) ($c['username'] ?? '')];
+        foreach (self::BACKUP_SKIP_DATA as $t) {
+            $cmd[] = '--ignore-table='.$c['database'].'.'.($c['prefix'] ?? '').$t;
+        }
+        $cmd[] = (string) $c['database'];
+        $env = ['MYSQL_PWD' => (string) ($c['password'] ?? ''), 'PATH' => '/usr/bin:/bin:/usr/local/bin'];
+        $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['file', $dst, 'wb'], 2 => ['pipe', 'w']], $pipes, null, $env);
+        if (! is_resource($p)) {
+            return false;
+        }
+        fclose($pipes[0]);
+        stream_set_blocking($pipes[2], false);
+        $limit = time() + 900;
+        while (proc_get_status($p)['running']) {
+            if (time() > $limit) {
+                proc_terminate($p, 9);
+                break;
+            }
+            self::beat();
+            fread($pipes[2], 8192);
+            usleep(500_000);
+        }
+        $err = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $code = proc_close($p);
+        $st = $code;
+        if ($st !== 0 && $st !== -1 || ! is_file($dst) || filesize($dst) < 200 || ! str_contains((string) file_get_contents($dst, false, null, max(0, filesize($dst) - 200)), 'Dump completed')) {
+            @unlink($dst);
+
+            return false;
+        }
+
+        return true;
+    }
+
+        protected function restoreDatabase(string $path): void
     {
         if (str_ends_with($path, '.sqlite')) {
             $db = DB::connection()->getDatabaseName();
