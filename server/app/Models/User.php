@@ -29,7 +29,7 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'xchat' => 'boolean',
             'is_active' => 'boolean',
-            'permission_grants' => 'array', 'contact_project_ids' => 'array',
+            'permission_grants' => 'array', 'contact_project_ids' => 'array', 'contact_excluded_project_ids' => 'array',
             'permission_denies' => 'array',
             'modules_denied' => 'array',
             'ui_prefs' => 'array',

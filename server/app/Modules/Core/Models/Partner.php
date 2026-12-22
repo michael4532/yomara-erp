@@ -17,7 +17,7 @@ class Partner extends Model
         'type', 'is_company', 'name', 'code', 'email', 'phone', 'address', 'city',
         'country', 'tax_id', 'credit_limit', 'notes', 'active', 'currency', 'dunning_paused',
         'price_list_id', 'payment_term_id', 'supplier_payment_term_id',
-        'prospect_status', 'prospect_level', 'source', 'salesperson_id', 'website', 'contacts', 'project_ids',
+        'prospect_status', 'prospect_level', 'source', 'salesperson_id', 'website', 'contacts', 'project_ids', 'hidden_user_ids',
     ];
 
     /** Statut de prospection (comme Dolibarr) : suivi des prospects jusqu'à leur première facture. */
@@ -64,7 +64,7 @@ class Partner extends Model
     protected function casts(): array
     {
         return ['is_company' => 'boolean', 'active' => 'boolean', 'credit_limit' => 'float', 'version' => 'integer', 'dunning_paused' => 'boolean',
-            'salesperson_id' => 'integer', 'contacts' => 'array', 'project_ids' => 'array'];
+            'salesperson_id' => 'integer', 'contacts' => 'array', 'project_ids' => 'array', 'hidden_user_ids' => 'array'];
     }
 
     public static function syncRules(): array
@@ -92,6 +92,8 @@ class Partner extends Model
             'website' => 'nullable|string|max:255',
             'project_ids' => 'nullable|array|max:20',
             'project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')],
+            'hidden_user_ids' => 'nullable|array|max:100',
+            'hidden_user_ids.*' => 'integer',
             'contacts' => 'nullable|array|max:30',
             'contacts.*.name' => 'required|string|max:160',
             'contacts.*.role' => 'nullable|string|max:120',
@@ -115,19 +117,42 @@ class Partner extends Model
         if (! $s = \App\Support\ContactScope::for($user)) {
             return;
         }
+        // Masquer un contact à des personnes : réservé aux administrateurs
+        unset($data['hidden_user_ids']);
         if (! $creating && ! \App\Support\ContactScope::allows($user, $this)) {
             throw new \DomainException('Ce contact n\'est pas dans votre portefeuille.');
         }
-        if ($creating) {
+        $allowed = \App\Support\ContactScope::projectsFor($user); // null = tous les projets
+        if ($creating && ! $s['all']) {
             // Nouveau contact d'une personne restreinte : il est à elle, et rangé dans ses projets par défaut
             $data['salesperson_id'] = ($data['salesperson_id'] ?? null) ?: $s['own'];
             if (empty($data['project_ids']) && $s['projects']) {
                 $data['project_ids'] = $s['projects'];
             }
         }
-        // On ne range un contact que dans ses propres projets
-        if (array_key_exists('project_ids', $data) && array_diff((array) $data['project_ids'], $s['projects'], (array) $this->project_ids)) {
+        // On ne range un contact que dans les projets auxquels on a accès
+        if ($allowed !== null && array_key_exists('project_ids', $data) && array_diff((array) $data['project_ids'], $allowed, (array) $this->project_ids)) {
             throw new \DomainException('Vous ne pouvez ranger un contact que dans vos projets.');
+        }
+    }
+
+    /** Client rangé dans un seul projet : ses ventes sans projet y sont rangées aussi (chiffre d'affaires par projet). */
+    public function afterEntityWrite(array $data, bool $creating): void
+    {
+        $ids = (array) ($this->project_ids ?? []);
+        if (! array_key_exists('project_ids', $data) || count($ids) !== 1 || ! \Illuminate\Support\Facades\Schema::hasColumn('trade_documents', 'ct_project_id')) {
+            return;
+        }
+        $q = \Illuminate\Support\Facades\DB::table('trade_documents')->where('company_id', $this->company_id)->where('partner_id', $this->id)->where('direction', 'sale')->whereNull('ct_project_id')->whereNull('deleted_at');
+        $docs = (clone $q)->limit(5000)->pluck('id');
+        if ($docs->isEmpty()) {
+            return;
+        }
+        $q->update(['ct_project_id' => $ids[0]]);
+        $now = now();
+        foreach ($docs->chunk(500) as $chunk) {
+            \Illuminate\Support\Facades\DB::table('sync_changes')->insert($chunk->map(fn ($id) => ['company_id' => $this->company_id,
+                'entity' => 'sales_documents', 'record_id' => $id, 'op' => 'upsert', 'created_at' => $now])->values()->all());
         }
     }
 

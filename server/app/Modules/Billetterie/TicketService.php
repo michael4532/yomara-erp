@@ -189,7 +189,8 @@ class TicketService
         $id = (string) Str::uuid();
         $data = ['type' => 'invoice', 'partner_id' => $o->partner_id, 'partner_name' => $o->buyer_name, 'date' => now()->toDateString(), 'status' => 'validated',
             'reference' => $o->number, 'currency' => $e->currency ?: app('tenant')->currency, 'lines' => $lines,
-            'notes' => 'Billetterie '.$e->name.' — commande '.$o->number.($o->channel === 'online' ? ' (en ligne)' : ' (guichet)')];
+            'notes' => 'Billetterie '.$e->name.' — commande '.$o->number.($o->channel === 'online' ? ' (en ligne)' : ' (guichet)')]
+            + (($e->ct_project_id ?? null) ? ['ct_project_id' => $e->ct_project_id] : []);
         SalesDocument::$systemWrite = true;
         try {
             $res = app(EntityWriter::class)->upsert(SalesDocument::class, $id, $data);

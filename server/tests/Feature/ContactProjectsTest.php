@@ -52,7 +52,45 @@ class ContactProjectsTest extends TestCase
         $this->assertNotSame('applied', $push($tok($jv), 'partners', $fat, ['name' => 'Modifié'])['status']);
         $this->assertNotSame('applied', $push($tok($jv), 'partners', $new, ['project_ids' => [$livestock, $fisheries]])['status']);
 
-        // Courriers d'invitation : la liste Marketing ne reprend que le projet choisi
-        $this->assertTrue(true);
+        // Ventes : rangées dans le projet du client (chiffre d'affaires séparé par projet)
+        $sale = $this->uuid();
+        $r = $push($T, 'sales_documents', $sale, ['type' => 'invoice', 'partner_id' => $new, 'date' => now()->toDateString(),
+            'lines' => [['description' => 'Stand Livestock', 'quantity' => 1, 'unit_price' => 250000]]]);
+        $this->assertSame('applied', $r['status'], json_encode($r));
+        $this->assertSame($livestock, \Illuminate\Support\Facades\DB::table('trade_documents')->where('id', $sale)->value('ct_project_id'));
+        // Choix explicite conservé, et modifiable
+        $this->assertSame('applied', $push($T, 'sales_documents', $sale, ['ct_project_id' => $fisheries])['status']);
+        $this->assertSame($fisheries, \Illuminate\Support\Facades\DB::table('trade_documents')->where('id', $sale)->value('ct_project_id'));
+        // Client rangé plus tard dans un projet : ses ventes sans projet suivent
+        $old = \App\Modules\Core\Models\Partner::where('name', 'Ancien client')->value('id');
+        $sale2 = $this->uuid();
+        $push($T, 'sales_documents', $sale2, ['type' => 'invoice', 'partner_id' => $old, 'date' => now()->toDateString(), 'lines' => [['description' => 'X', 'quantity' => 1, 'unit_price' => 1000]]]);
+        $this->assertNull(\Illuminate\Support\Facades\DB::table('trade_documents')->where('id', $sale2)->value('ct_project_id'));
+        $push($T, 'partners', $old, ['project_ids' => [$fisheries]]);
+        $this->assertSame($fisheries, \Illuminate\Support\Facades\DB::table('trade_documents')->where('id', $sale2)->value('ct_project_id'));
+
+        // Ventes visibles : Jv (projet Livestock) ne voit pas la vente rangée dans Fisheries ; la DGA voit tout
+        $saleIds = fn ($t) => collect($this->api($t)->getJson('/api/sync/pull?cursor=0&limit=2000')->json('changes.sales_documents.upserts') ?? [])->pluck('id')->all();
+        $s3 = $this->uuid();
+        $push($T, 'sales_documents', $s3, ['type' => 'invoice', 'partner_id' => $new, 'date' => now()->toDateString(), 'lines' => [['description' => 'Sponsor', 'quantity' => 1, 'unit_price' => 500000]]]);
+        $this->assertContains($s3, $saleIds($tok($jv)));
+        $this->assertContains($sale, $saleIds($tok($jv))); // vente rangée dans Fisheries, mais c'est son client
+        $peche = $this->uuid();
+        $push($T, 'sales_documents', $peche, ['type' => 'invoice', 'partner_id' => \App\Modules\Core\Models\Partner::where('name', 'Pêcherie Sassandra')->value('id'),
+            'date' => now()->toDateString(), 'lines' => [['description' => 'Stand pêche', 'quantity' => 1, 'unit_price' => 300000]]]);
+        $this->assertNotContains($peche, $saleIds($tok($jv)));
+        $this->assertContains($peche, $saleIds($tok($dga)));
+
+        // DGA : tous les contacts sauf ceux de Fisheries
+        $this->api($T)->putJson("/api/users/{$dga->id}/contacts-access", ['scope' => 'all', 'project_ids' => [], 'excluded_project_ids' => [$fisheries]])->assertOk();
+        $this->assertNotContains('Pêcherie Sassandra', $names($tok($dga)));
+        $this->assertContains('Ferme Moderne', $names($tok($dga)));
+        $this->assertNotContains($peche, $saleIds($tok($dga)));
+
+        // Un contact précis masqué à Jv
+        $ferme = \App\Modules\Core\Models\Partner::where('name', 'Ferme Moderne')->value('id');
+        $this->assertSame('applied', $push($T, 'partners', $ferme, ['hidden_user_ids' => [$jv->id]])['status']);
+        $this->assertNotContains('Ferme Moderne', $names($tok($jv)));
+        $this->assertContains('Élevage Kanga', $names($tok($jv)));
     }
 }

@@ -248,9 +248,20 @@ class UserController extends Controller
         $user = $this->query()->findOrFail($id);
         abort_unless(\App\Support\Delegation::full($request->user()), 403, 'Seul un administrateur règle l\'accès aux contacts.');
         $d = $request->validate(['scope' => 'required|in:'.implode(',', array_keys(\App\Support\ContactScope::SCOPES)),
-            'project_ids' => 'present|array', 'project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')]]);
+            'project_ids' => 'present|array', 'project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')],
+            'excluded_project_ids' => 'sometimes|array', 'excluded_project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')]]);
         abort_if($d['scope'] === 'projects' && ! $d['project_ids'], 422, 'Choisissez au moins un projet.');
-        $user->forceFill(['contact_scope' => $d['scope'] === 'all' ? null : $d['scope'], 'contact_project_ids' => $d['scope'] === 'projects' ? array_values(array_unique($d['project_ids'])) : null])->save();
+        $user->forceFill(['contact_scope' => $d['scope'] === 'all' ? null : $d['scope'], 'contact_project_ids' => $d['scope'] === 'projects' ? array_values(array_unique($d['project_ids'])) : null]
+            + (\Illuminate\Support\Facades\Schema::hasColumn('users', 'contact_excluded_project_ids')
+                ? ['contact_excluded_project_ids' => $d['scope'] === 'all' && ! empty($d['excluded_project_ids']) ? array_values(array_unique($d['excluded_project_ids'])) : null] : []))->save();
+        // Ses appareils revoient aussi les ventes (rangées par projet)
+        if (\Illuminate\Support\Facades\Schema::hasColumn('trade_documents', 'ct_project_id')) {
+            \Illuminate\Support\Facades\DB::table('trade_documents')->where('company_id', app('tenant')->id)->where('direction', 'sale')->whereNull('deleted_at')->orderBy('id')->select('id')
+                ->chunk(1000, function ($rows) {
+                    $now = now();
+                    \Illuminate\Support\Facades\DB::table('sync_changes')->insert($rows->map(fn ($r) => ['company_id' => app('tenant')->id, 'entity' => 'sales_documents', 'record_id' => $r->id, 'op' => 'upsert', 'created_at' => $now])->all());
+                });
+        }
         // Ses appareils revoient tous les contacts : ceux qui sortent de son périmètre y sont effacés
         $cid = app('tenant')->id;
         \Illuminate\Support\Facades\DB::table('partners')->where('company_id', $cid)->whereNull('deleted_at')->orderBy('id')->select('id')
@@ -309,7 +320,7 @@ class UserController extends Controller
             'manager_id' => $u->manager_id, 'job_title' => $u->job_title,
             'online' => $u->isOnline(), 'last_seen_at' => $u->last_seen_at, 'last_platform' => $u->last_platform,
             'custom_access' => (bool) ($u->modules_denied || $u->permission_grants || $u->permission_denies),
-            'contact_scope' => $u->contact_scope ?: 'all', 'contact_project_ids' => array_values((array) $u->contact_project_ids),
+            'contact_scope' => $u->contact_scope ?: 'all', 'contact_project_ids' => array_values((array) $u->contact_project_ids), 'contact_excluded_project_ids' => array_values((array) ($u->contact_excluded_project_ids ?? [])),
             'two_factor' => \App\Support\TwoFactor::enabled($u),
             'must_change_password' => (bool) $u->must_change_password,
         ];

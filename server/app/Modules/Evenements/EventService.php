@@ -59,12 +59,16 @@ class EventService
 
     protected function createInvoice(Booking $b, Event $e, array $lines, string $note): string
     {
+        \App\Support\ContactScope::attachToProject($b->partner_id, $e->ct_project_id ?? null);
         $id = (string) Str::uuid();
         $data = [
             'type' => 'invoice', 'partner_id' => $b->partner_id, 'date' => now()->toDateString(), 'reference' => $b->number,
             'currency' => $this->currency($e), 'status' => 'validated', 'lines' => $lines,
             'notes' => $e->name.' — '.$e->start_date->format('d/m/Y').($e->end_date->ne($e->start_date) ? ' au '.$e->end_date->format('d/m/Y') : '').($e->venue ? ', '.$e->venue : '')."\n".$note.($e->terms ? "\n".$e->terms : ''),
         ];
+        if ($e->ct_project_id ?? null) {
+            $data['ct_project_id'] = $e->ct_project_id; // vente rangée dans le projet de l'événement
+        }
         SalesDocument::$systemWrite = true;
         try {
             $res = app(EntityWriter::class)->upsert(SalesDocument::class, $id, $data);

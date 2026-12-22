@@ -21,6 +21,12 @@ class EvenementsModuleProvider extends ServiceProvider
                 rescue(fn () => app(EventService::class)->partnerChanged($p, $fields), null, false);
             }
         });
+        // Exposant / sponsor d'un événement rattaché à un projet : le contact est rangé dans ce projet
+        Booking::saved(function (Booking $b) {
+            if ($b->partner_id && ($pid = \Illuminate\Support\Facades\DB::table('ev_events')->where('id', $b->event_id)->value('ct_project_id'))) {
+                \App\Support\ContactScope::attachToProject($b->partner_id, $pid);
+            }
+        });
         // Paiement ou annulation d'une facture : la réservation est resynchronisée (montant payé à jour)
         SalesDocument::updated(function (SalesDocument $doc) {
             if (! $doc->wasChanged(['amount_paid', 'payment_status', 'status', 'number'])) {

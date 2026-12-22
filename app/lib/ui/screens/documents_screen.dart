@@ -5,6 +5,8 @@ import '../../core/local_db.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../../core/approvals.dart';
+import '../widgets/contact_projects.dart';
+import 'project_sales_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import '../widgets/order_notify_dialog.dart';
@@ -138,6 +140,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   String _q = '';
   String _status = 'all';
   String? _partner; // identifiant du tiers (ou nom pour les documents sans fiche)
+  String? _project; // projet de contacts (ventes), « _none » = sans projet
   FilterPeriod? _period;
 
   static String _partnerKey(Map d) => '${d['partner_id'] ?? 'n:${d['partner_name'] ?? ''}'}';
@@ -190,6 +193,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             if (widget.direction == DocDirection.purchase && session.hasModule('achats')) const PurchaseToolsButton(),
             if (widget.direction == DocDirection.sale && session.can('ventes.manage'))
               IconButton.outlined(tooltip: tr('Notifications de commande'), onPressed: () => showOrderNotifyDialog(context), icon: const Icon(Icons.mark_email_unread_outlined)),
+            if (widget.direction == DocDirection.sale && contactProjects().isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProjectSalesScreen())),
+                icon: const Icon(Icons.insights_outlined),
+                label: Text(tr('Par projet')),
+              ),
             if (canEdit) FilledButton.icon(onPressed: () => _open(), icon: const Icon(Icons.add), label: Text(tr(newLabels[_type] ?? 'Nouveau'))),
           ],
         ),
@@ -242,6 +251,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               final docs =
                   ofType
                       .where((d) => _partner == null || _partnerKey(d) == _partner)
+                      .where((d) => _project == null || (_project == '_none' ? d['ct_project_id'] == null : d['ct_project_id'] == _project))
                       .where((d) => _period == null || _period!.contains(d['date']))
                       .where((d) => _q.isEmpty || '${d['number'] ?? ''} ${d['partner_name'] ?? ''} ${d['reference'] ?? ''}'.toLowerCase().contains(_q))
                       .toList()
@@ -261,15 +271,17 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 onStatus: (v) => setState(() => _status = v.isEmpty ? 'all' : v),
                 filters: [
                   FilterSpec('partner', widget.direction == DocDirection.sale ? 'Client' : 'Fournisseur', {for (final p in partnerList) p.key: p.value}, icon: Icons.person_search_outlined),
+                  if (widget.direction == DocDirection.sale && contactProjects().isNotEmpty)
+                    FilterSpec('project', 'Projet', {for (final p in contactProjects(activeOnly: false)) '${p['id']}': '${p['name']}', '_none': 'Sans projet'}, icon: Icons.workspaces_outline),
                 ],
-                values: {'partner': _partner},
-                onFilter: (k, v) => setState(() => _partner = v),
+                values: {'partner': _partner, 'project': _project},
+                onFilter: (k, v) => setState(() => k == 'project' ? _project = v : _partner = v),
                 showPeriod: true,
                 period: _period,
                 onPeriod: (p) => setState(() => _period = p),
                 count: shown.length,
                 countLabel: 'document',
-                onReset: () => setState(() => (_partner = null, _status = 'all', _period = null)),
+                onReset: () => setState(() => (_partner = null, _project = null, _status = 'all', _period = null)),
               );
 
               if (ofType.isEmpty) {

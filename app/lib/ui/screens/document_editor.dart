@@ -10,6 +10,7 @@ import '../../core/sync_engine.dart';
 import '../../pdf/document_pdf.dart';
 import '../../state/session.dart';
 import '../theme.dart';
+import '../widgets/contact_projects.dart';
 import '../widgets/add_to_report.dart';
 import '../widgets/common.dart';
 import '../widgets/mobile_money_collect.dart';
@@ -293,6 +294,8 @@ class _DocumentEditorState extends State<DocumentEditor> {
       if (_foreign && _doc['exchange_rate'] != null) 'exchange_rate': _doc['exchange_rate'],
       'source_id': _doc['source_id'],
       if (projectsEnabled(context.read<Session>())) 'project_id': _doc['project_id'],
+      // Nouveau document sans projet choisi : le serveur prend celui du client ou de la personne
+      if (cfg.entity == 'sales_documents' && contactProjects().isNotEmpty && (_doc['ct_project_id'] != null || _doc['created_at'] != null)) 'ct_project_id': _doc['ct_project_id'],
       if (ptAvailable() && _termTypes.contains(_doc['type'])) 'payment_term_id': _doc['payment_term_id'],
       'reference': _reference.text.trim().isEmpty ? null : _reference.text.trim(),
       'notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
@@ -739,6 +742,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
       'branch_id': ?_doc['branch_id'],
       'source_id': _doc['id'],
       'project_id': ?_doc['project_id'],
+      'ct_project_id': ?_doc['ct_project_id'],
       'notes': _doc['notes'],
       'lines': lines,
       ..._totalsOf(lines, decimalsFor(_cur)),
@@ -754,6 +758,9 @@ class _DocumentEditorState extends State<DocumentEditor> {
       setState(() {
         _doc['partner_id'] = picked['id'];
         _doc['partner_name'] = picked['name'];
+        // Vente : rangée dans le projet du client quand il n'en a qu'un
+        final pids = picked['project_ids'] as List? ?? const [];
+        if (cfg.entity == 'sales_documents' && pids.length == 1 && _doc['ct_project_id'] == null) _doc['ct_project_id'] = '${pids.first}';
         if (ptAvailable() && _termTypes.contains(_doc['type']) && !_termChosen) {
           _doc['payment_term_id'] = ptDefaultFor(picked['id'], purchase: cfg.entity == 'purchase_documents');
         }
@@ -1030,6 +1037,43 @@ class _DocumentEditorState extends State<DocumentEditor> {
                     toast(context, tr('Ventilation analytique enregistrée.'));
                   }
                 },
+              ),
+            ),
+          ),
+        if (cfg.entity == 'sales_documents' && contactProjects().isNotEmpty)
+          SizedBox(
+            width: wide ? 260 : double.infinity,
+            child: Field(
+              label: tr(projectsEnabled(session) ? 'Projet commercial' : 'Projet'),
+              child: DropdownButtonFormField<String?>(
+                initialValue: contactProjects(activeOnly: false).any((p) => p['id'] == _doc['ct_project_id']) ? _doc['ct_project_id'] as String? : null,
+                isExpanded: true,
+                items: [
+                  DropdownMenuItem(value: null, child: Text(tr('Sans projet'))),
+                  for (final p in contactProjects(activeOnly: false))
+                    if (p['active'] != false || p['id'] == _doc['ct_project_id'])
+                      DropdownMenuItem(
+                        value: '${p['id']}',
+                        child: Row(children: [CircleAvatar(radius: 5, backgroundColor: projectColor(p)), const SizedBox(width: 8), Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))]),
+                      ),
+                ],
+                onChanged: (editable || (_doc['status'] == 'validated' && session.can(cfg.managePerm)))
+                    ? (v) async {
+                        setState(() {
+                          _doc['ct_project_id'] = v;
+                          _dirty = true;
+                        });
+                        if (!editable) {
+                          final saved = await context.read<SyncEngine>().save(cfg.entity, {'id': _doc['id'], 'ct_project_id': v});
+                          if (!mounted || !context.mounted) return;
+                          setState(() {
+                            _doc = {..._doc, ...saved};
+                            _dirty = false;
+                          });
+                          toast(context, tr('Projet de la vente enregistré.'));
+                        }
+                      }
+                    : null,
               ),
             ),
           ),

@@ -152,7 +152,10 @@ class Session extends ChangeNotifier {
 
   /// Même logique que le serveur : "*", "ventes.*", "*.view".
   /// Même liste que Role::EXPLICIT côté serveur.
-  static const explicitPermissions = {'rh.contracts', 'ventes.reopen', 'achats.reopen', 'core.activity.view'};
+  static const explicitPermissions = {'rh.contracts', 'ventes.reopen', 'achats.reopen', 'core.activity.view', 'core.contacts.projects'};
+
+  /// Administrateur complet (voit tous les contacts, règle les accès).
+  bool get isFullAdmin => user['is_super_admin'] == true || List<String>.from(user['permissions'] ?? const []).contains('*');
 
   bool can(String permission) {
     // Droits retirés à cet utilisateur (ou modules masqués) : priment sur le rôle

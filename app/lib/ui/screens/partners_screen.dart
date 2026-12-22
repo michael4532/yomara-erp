@@ -293,6 +293,7 @@ class _PartnerFormState extends State<_PartnerForm> {
   String? _source;
   int? _salesperson;
   Set<String> _projects = {};
+  Set<int> _hidden = {}; // personnes à qui ce contact est masqué (administrateur)
   List<Map<String, dynamic>> _users = [];
   final List<Map<String, TextEditingController>> _people = [];
 
@@ -312,6 +313,7 @@ class _PartnerFormState extends State<_PartnerForm> {
     _prospectLevel = p['prospect_level'] as String?;
     _source = leadSources.containsKey(p['source']) ? p['source'] as String : null;
     _projects = {for (final x in (p['project_ids'] as List? ?? const [])) '$x'};
+    _hidden = {for (final x in (p['hidden_user_ids'] as List? ?? const [])) (x as num).toInt()};
     _salesperson = (p['salesperson_id'] as num?)?.toInt() ?? (widget.partner == null && widget.defaultType != 'supplier' ? (context.read<Session>().user['id'] as num?)?.toInt() : null);
     for (final c in (p['contacts'] as List? ?? const [])) {
       _addPerson(asMap(c));
@@ -346,6 +348,7 @@ class _PartnerFormState extends State<_PartnerForm> {
       'source': _source,
       'salesperson_id': _type == 'supplier' ? null : _salesperson,
       if (contactProjects().isNotEmpty) 'project_ids': _projects.toList(),
+      if (context.read<Session>().isFullAdmin) 'hidden_user_ids': _hidden.toList(),
       'contacts': [
         for (final p in _people)
           if (p['name']!.text.trim().isNotEmpty) {for (final e in p.entries) e.key: e.value.text.trim().isEmpty ? null : e.value.text.trim()},
@@ -566,6 +569,19 @@ class _PartnerFormState extends State<_PartnerForm> {
         ],
         if (contactProjects().isNotEmpty)
           Field(label: tr('Projets'), child: ProjectPicker(value: _projects, onChanged: (v) => setState(() => _projects = v))),
+        if (context.read<Session>().isFullAdmin && _users.isNotEmpty)
+          Field(
+            label: tr('Masquer ce contact à'),
+            child: Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final u in _users)
+                FilterChip(
+                  avatar: Icon(_hidden.contains((u['id'] as num).toInt()) ? Icons.visibility_off_outlined : Icons.person_outline, size: 16),
+                  label: Text(tr('${u['name']}')),
+                  selected: _hidden.contains((u['id'] as num).toInt()),
+                  onSelected: (on) => setState(() => on ? _hidden.add((u['id'] as num).toInt()) : _hidden.remove((u['id'] as num).toInt())),
+                ),
+            ]),
+          ),
         if (context.read<Session>().hasModule('devises'))
           Field(
             label: tr('Devise de facturation'),

@@ -235,7 +235,7 @@ class AuthController extends Controller
             // Mot de passe donné par un administrateur : à remplacer à la première connexion
             'must_change_password' => (bool) $user->must_change_password,
             // Contacts visibles : null = tous ; sinon les siens et ceux de ses projets
-            'contact_scope' => \App\Support\ContactScope::for($user),
+            'contact_scope' => \App\Support\ContactScope::client($user),
         ];
     }
 }

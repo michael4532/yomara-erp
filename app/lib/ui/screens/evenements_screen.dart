@@ -11,6 +11,7 @@ import '../../core/local_db.dart';
 import '../../core/sync_engine.dart';
 import '../../state/session.dart';
 import '../theme.dart';
+import '../widgets/contact_projects.dart';
 import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import 'document_editor.dart';
@@ -840,6 +841,7 @@ class _EventFormState extends State<_EventForm> {
   late String? _start = e['start_date'] as String?;
   late String? _end = e['end_date'] as String?;
   late bool _public = e['public_enabled'] == true;
+  late String? _project = e['ct_project_id'] as String?; // projet de contacts : prospects, exposants, sponsors et chiffre d'affaires de l'événement
   late bool _ticketing = e['ticketing_enabled'] == true;
   late bool _onlineDeposit = e['online_deposit'] == true;
   late final _capacity = TextEditingController(text: _n(e['capacity']));
@@ -853,8 +855,15 @@ class _EventFormState extends State<_EventForm> {
   Future<void> _save() async {
     if (_c['name']!.text.trim().isEmpty || _start == null || _end == null) return toast(context, tr('Nom et dates obligatoires.'), error: true);
     if (_end!.compareTo(_start!) < 0) return toast(context, tr('La date de fin précède le début.'), error: true);
-    final saved = await context.read<SyncEngine>().save('ev_events', {
+    final sync = context.read<SyncEngine>();
+    if (_project == '_new') {
+      final pr = await sync.save('ct_projects', {'name': _c['name']!.text.trim(), 'color': '#16A34A', 'active': true});
+      _project = '${pr['id']}';
+    }
+    if (!mounted) return;
+    final saved = await sync.save('ev_events', {
       if (widget.event != null) 'id': widget.event!['id'],
+      if (contactProjects().isNotEmpty || _project != null) 'ct_project_id': _project,
       for (final k in ['name', 'venue', 'city', 'description', 'terms']) k: _c[k]!.text.trim().isEmpty ? null : _c[k]!.text.trim(),
       for (final k in ['plan_cols', 'plan_rows', 'balance_days', 'option_days']) k: toDouble(_c[k]!.text).toInt(),
       for (final k in ['tax_rate', 'deposit_percent']) k: toDouble(_c[k]!.text),
@@ -877,6 +886,22 @@ class _EventFormState extends State<_EventForm> {
     Widget num(String k, String label, {String? suffix}) => Expanded(child: Field(label: label, child: TextField(controller: _c[k], inputFormatters: numFmt, keyboardType: TextInputType.number, decoration: InputDecoration(suffixText: trn(suffix)))));
     return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
       Field(label: tr('Nom'), child: TextField(controller: _c['name'], autofocus: widget.event == null, decoration: InputDecoration(hintText: tr('Salon de l\'élevage 2027, Foire de Bouaké…')))),
+      if (contactProjects().isNotEmpty || context.read<Session>().can('core.contacts.projects'))
+        Field(
+          label: tr('Projet'),
+          child: DropdownButtonFormField<String?>(
+            initialValue: _project,
+            isExpanded: true,
+            items: [
+              DropdownMenuItem(value: null, child: Text(tr('Aucun'))),
+              for (final p in contactProjects(activeOnly: false))
+                DropdownMenuItem(value: '${p['id']}', child: Row(children: [CircleAvatar(radius: 5, backgroundColor: projectColor(p)), const SizedBox(width: 8), Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))])),
+              if (context.read<Session>().can('core.contacts.projects')) DropdownMenuItem(value: '_new', child: Text(tr('Nouveau projet du nom de l\'événement'))),
+            ],
+            onChanged: (v) => setState(() => _project = v),
+            decoration: InputDecoration(helperText: tr('Exposants, sponsors et ventes de l\'événement sont rangés dans ce projet : son équipe suit ses contacts et son chiffre d\'affaires.'), helperMaxLines: 2),
+          ),
+        ),
       Row(children: [
         Expanded(child: Field(label: tr('Lieu'), child: TextField(controller: _c['venue']))),
         const SizedBox(width: 12),

@@ -7,6 +7,7 @@ import '../../core/sync_engine.dart';
 import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
+import '../screens/project_sales_screen.dart';
 import 'common.dart';
 
 /// Projets de contacts (SELAB Livestock Show, SELAB Fisheries, Parlons Élevage…) : chaque contact est rangé dans un ou
@@ -287,7 +288,10 @@ String contactScopeLabel(Map user) {
     case 'own':
       return 'Uniquement ses contacts';
     default:
-      return 'Tous les contacts';
+      final ex = (user['contact_excluded_project_ids'] as List? ?? const []);
+      if (ex.isEmpty) return 'Tous les contacts';
+      final byId = {for (final p in contactProjects(activeOnly: false)) '${p['id']}': '${p['name']}'};
+      return 'Tous les contacts, sauf : ${[for (final i in ex) byId['$i'] ?? '?'].join(', ')}';
   }
 }
 
@@ -301,13 +305,15 @@ class _ContactAccessDialog extends StatefulWidget {
 class _ContactAccessDialogState extends State<_ContactAccessDialog> {
   late String _scope = '${widget.user['contact_scope'] ?? 'all'}';
   late Set<String> _projects = {for (final i in (widget.user['contact_project_ids'] as List? ?? const [])) '$i'};
+  late Set<String> _excluded = {for (final i in (widget.user['contact_excluded_project_ids'] as List? ?? const [])) '$i'};
   bool _busy = false;
 
   Future<void> _save() async {
     if (_scope == 'projects' && _projects.isEmpty) return toast(context, tr('Choisissez au moins un projet.'), error: true);
     setState(() => _busy = true);
     try {
-      await context.read<Session>().api.put('users/${widget.user['id']}/contacts-access', {'scope': _scope, 'project_ids': _scope == 'projects' ? _projects.toList() : <String>[]});
+      await context.read<Session>().api.put('users/${widget.user['id']}/contacts-access', {'scope': _scope, 'project_ids': _scope == 'projects' ? _projects.toList() : <String>[], 'excluded_project_ids': _scope == 'all' ? _excluded.toList() : <String>[]});
+      widget.user['contact_excluded_project_ids'] = _scope == 'all' ? _excluded.toList() : <String>[];
       widget.user['contact_scope'] = _scope;
       widget.user['contact_project_ids'] = _scope == 'projects' ? _projects.toList() : <String>[];
       if (mounted) {
@@ -337,7 +343,24 @@ class _ContactAccessDialogState extends State<_ContactAccessDialog> {
         width: 520,
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            option('all', 'Tous les contacts', 'Comme un directeur : voit et gère tous les contacts.'),
+            option('all', 'Tous les contacts', 'Comme un directeur : voit et gère tous les contacts (sauf les projets exclus ci-dessous).'),
+            if (_scope == 'all' && projects.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(56, 0, 8, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr('Sauf les contacts de :'), style: const TextStyle(fontSize: 12.5)),
+                  const SizedBox(height: 4),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final p in projects)
+                      FilterChip(
+                        avatar: Icon(_excluded.contains('${p['id']}') ? Icons.block : Icons.circle, size: 14, color: _excluded.contains('${p['id']}') ? YColors.danger : projectColor(p)),
+                        label: Text(tr('${p['name']}')),
+                        selected: _excluded.contains('${p['id']}'),
+                        onSelected: (on) => setState(() => _excluded = on ? {..._excluded, '${p['id']}'} : ({..._excluded}..remove('${p['id']}'))),
+                      ),
+                  ]),
+                ]),
+              ),
             option('projects', 'Les contacts de ses projets', 'Voit les contacts des projets cochés ci-dessous, plus ceux dont il est le commercial.'),
             if (_scope == 'projects')
               Padding(
@@ -356,7 +379,8 @@ class _ContactAccessDialogState extends State<_ContactAccessDialog> {
               ),
             option('own', 'Uniquement ses contacts', 'Voit seulement les contacts dont il est le commercial (et ceux qu\'il crée).'),
             const SizedBox(height: 6),
-            Text(tr('S\'applique aux contacts, aux imports de campagnes marketing et aux recherches de l\'assistant. Les administrateurs voient toujours tout.'),
+            Text(tr('S\'applique aux contacts, aux ventes et au chiffre d\'affaires des projets, aux imports de campagnes marketing et aux recherches de l\'assistant. '
+                'On voit toujours ses propres contacts. Un contact précis peut aussi être masqué à quelqu\'un depuis sa fiche. Les administrateurs voient toujours tout.'),
                 style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
           ]),
         ),
@@ -365,6 +389,62 @@ class _ContactAccessDialogState extends State<_ContactAccessDialog> {
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(tr('Annuler'))),
         FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Enregistrer'))),
       ],
+    );
+  }
+}
+
+/// Accueil : chiffre d'affaires du mois de chacun de mes projets / événements (ventes validées, avoirs déduits).
+class ProjectsDashCard extends StatelessWidget {
+  const ProjectsDashCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = context.read<Session>().currency;
+    final mine = myContactProjects(context);
+    final projects = [for (final p in contactProjects()) if (mine == null || mine.contains('${p['id']}')) p];
+    if (projects.isEmpty) return const SizedBox.shrink();
+    return ValueListenableBuilder(
+      valueListenable: LocalDb.listen('sales_documents'),
+      builder: (context, _, _) {
+        final n = DateTime.now();
+        final month = '${n.year}-${'${n.month}'.padLeft(2, '0')}';
+        const signs = {'invoice': 1, 'receipt': 1, 'deposit': 1, 'credit_note': -1};
+        final ca = <String, double>{};
+        final cl = <String, Set<String>>{};
+        for (final d in LocalDb.all('sales_documents')) {
+          if (!signs.containsKey(d['type']) || d['status'] != 'validated' || !'${d['date']}'.startsWith(month) || d['ct_project_id'] == null) continue;
+          final k = '${d['ct_project_id']}';
+          ca[k] = (ca[k] ?? 0) + signs[d['type']]! * toDouble(d['total']) * (d['exchange_rate'] == null ? 1 : toDouble(d['exchange_rate']));
+          if (d['partner_id'] != null) cl.putIfAbsent(k, () => {}).add('${d['partner_id']}');
+        }
+        return SectionCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(tr(mine == null ? 'Projets et événements · ce mois' : 'Mes projets · ce mois'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+              TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProjectSalesScreen())), child: Text(tr('Détails'))),
+            ]),
+            const SizedBox(height: 6),
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final p in projects)
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProjectSalesScreen(initialProject: '${p['id']}'))),
+                  child: Container(
+                    width: 210,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: projectColor(p).withValues(alpha: .08), borderRadius: BorderRadius.circular(12), border: Border.all(color: projectColor(p).withValues(alpha: .25))),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr('${p['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: projectColor(p))),
+                      const SizedBox(height: 4),
+                      Text(money(ca['${p['id']}'] ?? 0, cur), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                      Text(tr('${cl['${p['id']}']?.length ?? 0} client(s)'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                    ]),
+                  ),
+                ),
+            ]),
+          ]),
+        );
+      },
     );
   }
 }

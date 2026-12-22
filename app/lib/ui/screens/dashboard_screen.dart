@@ -9,6 +9,7 @@ import '../../core/sync_engine.dart';
 import '../../state/session.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../widgets/contact_projects.dart';
 import '../widgets/common.dart';
 import 'document_editor.dart';
 import 'documents_screen.dart';
@@ -258,6 +259,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Padding(
               padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
               child: _IssuesCard(sync: sync),
+            ),
+          // Chiffre d'affaires du mois de mes projets / événements
+          if (contactProjects().isNotEmpty && session.can('ventes.view'))
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
+              child: const ProjectsDashCard(),
             ),
           if (_loading && _widgets.isEmpty)
             const Padding(

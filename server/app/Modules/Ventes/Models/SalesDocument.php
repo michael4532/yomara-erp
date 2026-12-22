@@ -33,9 +33,64 @@ class SalesDocument extends TradeDocument
     /** Suppression d'un document de vente (distincte de la modification ; les tickets de caisse suivent la caisse). */
     public static string $deletePermission = 'ventes.delete|pos.manage';
 
+    /**
+     * Ventes visibles selon l'accès aux contacts : une personne limitée à ses projets voit les ventes de ses projets,
+     * les siennes et celles de ses clients ; un projet exclu pour quelqu'un lui cache aussi ses ventes.
+     */
+    public static function syncVisibility(\Illuminate\Database\Eloquent\Builder $q, $user): void
+    {
+        $s = \App\Support\ContactScope::for($user);
+        if (! $s || ! \Illuminate\Support\Facades\Schema::hasColumn('trade_documents', 'ct_project_id')) {
+            return;
+        }
+        $t = $q->getModel()->getTable();
+        if ($s['all']) {
+            if ($s['exclude']) {
+                $q->where(fn ($w) => $w->whereNull("$t.ct_project_id")->orWhereNotIn("$t.ct_project_id", $s['exclude'])->orWhere("$t.user_id", $s['own']));
+            }
+
+            return;
+        }
+        $q->where(function ($w) use ($s, $t) {
+            $w->where("$t.user_id", $s['own'])
+                ->orWhereIn("$t.partner_id", fn ($p) => $p->select('id')->from('partners')->where('salesperson_id', $s['own']));
+            if ($s['projects']) {
+                $w->orWhereIn("$t.ct_project_id", $s['projects']);
+            }
+        });
+    }
+
+    public static function syncRules(): array
+    {
+        return parent::syncRules() + ['ct_project_id' => ['nullable', 'uuid', \App\Support\TenantRef::of('ct_projects')]];
+    }
+
+    public function getFillable(): array
+    {
+        return [...parent::getFillable(), 'ct_project_id'];
+    }
+
     public function beforeEntityWrite(array &$data, bool $creating): void
     {
         $user = auth()->user();
+        // Projet de la vente (SELAB Livestock Show, Parlons Élevage…) : chiffre d'affaires séparé par projet.
+        // Par défaut : le projet du document d'origine, sinon celui du client s'il n'en a qu'un, sinon celui de la personne.
+        if ($creating && ! array_key_exists('ct_project_id', $data) && \Illuminate\Support\Facades\Schema::hasColumn('trade_documents', 'ct_project_id')) {
+            $pid = null;
+            if (! empty($data['source_id'])) {
+                $pid = \Illuminate\Support\Facades\DB::table('trade_documents')->where('id', $data['source_id'])->value('ct_project_id');
+            }
+            if (! $pid && ! empty($data['partner_id'])) {
+                $ids = (array) json_decode((string) \Illuminate\Support\Facades\DB::table('partners')->where('id', $data['partner_id'])->value('project_ids'), true);
+                $pid = count($ids) === 1 ? $ids[0] : null;
+            }
+            if (! $pid && $user && ($mine = \App\Support\ContactScope::projectsFor($user)) !== null && count($mine) === 1) {
+                $pid = $mine[0];
+            }
+            if ($pid) {
+                $data['ct_project_id'] = $pid;
+            }
+        }
         $type = $data['type'] ?? $this->type;
         if ($user && ! static::$systemWrite && ! $user->hasPermission('ventes.manage') && $type !== 'receipt') {
             throw new \DomainException('Votre rôle permet seulement d\'enregistrer des tickets de caisse.');

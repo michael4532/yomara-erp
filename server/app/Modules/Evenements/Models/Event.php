@@ -24,7 +24,7 @@ class Event extends Model
     public const STATUSES = ['draft' => 'Préparation', 'open' => 'Ventes ouvertes', 'closed' => 'Ventes closes', 'done' => 'Terminé', 'cancelled' => 'Annulé'];
 
     protected $fillable = ['name', 'venue', 'city', 'start_date', 'end_date', 'status', 'description', 'plan_cols', 'plan_rows', 'categories', 'currency',
-        'tax_rate', 'deposit_percent', 'balance_days', 'option_days', 'public_enabled', 'terms', 'online_deposit', 'ticketing_enabled', 'capacity', 'registration', 'feedback_enabled', 'restricted', 'team', 'program_public', 'plan_name', 'plan_grid'];
+        'tax_rate', 'deposit_percent', 'balance_days', 'option_days', 'public_enabled', 'terms', 'online_deposit', 'ticketing_enabled', 'capacity', 'registration', 'feedback_enabled', 'restricted', 'team', 'program_public', 'plan_name', 'plan_grid', 'ct_project_id'];
 
     protected $attributes = ['status' => 'draft', 'plan_cols' => 24, 'plan_rows' => 14, 'tax_rate' => 18, 'deposit_percent' => 50, 'balance_days' => 15, 'option_days' => 7, 'public_enabled' => false];
 
@@ -42,6 +42,7 @@ class Event extends Model
     {
         return [
             'name' => 'required|string|max:255',
+            'ct_project_id' => ['nullable', 'uuid', \App\Support\TenantRef::of('ct_projects')],
             'venue' => 'nullable|string|max:255',
             'city' => 'nullable|string|max:120',
             'start_date' => 'required|date',

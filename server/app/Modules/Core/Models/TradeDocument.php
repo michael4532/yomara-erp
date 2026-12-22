@@ -214,7 +214,7 @@ abstract class TradeDocument extends Model
         }
 
         if (! $creating && $this->status !== 'draft') {
-            $editable = array_diff(array_keys($data), ['notes', 'terms', 'reference', 'lines', 'analytic', 'custom', 'project_id']);
+            $editable = array_diff(array_keys($data), ['notes', 'terms', 'reference', 'lines', 'analytic', 'custom', 'project_id', 'ct_project_id']);
             $changesContent = isset($data['lines']) || array_intersect($editable, ['partner_id', 'date', 'type', 'warehouse_id', 'branch_id', 'currency', 'exchange_rate', 'payment_term_id']);
             if ($changesContent) {
                 throw new \DomainException('Un document validé ne peut plus être modifié. Créez un avoir ou annulez-le.');
