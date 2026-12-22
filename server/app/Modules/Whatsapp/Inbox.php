@@ -142,6 +142,121 @@ class Inbox
         return $m;
     }
 
+    /**
+     * Message de l'historique, ou envoyé depuis le téléphone : enregistré sans effet de bord
+     * (ni notification, ni message d'accueil, ni compteur de non-lus).
+     */
+    public function archive(Company $c, array $in): ?WaMessage
+    {
+        if (empty($in['phone']) || (! empty($in['id']) && WaMessage::withoutGlobalScopes()->where('company_id', $c->id)->where('provider_id', $in['id'])->exists())) {
+            return null;
+        }
+        $conv = $this->conversation($c, $in['phone'], $in['name'] ?? null);
+        $out = ($in['direction'] ?? 'in') === 'out';
+        $m = new WaMessage(['conversation_id' => $conv->id, 'direction' => $out ? 'out' : 'in', 'type' => $in['type'] ?? 'text',
+            'body' => isset($in['body']) ? mb_substr((string) $in['body'], 0, 10000) : null, 'file_name' => isset($in['file']) ? mb_substr((string) $in['file'], 0, 190) : null,
+            'provider_id' => $in['id'] ?? null, 'status' => $out ? 'sent' : 'received']);
+        $m->company_id = $c->id;
+        $at = $in['at'] ?? now();
+        $m->created_at = $at;
+        $m->updated_at = $at;
+        $m->save();
+        if (! $conv->last_message_at || $conv->last_message_at->lte($at)) {
+            $conv->forceFill(['last_preview' => self::preview($m->type, $m->body, $m->file_name), 'last_direction' => $m->direction, 'last_message_at' => $at]
+                + ($out ? ['unread' => 0] : ['last_inbound_at' => $at]))->save();
+        } elseif (! $out && (! $conv->last_inbound_at || $conv->last_inbound_at->lt($at))) {
+            $conv->forceFill(['last_inbound_at' => $at])->save();
+        }
+
+        return $m;
+    }
+
+    /**
+     * Récupère l'historique des discussions déjà présentes sur le téléphone (Green API, UltraMsg) : les dernières
+     * conversations et leurs derniers messages. L'API Cloud de Meta ne donne pas accès aux messages passés.
+     *
+     * @return array{chats:int, messages:int}
+     */
+    public function importHistory(Company $c, int $maxChats = 60, int $perChat = 100, int $seconds = 100): array
+    {
+        ['provider' => $provider, 'config' => $cfg] = $this->channel($c);
+        if ($provider === 'meta') {
+            throw new \DomainException('L\'API Cloud de Meta ne transmet pas les anciens messages : seuls les messages reçus après le branchement du webhook arrivent dans YoBusiness. '
+                .'Pour reprendre l\'historique du téléphone, utilisez Green API ou UltraMsg (connexion par QR code).');
+        }
+        if (! in_array($provider, ['greenapi', 'ultramsg'], true)) {
+            throw new \DomainException('WhatsApp n\'est pas configuré : choisissez un fournisseur dans Paramètres › Canaux d\'envoi.');
+        }
+        @set_time_limit($seconds + 30);
+        $end = microtime(true) + $seconds;
+        $chats = $msgs = 0;
+        $types = ['textMessage' => 'text', 'extendedTextMessage' => 'text', 'imageMessage' => 'image', 'documentMessage' => 'document', 'audioMessage' => 'audio',
+            'videoMessage' => 'video', 'locationMessage' => 'location', 'stickerMessage' => 'sticker', 'contactMessage' => 'contacts',
+            'chat' => 'text', 'image' => 'image', 'document' => 'document', 'ptt' => 'audio', 'audio' => 'audio', 'video' => 'video', 'location' => 'location', 'sticker' => 'sticker', 'vcard' => 'contacts'];
+
+        if ($provider === 'greenapi') {
+            $host = rtrim($cfg['api_url'] ?? 'https://api.green-api.com', '/') ?: 'https://api.green-api.com';
+            if (! \App\Support\UrlGuard::isPublic($host)) {
+                throw new \DomainException('Adresse de l\'API Green API invalide.');
+            }
+            $base = $host.'/waInstance'.($cfg['id_instance'] ?? '');
+            $token = $cfg['api_token'] ?? '';
+            $r = Http::acceptJson()->timeout(30)->get("$base/getChats/$token", ['count' => $maxChats]);
+            if ($r->failed()) {
+                throw new \DomainException('Green API : '.($r->json('message') ?: 'erreur '.$r->status()).'. Vérifiez que le téléphone est connecté (QR code scanné).');
+            }
+            foreach (array_slice((array) $r->json(), 0, $maxChats) as $chat) {
+                $id = (string) ($chat['id'] ?? $chat['chatId'] ?? '');
+                if (! str_ends_with($id, '@c.us') || microtime(true) > $end) {
+                    continue; // groupes et statuts ignorés
+                }
+                $h = Http::acceptJson()->timeout(30)->post("$base/getChatHistory/$token", ['chatId' => $id, 'count' => $perChat]);
+                if ($h->failed()) {
+                    continue;
+                }
+                $phone = preg_replace('/\D/', '', explode('@', $id)[0]);
+                $chats++;
+                foreach (array_reverse((array) $h->json()) as $m) {
+                    $tm = (string) ($m['typeMessage'] ?? 'textMessage');
+                    $msgs += $this->archive($c, ['phone' => $phone, 'name' => $chat['name'] ?? ($m['senderName'] ?? null), 'id' => $m['idMessage'] ?? null,
+                        'direction' => ($m['type'] ?? '') === 'outgoing' ? 'out' : 'in', 'type' => $types[$tm] ?? 'other',
+                        'body' => $m['textMessage'] ?? ($m['extendedTextMessage']['text'] ?? ($m['caption'] ?? null)), 'file' => $m['fileName'] ?? null,
+                        'at' => isset($m['timestamp']) ? Carbon::createFromTimestamp((int) $m['timestamp']) : now()]) ? 1 : 0;
+                }
+            }
+        } else {
+            $base = 'https://api.ultramsg.com/'.($cfg['instance_id'] ?? '');
+            $token = $cfg['token'] ?? '';
+            $r = Http::acceptJson()->timeout(30)->get("$base/chats", ['token' => $token]);
+            if ($r->failed() || isset($r->json()['error'])) {
+                throw new \DomainException('UltraMsg : '.(json_encode($r->json('error')) ?: 'erreur '.$r->status()).'. Vérifiez que le téléphone est connecté (QR code scanné).');
+            }
+            foreach (array_slice((array) $r->json(), 0, $maxChats) as $chat) {
+                $id = (string) ($chat['id'] ?? '');
+                if (! str_ends_with($id, '@c.us') || microtime(true) > $end) {
+                    continue;
+                }
+                $h = Http::acceptJson()->timeout(30)->get("$base/chats/messages", ['token' => $token, 'chatId' => $id, 'limit' => $perChat]);
+                if ($h->failed() || ! is_array($h->json()) || isset($h->json()['error'])) {
+                    continue;
+                }
+                $phone = preg_replace('/\D/', '', explode('@', $id)[0]);
+                $chats++;
+                $list = (array) $h->json();
+                usort($list, fn ($a, $b) => ($a['timestamp'] ?? 0) <=> ($b['timestamp'] ?? 0));
+                foreach ($list as $m) {
+                    $t = $types[$m['type'] ?? 'chat'] ?? 'other';
+                    $msgs += $this->archive($c, ['phone' => $phone, 'name' => $chat['name'] ?? null, 'id' => is_array($m['id'] ?? null) ? ($m['id']['_serialized'] ?? null) : ($m['id'] ?? null),
+                        'direction' => ! empty($m['fromMe']) ? 'out' : 'in', 'type' => $t, 'body' => $t === 'text' ? ($m['body'] ?? '') : ($m['caption'] ?? null),
+                        'at' => isset($m['timestamp']) ? Carbon::createFromTimestamp((int) $m['timestamp']) : now()]) ? 1 : 0;
+                }
+            }
+        }
+        DB::table('wa_settings')->where('company_id', $c->id)->update(['history_imported_at' => now(), 'updated_at' => now()]);
+
+        return ['chats' => $chats, 'messages' => $msgs];
+    }
+
     protected function vars(string $text, Company $c, Conversation $conv): string
     {
         return strtr($text, ['{nom}' => $conv->name && ! str_starts_with($conv->name, '+') ? $conv->name : '', '{societe}' => $c->name, '{horaires}' => $this->hoursText($this->settings($c))]);

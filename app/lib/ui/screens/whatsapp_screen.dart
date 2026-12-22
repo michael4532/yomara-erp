@@ -978,10 +978,42 @@ class _WaSettingsState extends State<_WaSettings> {
                     Text(
                       tr('• Meta (API Cloud) : developers.facebook.com › votre application › WhatsApp › Configuration › Webhook : collez l\'URL et le jeton, abonnez « messages ». '
                       'Renseignez aussi la clé secrète de l\'application et le WhatsApp Business Account ID dans Canaux d\'envoi.\n'
-                      '• UltraMsg : tableau de bord › Instance › Webhook URL, cochez « message received » et « message ack ».\n'
-                      '• Green API : console › Instance › Réglages › URL du webhook, activez les messages entrants et les statuts.'),
+                      '• UltraMsg : tableau de bord › Instance › Webhook URL, cochez « message received », « message create » et « message ack ».\n'
+                      '• Green API : console › Instance › Réglages › URL du webhook, activez les messages entrants, les messages envoyés depuis le téléphone et les statuts.'),
                       style: TextStyle(fontSize: 12.5, height: 1.5),
                     ),
+                    const Divider(height: 28),
+                    Text(tr('Historique des discussions'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text(
+                      tr(d['provider'] == 'meta'
+                          ? 'Avec l\'API Cloud de Meta, seuls les messages reçus après le branchement du webhook arrivent ici : Meta ne transmet pas les anciennes discussions. '
+                              'Pour reprendre l\'historique du téléphone, connectez le numéro avec Green API ou UltraMsg (QR code).'
+                          : 'Reprend les 60 dernières discussions du téléphone et leurs 100 derniers messages (sans les pièces jointes). '
+                              '${d['history_imported_at'] != null ? 'Dernière reprise : ${'${d['history_imported_at']}'.split('.').first.replaceFirst('T', ' ')}.' : ''}'),
+                      style: TextStyle(fontSize: 12.5, color: Theme.of(context).hintColor),
+                    ),
+                    if (d['provider'] == 'greenapi' || d['provider'] == 'ultramsg')
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: FilledButton.tonalIcon(
+                            onPressed: () async {
+                              toast(context, tr('Récupération de l\'historique… (jusqu\'à 2 minutes)'));
+                              try {
+                                final r = await api.postLong('whatsapp/history/import');
+                                await _reload();
+                                if (context.mounted) toast(context, tr('${r['message']}'));
+                              } catch (e) {
+                                if (context.mounted) toast(context, errorText(e), error: true);
+                              }
+                            },
+                            icon: const Icon(Icons.history),
+                            label: Text(tr('Récupérer l\'historique du téléphone')),
+                          ),
+                        ),
+                      ),
                   ]),
                   ListView(padding: const EdgeInsets.only(top: 12), children: [
                     SwitchListTile(contentPadding: EdgeInsets.zero, value: _auto, onChanged: (v) => setState(() => _auto = v), title: Text(tr('Attribuer automatiquement les nouvelles conversations')),

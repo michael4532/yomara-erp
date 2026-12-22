@@ -18,5 +18,6 @@ Route::middleware('perm:whatsapp.use,whatsapp.manage')->group(function () {
 Route::middleware('perm:whatsapp.manage')->group(function () {
     Route::put('inbox/settings', [C::class, 'saveSettings']);
     Route::post('templates/sync', [C::class, 'syncTemplates']);
+    Route::post('history/import', [C::class, 'importHistory']);
     Route::post('templates', [C::class, 'createTemplate']);
 });

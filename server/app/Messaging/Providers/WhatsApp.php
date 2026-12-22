@@ -38,8 +38,8 @@ class WhatsApp implements Provider
         $template = $m->template ?? ($c['default_template'] ?? null);
         if ($template) {
             $body = ['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'template', 'template' => [
-                'name' => $template, 'language' => ['code' => $c['template_language'] ?? 'fr'],
-                'components' => [['type' => 'body', 'parameters' => array_map(fn ($p) => ['type' => 'text', 'text' => (string) $p], $m->templateParams ?: [$text])]],
+                'name' => $template, 'language' => ['code' => $m->templateLanguage ?? ($c['template_language'] ?? 'fr')],
+                'components' => ($m->templateParams === ['__none__'] ? [] : [['type' => 'body', 'parameters' => array_map(fn ($p) => ['type' => 'text', 'text' => (string) $p], $m->templateParams ?: [$text])]]),
             ]];
         } elseif ($m->mediaUrl && str_starts_with((string) $m->mediaMime, 'image/')) {
             $body = ['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'image', 'image' => array_filter(['link' => $m->mediaUrl, 'caption' => mb_substr($text, 0, 1000) ?: null])];

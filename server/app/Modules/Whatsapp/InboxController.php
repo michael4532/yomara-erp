@@ -73,6 +73,14 @@ class InboxController extends Controller
             ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values();
         $base = $this->scope($r);
         $phone = $s->display_phone ? Phone::digits($s->display_phone) : null;
+        // Green API / UltraMsg branché : l'historique du téléphone est repris une première fois tout seul, après la réponse
+        if (in_array($ch['provider'], ['greenapi', 'ultramsg'], true) && property_exists($s, 'history_imported_at') && ! $s->history_imported_at && $c->hasModule('whatsapp')) {
+            DB::table('wa_settings')->where('company_id', $c->id)->update(['history_imported_at' => now()]);
+            app()->terminating(function () use ($c) {
+                app()->instance('tenant', $c);
+                rescue(fn () => $this->inbox->importHistory($c), null, false);
+            });
+        }
 
         return ['data' => [
             'provider' => $ch['provider'], 'provider_label' => \App\Messaging\MessagingService::PROVIDERS['whatsapp'][$ch['provider']]['label'] ?? null,
@@ -80,7 +88,7 @@ class InboxController extends Controller
             'webhook_url' => $this->manager($r) ? url('/api/whatsapp-webhook/'.$s->webhook_token) : null, 'verify_token' => $this->manager($r) ? $s->verify_token : null,
             'display_phone' => $s->display_phone, 'click_to_chat' => $phone ? 'https://wa.me/'.$phone : null,
             'auto_assign' => (bool) $s->auto_assign, 'welcome_message' => $s->welcome_message, 'away_message' => $s->away_message, 'hours' => json_decode((string) $s->hours, true),
-            'open_now' => $this->inbox->isOpen($s),
+            'open_now' => $this->inbox->isOpen($s), 'history_imported_at' => $s->history_imported_at ?? null,
             'templates' => DB::table('wa_templates')->where('company_id', $c->id)->orderBy('name')->get()->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'language' => $t->language,
                 'category' => $t->category, 'status' => $t->status, 'body' => $t->body, 'params' => (int) $t->params]),
             'quick_replies' => DB::table('wa_quick_replies')->where('company_id', $c->id)->orderBy('shortcut')->get(['id', 'shortcut', 'body']),
@@ -265,6 +273,18 @@ class InboxController extends Controller
         DB::table('wa_settings')->where('id', $s->id)->update($u);
 
         return $this->index($r);
+    }
+
+    /** Reprise de l'historique des discussions du téléphone (Green API, UltraMsg). */
+    public function importHistory()
+    {
+        try {
+            $r = $this->inbox->importHistory(app('tenant'));
+        } catch (\Throwable $e) {
+            return $this->fail($e);
+        }
+
+        return ['data' => $r, 'message' => $r['messages'] ? "{$r['messages']} message(s) récupéré(s) dans {$r['chats']} conversation(s)." : 'Aucun nouveau message à récupérer.'];
     }
 
     public function syncTemplates()

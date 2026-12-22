@@ -128,6 +128,14 @@ class WebhookController extends Controller
 
             return;
         }
+        // Message écrit depuis le téléphone (ou WhatsApp Web) : ajouté à la conversation, sans réponse automatique
+        if (in_array($p['event_type'], ['message_create'], true) && ! empty($d['fromMe'])) {
+            $this->inbox->archive($c, ['phone' => preg_replace('/\D/', '', explode('@', (string) ($d['to'] ?? ''))[0]), 'id' => $d['id'] ?? null, 'direction' => 'out',
+                'type' => ($d['type'] ?? 'chat') === 'chat' ? 'text' : (in_array($d['type'] ?? '', ['image', 'document', 'video', 'audio', 'location'], true) ? $d['type'] : 'other'),
+                'body' => ($d['type'] ?? 'chat') === 'chat' ? ($d['body'] ?? '') : ($d['caption'] ?? null)]);
+
+            return;
+        }
         if ($p['event_type'] !== 'message_received' || ! empty($d['fromMe'])) {
             return;
         }
@@ -145,6 +153,18 @@ class WebhookController extends Controller
     {
         if ($p['typeWebhook'] === 'outgoingMessageStatus') {
             $this->inbox->status($c, (string) ($p['idMessage'] ?? ''), match ($p['status'] ?? '') { 'delivered' => 'delivered', 'read' => 'read', 'failed', 'noAccount' => 'failed', default => 'sent' });
+
+            return;
+        }
+        // Message écrit depuis le téléphone : ajouté à la conversation (les envois faits par YoBusiness sont déjà enregistrés)
+        if ($p['typeWebhook'] === 'outgoingMessageReceived') {
+            $md = $p['messageData'] ?? [];
+            $tm = $md['typeMessage'] ?? 'textMessage';
+            $this->inbox->archive($c, ['phone' => preg_replace('/\D/', '', explode('@', (string) ($p['senderData']['chatId'] ?? ''))[0]), 'id' => $p['idMessage'] ?? null, 'direction' => 'out',
+                'type' => match ($tm) { 'textMessage', 'extendedTextMessage' => 'text', 'imageMessage' => 'image', 'documentMessage' => 'document', 'audioMessage' => 'audio', 'videoMessage' => 'video', default => 'other' },
+                'body' => $md['textMessageData']['textMessage'] ?? $md['extendedTextMessageData']['text'] ?? $md['fileMessageData']['caption'] ?? null,
+                'file' => $md['fileMessageData']['fileName'] ?? null,
+                'at' => isset($p['timestamp']) ? Carbon::createFromTimestamp((int) $p['timestamp']) : now()]);
 
             return;
         }

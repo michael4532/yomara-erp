@@ -12,7 +12,7 @@ class Campaign extends Model
 
     protected $table = 'mk_campaigns';
 
-    protected $fillable = ['name', 'kind', 'channel', 'subject', 'preheader', 'blocks', 'html', 'text', 'style', 'list_ids', 'attachments', 'status', 'scheduled_at', 'started_at', 'sent_at', 'stats', 'user_id', 'segment_ids', 'ab'];
+    protected $fillable = ['name', 'kind', 'channel', 'subject', 'preheader', 'blocks', 'html', 'text', 'style', 'list_ids', 'attachments', 'status', 'scheduled_at', 'started_at', 'sent_at', 'stats', 'user_id', 'segment_ids', 'ab', 'wa_template', 'wa_language', 'wa_params'];
 
     public const KINDS = ['newsletter' => 'Newsletter', 'proposal' => 'Proposition commerciale', 'promotion' => 'Promotion', 'event' => 'Invitation / événement', 'reminder' => 'Relance', 'other' => 'Autre'];
 
@@ -20,7 +20,7 @@ class Campaign extends Model
 
     protected function casts(): array
     {
-        return ['blocks' => 'array', 'style' => 'array', 'list_ids' => 'array', 'segment_ids' => 'array', 'ab' => 'array', 'attachments' => 'array', 'stats' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'sent_at' => 'datetime'];
+        return ['blocks' => 'array', 'style' => 'array', 'list_ids' => 'array', 'segment_ids' => 'array', 'ab' => 'array', 'wa_params' => 'array', 'attachments' => 'array', 'stats' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'sent_at' => 'datetime'];
     }
 
     public function messages(): HasMany

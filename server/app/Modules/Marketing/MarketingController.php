@@ -349,13 +349,13 @@ class MarketingController extends Controller
     public function storeCampaign(Request $r)
     {
         $d = $this->content($r, ['name' => 'required|string|max:190', 'kind' => ['nullable', Rule::in(array_keys(Campaign::KINDS))], 'template_id' => 'nullable|integer', 'layout' => 'nullable|string|max:40',
-            'copy_of' => 'nullable|integer', 'list_ids' => 'nullable|array', 'segment_ids' => 'nullable|array'] + $this->contentRules());
+            'copy_of' => 'nullable|integer', 'list_ids' => 'nullable|array', 'segment_ids' => 'nullable|array'] + $this->contentRules() + ['wa_template' => 'nullable|string|max:120', 'wa_language' => 'nullable|string|max:12', 'wa_params' => 'nullable|array|max:10', 'wa_params.*' => 'nullable|string|max:300']);
         if (! empty($d['template_id']) && ($t = Template::find($d['template_id']))) {
             $d += ['channel' => $t->channel, 'subject' => $t->subject, 'preheader' => $t->preheader, 'blocks' => $t->blocks, 'html' => $t->html, 'text' => $t->text, 'style' => $t->style];
         } elseif (! empty($d['layout']) && ($l = EmailLayouts::find($d['layout']))) {
             $d += ['channel' => 'email', 'subject' => $l['subject'], 'preheader' => $l['preheader'], 'blocks' => $l['blocks'], 'style' => $l['style']];
         } elseif (! empty($d['copy_of']) && ($src = Campaign::find($d['copy_of']))) {
-            $d += ['channel' => $src->channel, 'subject' => $src->subject, 'preheader' => $src->preheader, 'blocks' => $src->blocks, 'html' => $src->html, 'text' => $src->text, 'style' => $src->style, 'list_ids' => $src->list_ids, 'segment_ids' => $src->segment_ids];
+            $d += ['wa_template' => $src->wa_template, 'wa_language' => $src->wa_language, 'wa_params' => $src->wa_params, 'channel' => $src->channel, 'subject' => $src->subject, 'preheader' => $src->preheader, 'blocks' => $src->blocks, 'html' => $src->html, 'text' => $src->text, 'style' => $src->style, 'list_ids' => $src->list_ids, 'segment_ids' => $src->segment_ids];
         }
         unset($d['template_id'], $d['layout'], $d['copy_of']);
 
@@ -370,7 +370,7 @@ class MarketingController extends Controller
         }
         $d = $this->content($r, ['kind' => ['nullable', Rule::in(array_keys(Campaign::KINDS))], 'list_ids' => 'nullable|array', 'list_ids.*' => 'integer', 'segment_ids' => 'nullable|array', 'segment_ids.*' => 'integer',
             'ab' => 'nullable|array', 'ab.enabled' => 'nullable|boolean', 'ab.subject_b' => 'nullable|string|max:190', 'ab.percent' => 'nullable|integer|min:5|max:50',
-            'ab.wait_hours' => 'nullable|integer|min:1|max:72', 'ab.metric' => 'nullable|in:open,click'] + $this->contentRules());
+            'ab.wait_hours' => 'nullable|integer|min:1|max:72', 'ab.metric' => 'nullable|in:open,click'] + $this->contentRules() + ['wa_template' => 'nullable|string|max:120', 'wa_language' => 'nullable|string|max:12', 'wa_params' => 'nullable|array|max:10', 'wa_params.*' => 'nullable|string|max:300']);
         $c->update($d);
 
         return $this->campaign($id);

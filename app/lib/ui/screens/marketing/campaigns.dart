@@ -711,6 +711,61 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
 
   String get channel => '${widget.initial['channel'] ?? 'email'}';
 
+  // WhatsApp (API Cloud de Meta) : modèle approuvé et ses variables
+  String? _provider;
+  List<Map<String, dynamic>> _waTemplates = const [];
+  late String? _waTemplate = widget.initial['wa_template'] as String?;
+  late String? _waLang = widget.initial['wa_language'] as String?;
+  late final List<TextEditingController> _waParams = [
+    for (final p in (widget.initial['wa_params'] as List? ?? const [])) TextEditingController(text: '$p'),
+  ];
+
+  Map<String, dynamic>? get _tpl => _waTemplates.where((t) => t['name'] == _waTemplate && (_waLang == null || t['language'] == _waLang)).firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    if (channel == 'whatsapp') _loadWa();
+  }
+
+  Future<void> _loadWa() async {
+    try {
+      final d = mkMap(mkMap(await context.read<Session>().api.get('whatsapp/inbox'))['data']);
+      if (!mounted) return;
+      setState(() {
+        _provider = d['provider'] as String?;
+        _waTemplates = [for (final t in (d['templates'] as List? ?? const [])) if ('${mkMap(t)['status']}' == 'APPROVED') mkMap(t)];
+      });
+    } catch (_) {
+      // Pas d'accès à YoBusiness : message libre seulement
+    }
+  }
+
+  void _pickTemplate(String? name) {
+    setState(() {
+      _waTemplate = name;
+      final t = _tpl ?? _waTemplates.where((x) => x['name'] == name).firstOrNull;
+      _waLang = t?['language'] as String?;
+      final n = (t?['params'] as num?)?.toInt() ?? 0;
+      while (_waParams.length < n) {
+        _waParams.add(TextEditingController(text: _waParams.isEmpty ? '{{prenom}}' : ''));
+      }
+      while (_waParams.length > n) {
+        _waParams.removeLast().dispose();
+      }
+      if (t != null && _text.text.trim().isEmpty) _text.text = '${t['body'] ?? ''}';
+    });
+  }
+
+  String get _waPreview {
+    final t = _tpl;
+    if (t == null) return _text.text;
+    return '${t['body'] ?? ''}'.replaceAllMapped(RegExp(r'\{\{(\d+)\}\}'), (m) {
+      final i = int.parse(m[1]!) - 1;
+      return i < _waParams.length && _waParams[i].text.trim().isNotEmpty ? _waParams[i].text : m[0]!;
+    });
+  }
+
   Map<String, dynamic> get value => {
         'name': _name.text.trim().isEmpty ? '${widget.initial['name']}' : _name.text.trim(),
         if (widget.campaign) 'kind': _kind,
@@ -720,6 +775,7 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
         'subject': _subject.text.trim(),
         'preheader': _preheader.text.trim(),
         'text': _text.text,
+        if (channel == 'whatsapp') ...{'wa_template': _waTemplate, 'wa_language': _waTemplate == null ? null : _waLang, 'wa_params': _waTemplate == null ? <String>[] : [for (final c in _waParams) c.text]},
         ...design.toJson(),
         'channel': channel,
       };
@@ -730,6 +786,9 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
   @override
   void dispose() {
     _tabs.dispose();
+    for (final c in _waParams) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -738,7 +797,7 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
     if (channel != 'email') {
       final wide = MediaQuery.of(context).size.width > 1000;
       final settings = _settings(context);
-      final preview = PhonePreview(channel: channel, text: fillVars(_text.text, '${context.read<Session>().company['name'] ?? ''}'));
+      final preview = PhonePreview(channel: channel, text: fillVars(channel == 'whatsapp' ? _waPreview : _text.text, '${context.read<Session>().company['name'] ?? ''}'));
       if (wide) return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SizedBox(width: 460, child: settings), const VerticalDivider(width: 1), Expanded(child: preview)]);
       return Column(children: [
         TabBar(controller: _tabs, tabs: [Tab(text: tr('Message')), Tab(text: tr('Aperçu'))]),
@@ -829,10 +888,42 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
         ),
         VarsBar(onInsert: (v) => setState(() => insertVar(_text, v))),
         if (channel == 'sms') Padding(padding: const EdgeInsets.only(top: 8), child: Text(tr(smsInfo(_text.text)), style: TextStyle(color: hint, fontSize: 12))),
-        if (channel == 'whatsapp')
+        if (channel == 'whatsapp' && _provider == 'meta') ...[
+          const SizedBox(height: 12),
+          Field(
+            label: 'Modèle WhatsApp approuvé par Meta',
+            child: DropdownButtonFormField<String?>(
+              initialValue: _waTemplates.any((t) => t['name'] == _waTemplate) ? _waTemplate : null,
+              isExpanded: true,
+              items: [
+                DropdownMenuItem(value: null, child: Text(tr('Aucun : message libre (seulement aux contacts qui ont écrit depuis moins de 24 h)'), overflow: TextOverflow.ellipsis)),
+                for (final t in _waTemplates) DropdownMenuItem(value: '${t['name']}', child: Text(tr('${t['name']} · ${t['language']}'), overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: _pickTemplate,
+            ),
+          ),
+          if (_waTemplates.isEmpty)
+            Text(tr('Aucun modèle approuvé : créez-le dans YoBusiness › Réglages › Modèles (validation par Meta en quelques minutes à 24 h), puis « Synchroniser ».'),
+                style: TextStyle(color: YColors.warning, fontSize: 12)),
+          for (var i = 0; i < _waParams.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextField(
+                controller: _waParams[i],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: tr('Variable {{${i + 1}}} du modèle'), helperText: i == 0 ? tr('Texte fixe ou variable : {{prenom}}, {{nom}}, {{entreprise}}…') : null),
+              ),
+            ),
+          if (_waTemplate != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(tr('Le texte envoyé est celui du modèle (aperçu à droite) : le message libre ci-dessus ne sert pas.'), style: TextStyle(color: hint, fontSize: 12)),
+            ),
+        ] else if (channel == 'whatsapp')
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(tr('Avec l\'API officielle de Meta, un modèle approuvé est nécessaire pour écrire aux contacts qui ne vous ont pas écrit depuis 24 h (à indiquer dans les canaux d\'envoi).'), style: TextStyle(color: hint, fontSize: 12)),
+            child: Text(tr('Envoyé depuis votre numéro connecté (Green API ou UltraMsg). Espacez les envois et ciblez des contacts qui vous connaissent : WhatsApp bloque les numéros signalés comme indésirables.'),
+                style: TextStyle(color: hint, fontSize: 12)),
           ),
       ],
     ]);

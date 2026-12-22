@@ -21,5 +21,6 @@ class Message
         public ?string $mediaName = null, // nom du fichier joint (WhatsApp)
         public ?string $mediaMime = null, // type du fichier joint : une image part comme photo
         public array $cc = [], // e-mail : destinataires en copie (adresses)
+        public ?string $templateLanguage = null, // WhatsApp Cloud : langue du modèle (fr, en…)
     ) {}
 }

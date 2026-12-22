@@ -114,6 +114,14 @@ class CampaignService
             $text .= "\nSTOP : ".$unsub;
         }
 
+        // WhatsApp (API Cloud de Meta) : modèle approuvé choisi pour la campagne, ses variables remplies pour chaque contact
+        if ($c->channel === 'whatsapp' && $c->wa_template) {
+            $params = array_map(fn ($p) => EmailRenderer::vars((string) $p, $vars) ?: '-', array_values((array) $c->wa_params));
+
+            return new Message(to: (string) $ct->phone, toName: $ct->full_name, text: $text, template: $c->wa_template, templateParams: $params ?: ['__none__'],
+                templateLanguage: $c->wa_language ?: null);
+        }
+
         return new Message(to: (string) $ct->phone, toName: $ct->full_name, text: $text, templateParams: [$ct->vars()['prenom'] ?: $ct->full_name]);
     }
 
