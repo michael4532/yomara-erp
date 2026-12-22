@@ -52,7 +52,7 @@ etape() {
   echo; echo "=================== $1"
   if "${@:2}" 2>&1 | tee "$LOGS/$(echo "$1" | tr ' ' '-' | tr '[:upper:]' '[:lower:]').log"; [ "${PIPESTATUS[0]}" -eq 0 ]; then ok+=("$1"); else ko+=("$1"); fi
 }
-veut android && etape "Android" shorebird patch android --release-version="$V" --track=stable -- $(sb_icones mobile)
+veut android && etape "Android" shorebird patch android --release-version="$V" --track=stable --allow-asset-diffs -- $(sb_icones mobile)
 if veut ios && [ "$(uname)" = Darwin ]; then
   TEAM="${APPLE_TEAM_ID:-$(cat "$HOME/.yomara-keys/apple-team-id" 2>/dev/null || true)}"
   if [ -n "$TEAM" ]; then
