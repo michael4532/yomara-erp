@@ -2,7 +2,7 @@
 
 return [
     'key' => 'whatsapp',
-    'name' => 'WhatsApp Business',
+    'name' => 'YoBusiness',
     'description' => 'Messagerie WhatsApp de l\'entreprise dans le logiciel : boîte de discussion partagée par l\'équipe (API Cloud de Meta, UltraMsg ou Green API), messages, photos, documents et notes vocales reçus en direct, réponses rapides, modèles approuvés par Meta pour relancer au-delà de 24 h, attribution automatique aux agents, message d\'accueil et d\'absence selon vos horaires, conversations reliées aux fiches clients, lien et QR code « Discuter sur WhatsApp ». Envoi des factures, devis, relances et campagnes.',
     'category' => 'Marketing & communication',
     'icon' => 'chat',

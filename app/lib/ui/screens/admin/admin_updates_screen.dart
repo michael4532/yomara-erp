@@ -257,7 +257,7 @@ class _AdminUpdatesScreenState extends State<AdminUpdatesScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: installs.isEmpty
-              ? SectionCard(child: Text(tr('Les installations apparaissent ici dès qu\'elles vérifient les mises à jour (toutes les 3 heures).'), style: TextStyle(color: hint)))
+              ? SectionCard(child: Text(tr('Les installations apparaissent ici dès qu\'elles vérifient les mises à jour (tous les quarts d\'heure).'), style: TextStyle(color: hint)))
               : Card(
                   child: Column(children: [
                     for (final (i, x) in installs.indexed) ...[

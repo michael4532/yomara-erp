@@ -223,6 +223,53 @@ Artisan::command('erp:documents-maintenance', function () {
     $this->info("Documents : {$t['notified']} rappel(s) d'échéance, {$t['purged']} fichier(s) supprimé(s) de la corbeille.");
 })->purpose('Documents : rappels d\'échéance et corbeille vidée après 30 jours');
 Schedule::command('erp:documents-maintenance')->dailyAt('07:10');
+Artisan::command('erp:compress-files {--limit=40 : fichiers traités par passage} {--max-seconds=240}', function () {
+    // Documents déjà déposés avant la compression automatique : compressés petit à petit (quelques dizaines par passage)
+    if (! \Illuminate\Support\Facades\Schema::hasColumn('dc_versions', 'optimized_at')) {
+        return;
+    }
+    $pool = app(\App\Storage\StoragePool::class);
+    $end = microtime(true) + (int) $this->option('max-seconds');
+    $done = $saved = 0;
+    $rows = \Illuminate\Support\Facades\DB::table('dc_versions as v')
+        ->join('dc_files as f', function ($j) {
+            $j->on('f.id', '=', 'v.file_id')->on('f.current_version', '=', 'v.number');
+        })
+        ->whereNull('v.optimized_at')->whereNull('f.deleted_at')->where('v.size', '>=', 60 * 1024)
+        ->whereIn('f.extension', ['jpg', 'jpeg', 'png', 'webp', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'pdf'])
+        ->orderByDesc('v.size')->limit((int) $this->option('limit'))
+        ->get(['v.id', 'v.file_id', 'v.path', 'v.backend_id', 'v.size', 'v.mime', 'f.extension', 'f.company_id']);
+    foreach ($rows as $r) {
+        if (microtime(true) > $end) {
+            break;
+        }
+        $upd = ['optimized_at' => now()];
+        try {
+            $bytes = $pool->get($r->backend_id, $r->path);
+            [$out, $ok] = \App\Support\FileOptimizer::optimize($bytes, (string) $r->extension);
+            if ($ok) {
+                $path = preg_replace('#(\.[a-z0-9]+)?$#i', '-c$1', $r->path, 1);
+                $backend = $pool->put($path, $out, (string) $r->mime);
+                $sha = hash('sha256', $out);
+                $upd += ['path' => $path, 'backend_id' => $backend, 'size' => strlen($out), 'sha256' => $sha, 'original_size' => strlen($bytes)];
+                \Illuminate\Support\Facades\DB::table('dc_files')->where('id', $r->file_id)->update(['path' => $path, 'size' => strlen($out), 'sha256' => $sha, 'updated_at' => now()]);
+                // Les applications reçoivent la nouvelle taille à leur prochaine synchronisation
+                \Illuminate\Support\Facades\DB::table('sync_changes')->insert(['company_id' => $r->company_id, 'entity' => 'dc_files', 'record_id' => $r->file_id, 'op' => 'upsert', 'created_at' => now()]);
+                \Illuminate\Support\Facades\DB::table('dc_versions')->where('id', $r->id)->update($upd);
+                $pool->delete($r->backend_id, $r->path);
+                $saved += strlen($bytes) - strlen($out);
+                $done++;
+                continue;
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        \Illuminate\Support\Facades\DB::table('dc_versions')->where('id', $r->id)->update($upd);
+    }
+    \App\Support\FastFile::prune();
+    $this->info("Compression : {$done} document(s) allégé(s), ".round($saved / 1048576, 1).' Mo gagnés.');
+})->purpose('Documents : compression des fichiers déjà déposés (photos, Office, PDF)');
+Schedule::command('erp:compress-files')->hourly()->withoutOverlapping(30);
 Artisan::command('erp:agenda-reminders', function () {
     $n = 0;
     foreach (\App\Models\Company::all() as $company) {
@@ -669,7 +716,8 @@ Artisan::command('erp:update-finish', function () {
 
     return $r['ok'] ? 0 : 1;
 })->purpose('Mises à jour : finalisation (migrations, contrôle de santé, retour arrière si échec)');
-Schedule::command('erp:update --check')->everyThreeHours();
+// Nouvelle version diffusée : vue par les installations dans le quart d'heure
+Schedule::command('erp:update --check')->everyFifteenMinutes();
 // Édition libre installée chez un client : la version stable diffusée par Yomara s'installe toute seule la nuit
 Schedule::command('erp:update')->dailyAt((string) config('erp.updates.auto_install_at', '02:40'))->withoutOverlapping(120)
     ->when(fn () => config('erp.updates.auto_install') && ! config('erp.updates.publisher') && config('erp.mode') === 'single');

@@ -13,7 +13,7 @@ return [
 
     'name' => env('ERP_NAME', 'Yomara ERP'),
 
-    'version' => '0.99.133',
+    'version' => '0.99.134',
 
     // Discussions d'équipe : durée d'attente d'une connexion temps réel (secondes ; 0 = rafraîchissement simple)
     'chat' => ['long_poll' => (int) env('ERP_CHAT_LONG_POLL', 20)],
@@ -97,6 +97,8 @@ return [
     'trial_days' => (int) env('ERP_TRIAL_DAYS', 14),
     // Documents (GED), plateforme en ligne : espace partagé par toute la société, en Mo (agrandi par les packs Stockage)
     'documents_company_quota_mb' => (int) env('ERP_DOCUMENTS_QUOTA_MB', 2048),
+    // Compression des fichiers déposés (photos, Word/Excel/PowerPoint, PDF) : ouverture plus rapide, espace économisé
+    'file_compression' => (bool) env('ERP_FILE_COMPRESSION', true),
 
     // Mises à jour à distance : serveur de diffusion (la plateforme Yomara) et canal suivi
     'updates' => [

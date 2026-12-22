@@ -138,7 +138,7 @@ class _ChannelCardState extends State<_ChannelCard> {
               label: Text(tr('${p['label']}')),
               selected: _provider == p['key'],
               onSelected: p['locked'] == true
-                  ? (_) => toast(context, tr('Activez le module « ${p['module'] == 'mail_server' ? 'Messagerie hébergée' : (p['module'] == 'sms' ? 'SMS' : 'WhatsApp Business')} » dans la Boutique de modules.'))
+                  ? (_) => toast(context, tr('Activez le module « ${p['module'] == 'mail_server' ? 'Messagerie hébergée' : (p['module'] == 'sms' ? 'SMS' : 'YoBusiness')} » dans la Boutique de modules.'))
                   : (_) => setState(() {
                         _provider = '${p['key']}';
                         _c.clear();

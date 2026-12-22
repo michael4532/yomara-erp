@@ -446,10 +446,10 @@ class _AppShellState extends State<AppShell> {
     if (s.hasModule('mailbox') && (s.can('mailbox.use') || s.can('mailbox.manage')))
       NavItem('mailbox', tr('YoMail'), Icons.mail_outline, (_) => const MailboxScreen(), section: 'Collaboration'),
     if (s.hasModule('whatsapp') && (s.can('whatsapp.use') || s.can('whatsapp.manage')))
-      NavItem('whatsapp', tr('WhatsApp'), Icons.chat_outlined, (_) => const WhatsappScreen(), section: 'Collaboration'),
+      NavItem('whatsapp', tr('YoBusiness'), Icons.storefront_outlined, (_) => const WhatsappScreen(), section: 'Collaboration'),
     if (s.hasModule('discussions'))
       NavItem('discussions', tr('YoChat'), Icons.forum_rounded, (_) => const DiscussionsScreen(), section: 'Collaboration'),
-    NavItem('whatsapp_web', tr('WhatsApp Web'), Icons.forum_outlined, (_) => const WhatsAppWebScreen(), section: 'Collaboration'),
+    NavItem('whatsapp_web', tr('YoWeb'), Icons.forum_outlined, (_) => const WhatsAppWebScreen(), section: 'Collaboration'),
     if (s.hasModule('visio') && (s.can('visio.use') || s.can('visio.webinar') || s.can('visio.manage')))
       NavItem('visio', tr('Yomeet : réunions & webinaires'), Icons.video_call_outlined, (_) => const VisioScreen(), section: 'Collaboration'),
     if (s.hasModule('documents') && (s.can('documents.view') || s.can('documents.manage') || s.can('documents.admin')))

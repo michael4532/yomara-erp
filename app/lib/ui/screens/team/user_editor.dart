@@ -10,6 +10,7 @@ import '../../../state/session.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../user_access_dialog.dart';
+import '../../widgets/contact_projects.dart';
 
 /// Fiche utilisateur en grand : identité, fonction et place dans la hiérarchie à gauche,
 /// modules auxquels la personne a accès à droite (cochés d'après sa fonction, modifiables un par un).
@@ -87,7 +88,12 @@ class _UserEditorState extends State<_UserEditor> {
         final a = asMap(await api.get('users/${widget.user!['id']}/access'));
         current = {
           for (final x in (a['modules'] as List? ?? const []))
-            if (asMap(x)['allowed'] == true && (asMap(x)['core'] == true || (asMap(x)['permissions'] as List? ?? const []).any((p) => asMap(p)['effective'] == true))) '${asMap(x)['key']}',
+            // Ouvert à la personne : module de base, module sans droits particuliers (YoChat, variantes…) ou au moins un droit effectif
+            if (asMap(x)['allowed'] == true &&
+                (asMap(x)['core'] == true ||
+                    (asMap(x)['permissions'] as List? ?? const []).isEmpty ||
+                    (asMap(x)['permissions'] as List? ?? const []).any((p) => asMap(p)['effective'] == true)))
+              '${asMap(x)['key']}',
         };
       }
       if (!mounted) return;
@@ -362,6 +368,19 @@ class _UserEditorState extends State<_UserEditor> {
                 subtitle: Text(tr('Action par action, dans chaque module')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => showUserAccessDialog(context, widget.user!),
+              ),
+            if (!_isMe)
+              StatefulBuilder(
+                builder: (context, set) => ListTile(
+                  leading: const Icon(Icons.contacts_outlined),
+                  title: Text(tr('Contacts visibles')),
+                  subtitle: Text(tr(contactScopeLabel(widget.user!))),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    await showContactAccessDialog(context, widget.user!);
+                    set(() {});
+                  },
+                ),
               ),
             // Téléphone perdu sans code de secours : l'administrateur retire la double authentification
             if (!_isMe && _twoFactor)

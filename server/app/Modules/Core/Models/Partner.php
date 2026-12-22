@@ -17,7 +17,7 @@ class Partner extends Model
         'type', 'is_company', 'name', 'code', 'email', 'phone', 'address', 'city',
         'country', 'tax_id', 'credit_limit', 'notes', 'active', 'currency', 'dunning_paused',
         'price_list_id', 'payment_term_id', 'supplier_payment_term_id',
-        'prospect_status', 'prospect_level', 'source', 'salesperson_id', 'website', 'contacts',
+        'prospect_status', 'prospect_level', 'source', 'salesperson_id', 'website', 'contacts', 'project_ids',
     ];
 
     /** Statut de prospection (comme Dolibarr) : suivi des prospects jusqu'à leur première facture. */
@@ -64,7 +64,7 @@ class Partner extends Model
     protected function casts(): array
     {
         return ['is_company' => 'boolean', 'active' => 'boolean', 'credit_limit' => 'float', 'version' => 'integer', 'dunning_paused' => 'boolean',
-            'salesperson_id' => 'integer', 'contacts' => 'array'];
+            'salesperson_id' => 'integer', 'contacts' => 'array', 'project_ids' => 'array'];
     }
 
     public static function syncRules(): array
@@ -90,6 +90,8 @@ class Partner extends Model
             'source' => 'nullable|in:'.implode(',', array_keys(\App\Modules\Crm\Models\Lead::SOURCES)),
             'salesperson_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('users', 'id')->where('company_id', app('tenant')->id)],
             'website' => 'nullable|string|max:255',
+            'project_ids' => 'nullable|array|max:20',
+            'project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')],
             'contacts' => 'nullable|array|max:30',
             'contacts.*.name' => 'required|string|max:160',
             'contacts.*.role' => 'nullable|string|max:120',
@@ -99,6 +101,41 @@ class Partner extends Model
             'payment_term_id' => ['nullable', 'uuid', \Illuminate\Validation\Rule::exists('payment_terms', 'id')->where('company_id', app('tenant')->id)->whereNull('deleted_at')],
             'supplier_payment_term_id' => ['nullable', 'uuid', \Illuminate\Validation\Rule::exists('payment_terms', 'id')->where('company_id', app('tenant')->id)->whereNull('deleted_at')],
         ];
+    }
+
+    /** Contacts visibles selon le périmètre de l'utilisateur (tous, ses projets, les siens). */
+    public static function syncVisibility(\Illuminate\Database\Eloquent\Builder $q, $user): void
+    {
+        \App\Support\ContactScope::apply($q, $user);
+    }
+
+    public function beforeEntityWrite(array &$data, bool $creating): void
+    {
+        $user = auth()->user();
+        if (! $s = \App\Support\ContactScope::for($user)) {
+            return;
+        }
+        if (! $creating && ! \App\Support\ContactScope::allows($user, $this)) {
+            throw new \DomainException('Ce contact n\'est pas dans votre portefeuille.');
+        }
+        if ($creating) {
+            // Nouveau contact d'une personne restreinte : il est à elle, et rangé dans ses projets par défaut
+            $data['salesperson_id'] = ($data['salesperson_id'] ?? null) ?: $s['own'];
+            if (empty($data['project_ids']) && $s['projects']) {
+                $data['project_ids'] = $s['projects'];
+            }
+        }
+        // On ne range un contact que dans ses propres projets
+        if (array_key_exists('project_ids', $data) && array_diff((array) $data['project_ids'], $s['projects'], (array) $this->project_ids)) {
+            throw new \DomainException('Vous ne pouvez ranger un contact que dans vos projets.');
+        }
+    }
+
+    public function beforeEntityDelete(): void
+    {
+        if (! \App\Support\ContactScope::allows(auth()->user(), $this)) {
+            throw new \DomainException('Ce contact n\'est pas dans votre portefeuille.');
+        }
     }
 
     public static string $viewPermission = 'core.contacts.view';

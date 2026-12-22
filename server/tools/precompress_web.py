@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pré-compresse l'interface web (public/app, public/scan) en .br et .gz.
+"""Pré-compresse l'interface web (public/app, public/scan, public/office) en .br et .gz.
 
 Le serveur web (règles de public/.htaccess) envoie alors directement la version compressée,
 sans recompresser 15 Mo de JavaScript à chaque chargement : ouverture plus rapide, moins de
@@ -14,7 +14,7 @@ try:
 except ImportError:  # sans le module brotli, seulement .gz
     brotli = None
 
-EXT = ('.js', '.mjs', '.wasm', '.json')
+EXT = ('.js', '.mjs', '.wasm', '.json', '.css')
 MIN = 1024
 
 for root in sys.argv[1:] or ['public/app']:

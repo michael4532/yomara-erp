@@ -108,7 +108,7 @@ class DocumentService
     }
 
     /** Réponse de téléchargement d'une version, où qu'elle soit stockée (serveur ou stockage externe). */
-    public function serve(?DocVersion $v, ?string $path, array $headers)
+    public function serve(?DocVersion $v, ?string $path, array $headers, ?\Illuminate\Http\Request $r = null)
     {
         $pool = app(\App\Storage\StoragePool::class);
         $path = $v?->path ?? $path;
@@ -120,9 +120,7 @@ class DocumentService
             abort(503, 'Le stockage de ce fichier ne répond pas. Réessayez dans un instant.');
         }
 
-        $res = response()->file($local, $headers);
-
-        return $temp ? $res->deleteFileAfterSend(true) : $res;
+        return \App\Support\FastFile::response($r ?? request(), $local, $headers, $v?->sha256 ? $v->sha256.$v->id : null, (bool) $temp);
     }
 
     protected function disk()
@@ -142,6 +140,9 @@ class DocumentService
         if (in_array($ext, self::BLOCKED, true) || str_starts_with($originalName, '.')) {
             throw new \DomainException('Ce type de fichier n\'est pas autorisé.');
         }
+        // Compression (photos, Word/Excel/PowerPoint, PDF) : ouverture plus rapide, moins d'espace occupé
+        $originalSize = strlen($bytes);
+        [$bytes, $compressed] = \App\Support\FileOptimizer::optimize($bytes, $ext);
         $s = $this->settings($company);
         if (strlen($bytes) > $s['max_file_mb'] * 1024 * 1024) {
             throw new \DomainException('Fichier trop lourd ('.$s['max_file_mb'].' Mo maximum).');
@@ -162,7 +163,7 @@ class DocumentService
             throw new \DomainException('Dossier introuvable.');
         }
 
-        return DB::transaction(function () use ($company, $user, $bytes, $originalName, $ext, $folderId, $meta, $file, $comment) {
+        return DB::transaction(function () use ($company, $user, $bytes, $originalName, $ext, $folderId, $meta, $file, $comment, $compressed, $originalSize) {
             $creating = ! $file;
             $file ??= new DocFile;
             if ($creating) {
@@ -180,6 +181,10 @@ class DocumentService
             $v = new DocVersion(['file_id' => $file->id, 'number' => $n, 'path' => $path, 'name' => mb_substr($originalName, 0, 200), 'mime' => $mime, 'size' => strlen($bytes),
                 'sha256' => hash('sha256', $bytes), 'user_id' => $user?->id, 'backend_id' => $backend, 'comment' => $comment ? mb_substr($comment, 0, 255) : ($creating ? null : 'Nouvelle version')]);
             $v->company_id = $company->id;
+            if (\Illuminate\Support\Facades\Schema::hasColumn('dc_versions', 'optimized_at')) {
+                $v->optimized_at = now();
+                $v->original_size = $compressed ? $originalSize : null;
+            }
             $v->save();
             if ($creating) {
                 $file->fill(array_intersect_key($meta, array_flip(['description', 'tags', 'partner_id', 'employee_id', 'expires_at'])));

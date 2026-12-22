@@ -333,7 +333,7 @@ class Updater
         // Interface web remplacée sans ses versions pré-compressées (.br/.gz) : les anciennes seraient servies à la place
         $set = array_flip($written);
         foreach ($written as $rel) {
-            if (preg_match('#^public/(app|scan)/.+\.(js|mjs|wasm|json)$#', $rel)) {
+            if (preg_match('#^public/(app|scan|office)/.+\.(js|mjs|wasm|json|css)$#', $rel)) {
                 foreach (['.br', '.gz'] as $ext) {
                     if (! isset($set[$rel.$ext]) && is_file($base.'/'.$rel.$ext)) {
                         @unlink($base.'/'.$rel.$ext);

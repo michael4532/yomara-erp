@@ -188,11 +188,21 @@ class MarketingController extends Controller
             'source' => 'required|in:partners,leads,text',
             'text' => 'required_if:source,text|nullable|string|max:500000',
             'partner_type' => 'nullable|in:prospect,customer,supplier,both,all',
+            'project_id' => ['nullable', 'uuid', \App\Support\TenantRef::of('ct_projects')],
+            'salesperson_id' => 'nullable|integer',
         ]);
         $list = MkList::findOrFail($d['list_id']);
         $rows = [];
         if ($d['source'] === 'partners') {
             $q = Partner::query()->where('active', true);
+            // Seulement les contacts que la personne a le droit de voir, et au besoin d'un projet ou d'un commercial
+            \App\Support\ContactScope::apply($q, $r->user());
+            if (! empty($d['project_id'])) {
+                $q->whereJsonContains('project_ids', $d['project_id']);
+            }
+            if (! empty($d['salesperson_id'])) {
+                $q->where('salesperson_id', $d['salesperson_id']);
+            }
             if (($d['partner_type'] ?? 'customer') !== 'all') {
                 $t = $d['partner_type'] ?? 'customer';
                 $q->whereIn('type', $t === 'prospect' ? ['prospect'] : [$t, 'both']);

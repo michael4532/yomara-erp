@@ -242,6 +242,27 @@ class UserController extends Controller
         return ['user' => $this->row($user), 'role' => $user->role?->name, 'is_admin' => in_array('*', (array) $user->role?->permissions, true), 'modules' => $modules];
     }
 
+    /** Périmètre des contacts : tous, ceux de ses projets (et les siens), ou seulement les siens. */
+    public function contactsAccess(Request $request, int $id)
+    {
+        $user = $this->query()->findOrFail($id);
+        abort_unless(\App\Support\Delegation::full($request->user()), 403, 'Seul un administrateur règle l\'accès aux contacts.');
+        $d = $request->validate(['scope' => 'required|in:'.implode(',', array_keys(\App\Support\ContactScope::SCOPES)),
+            'project_ids' => 'present|array', 'project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')]]);
+        abort_if($d['scope'] === 'projects' && ! $d['project_ids'], 422, 'Choisissez au moins un projet.');
+        $user->forceFill(['contact_scope' => $d['scope'] === 'all' ? null : $d['scope'], 'contact_project_ids' => $d['scope'] === 'projects' ? array_values(array_unique($d['project_ids'])) : null])->save();
+        // Ses appareils revoient tous les contacts : ceux qui sortent de son périmètre y sont effacés
+        $cid = app('tenant')->id;
+        \Illuminate\Support\Facades\DB::table('partners')->where('company_id', $cid)->whereNull('deleted_at')->orderBy('id')->select('id')
+            ->chunk(1000, function ($rows) use ($cid) {
+                $now = now();
+                \Illuminate\Support\Facades\DB::table('sync_changes')->insert($rows->map(fn ($r) => ['company_id' => $cid, 'entity' => 'partners', 'record_id' => $r->id, 'op' => 'upsert', 'created_at' => $now])->all());
+            });
+        ActivityLog::record('user.contacts_scope', $user, $d);
+
+        return ['data' => $this->row($user->fresh())];
+    }
+
     public function updateAccess(Request $request, int $id, \App\Support\ModuleRegistry $registry)
     {
         $user = $this->query()->findOrFail($id);
@@ -288,6 +309,7 @@ class UserController extends Controller
             'manager_id' => $u->manager_id, 'job_title' => $u->job_title,
             'online' => $u->isOnline(), 'last_seen_at' => $u->last_seen_at, 'last_platform' => $u->last_platform,
             'custom_access' => (bool) ($u->modules_denied || $u->permission_grants || $u->permission_denies),
+            'contact_scope' => $u->contact_scope ?: 'all', 'contact_project_ids' => array_values((array) $u->contact_project_ids),
             'two_factor' => \App\Support\TwoFactor::enabled($u),
             'must_change_password' => (bool) $u->must_change_password,
         ];

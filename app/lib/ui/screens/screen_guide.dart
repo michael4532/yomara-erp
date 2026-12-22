@@ -125,7 +125,7 @@ const screenGuides = <String, ScreenGuide>{
     related: ['contacts', 'agenda'],
   ),
   'whatsapp_web': ScreenGuide(
-    'WhatsApp Web ouvert dans le logiciel, sans onglet en plus.',
+    'YoWeb : votre WhatsApp ouvert dans le logiciel, sans onglet en plus.',
     ['Scannez le QR code avec WhatsApp sur votre téléphone (Appareils connectés).', 'Discutez avec vos clients comme d\'habitude.', 'Envoyez factures et devis depuis les écrans de vente : ils arrivent ici.'],
     related: ['whatsapp', 'contacts'],
   ),

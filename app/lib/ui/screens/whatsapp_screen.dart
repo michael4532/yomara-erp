@@ -226,7 +226,7 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
                 child: const YoWordmark(second: 'Business', size: 28, icon: Icons.storefront_rounded),
               ),
               const SizedBox(height: 18),
-              Text(tr('WhatsApp de l\'entreprise'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              Text(tr('YoBusiness : le WhatsApp de l\'entreprise'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
               Text(
                 tr(_info!['provider'] == null

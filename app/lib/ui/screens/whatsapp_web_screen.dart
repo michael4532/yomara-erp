@@ -121,7 +121,7 @@ class WhatsAppWebScreen extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              tr('Vos messages restent privés : l\'ERP n\'enregistre pas vos conversations. Pour un numéro d\'entreprise partagé avec relances automatiques, utilisez le module WhatsApp Business.'),
+              tr('Vos messages restent privés : l\'ERP n\'enregistre pas vos conversations. Pour un numéro d\'entreprise partagé avec relances automatiques, utilisez le module YoBusiness.'),
               style: TextStyle(color: hint, fontSize: 12, height: 1.4),
             ),
           ),

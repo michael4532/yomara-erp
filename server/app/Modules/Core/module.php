@@ -16,6 +16,7 @@ return [
         'core.contacts.view' => 'Voir les contacts',
         'core.contacts.manage' => 'Créer / modifier les contacts',
         'core.contacts.delete' => 'Supprimer des contacts',
+        'core.contacts.projects' => 'Créer les projets de contacts (SELAB Livestock Show, Fisheries…)',
         'core.products.view' => 'Voir les produits',
         'core.products.manage' => 'Créer / modifier les produits',
         'core.products.delete' => 'Supprimer des produits',
@@ -25,6 +26,7 @@ return [
     ],
     'sync' => [
         'partners' => \App\Modules\Core\Models\Partner::class,
+        'ct_projects' => \App\Modules\Core\Models\ContactProject::class,
         'product_categories' => \App\Modules\Core\Models\ProductCategory::class,
         'products' => \App\Modules\Core\Models\Product::class,
         'payment_terms' => \App\Modules\Core\Models\PaymentTerm::class,

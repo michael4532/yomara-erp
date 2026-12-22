@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/payment_terms.dart';
 import '../widgets/custom_fields_editor.dart';
 import '../widgets/filter_bar.dart';
+import '../widgets/contact_projects.dart';
 import 'portal_screen.dart';
 import 'fidelite_screen.dart' show LoyaltyBadge;
 import 'ged_screen.dart' show LinkedDocuments;
@@ -92,6 +93,13 @@ class _PartnersScreenState extends State<PartnersScreen> {
               icon: const Icon(Icons.forum_outlined),
               label: Text(tr('Portail client')),
             ),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ContactsAnalysisScreen())),
+            icon: const Icon(Icons.insights_outlined),
+            label: Text(tr('Analyse')),
+          ),
+          if (context.read<Session>().can('core.contacts.projects'))
+            OutlinedButton.icon(onPressed: () => manageContactProjects(context), icon: const Icon(Icons.workspaces_outline), label: Text(tr('Projets'))),
           if (canEdit)
             FilledButton.icon(onPressed: () => editPartner(context, null, _type.isEmpty ? 'customer' : _type), icon: const Icon(Icons.add), label: Text(tr(_type == 'prospect' ? 'Nouveau prospect' : 'Nouveau contact'))),
         ],
@@ -121,6 +129,8 @@ class _PartnersScreenState extends State<PartnersScreen> {
               if (ps != null && (p['type'] != 'prospect' || '${p['prospect_status'] ?? 'never'}' != ps)) return false;
               if (lv != null && '${p['prospect_level'] ?? ''}' != lv) return false;
               if (sp != null && '${p['salesperson_id'] ?? ''}' != sp) return false;
+              final pj = _f['project'];
+              if (pj != null && (pj == '_none' ? (p['project_ids'] as List? ?? const []).isNotEmpty : !(p['project_ids'] as List? ?? const []).contains(pj))) return false;
               if (src != null && '${p['source'] ?? ''}' != src) return false;
               if (city != null && '${p['city'] ?? ''}' != city) return false;
               if (bal != null && (bal == 'owed') != owed.containsKey(p['id'])) return false;
@@ -153,6 +163,8 @@ class _PartnersScreenState extends State<PartnersScreen> {
                 onStatus: (v) => setState(() => _type = v),
                 statusCounts: {for (final k in _types.keys) k: base.where((p) => typeOk(p, k)).length},
                 filters: [
+                  if (contactProjects().isNotEmpty)
+                    FilterSpec('project', 'Projet', {for (final pr in contactProjects()) '${pr['id']}': '${pr['name']}', '_none': 'Sans projet'}, icon: Icons.workspaces_outline),
                   FilterSpec('city', 'Ville', filterOptions(all, 'city'), icon: Icons.location_city_outlined),
                   if (all.any((p) => p['type'] == 'prospect')) const FilterSpec('prospect_status', 'Prospection', prospectStatuses, icon: Icons.person_search_outlined),
                   if (all.any((p) => p['prospect_level'] != null)) const FilterSpec('prospect_level', 'Potentiel', prospectLevels, icon: Icons.trending_up_rounded),
@@ -188,6 +200,7 @@ class _PartnersScreenState extends State<PartnersScreen> {
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))), if (p['_local'] == true) const _PendingDot()]),
                       if ((p['email'] ?? '').toString().isNotEmpty) Text(tr('${p['email']}'), overflow: TextOverflow.ellipsis, style: TextStyle(color: hint, fontSize: 12)),
+                      ProjectDots(ids: p['project_ids'], salesperson: p['salesperson_id'] == null ? null : _userName(p['salesperson_id'])),
                     ]),
                   ),
                 ]),
@@ -217,6 +230,7 @@ class _PartnersScreenState extends State<PartnersScreen> {
                     Text(tr('${p['name']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
                     Text(tr([partnerTypes[p['type']], if (p['type'] == 'prospect') prospectStatuses[p['prospect_status'] ?? 'never'], p['phone']].where((e) => e != null && '$e'.isNotEmpty).join(' · ')),
                         style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
+                    ProjectDots(ids: p['project_ids'], salesperson: p['salesperson_id'] == null ? null : _userName(p['salesperson_id'])),
                     CustomFieldsView(entity: 'partners', values: p['custom'] as Map<String, dynamic>?, listOnly: true),
                   ]),
                 ),
@@ -278,6 +292,7 @@ class _PartnerFormState extends State<_PartnerForm> {
   String? _prospectLevel;
   String? _source;
   int? _salesperson;
+  Set<String> _projects = {};
   List<Map<String, dynamic>> _users = [];
   final List<Map<String, TextEditingController>> _people = [];
 
@@ -296,6 +311,7 @@ class _PartnerFormState extends State<_PartnerForm> {
     _prospectStatus = p['prospect_status'] as String?;
     _prospectLevel = p['prospect_level'] as String?;
     _source = leadSources.containsKey(p['source']) ? p['source'] as String : null;
+    _projects = {for (final x in (p['project_ids'] as List? ?? const [])) '$x'};
     _salesperson = (p['salesperson_id'] as num?)?.toInt() ?? (widget.partner == null && widget.defaultType != 'supplier' ? (context.read<Session>().user['id'] as num?)?.toInt() : null);
     for (final c in (p['contacts'] as List? ?? const [])) {
       _addPerson(asMap(c));
@@ -329,6 +345,7 @@ class _PartnerFormState extends State<_PartnerForm> {
       'prospect_level': _type == 'supplier' ? null : _prospectLevel,
       'source': _source,
       'salesperson_id': _type == 'supplier' ? null : _salesperson,
+      if (contactProjects().isNotEmpty) 'project_ids': _projects.toList(),
       'contacts': [
         for (final p in _people)
           if (p['name']!.text.trim().isNotEmpty) {for (final e in p.entries) e.key: e.value.text.trim().isEmpty ? null : e.value.text.trim()},
@@ -547,6 +564,8 @@ class _PartnerFormState extends State<_PartnerForm> {
             ),
           ]),
         ],
+        if (contactProjects().isNotEmpty)
+          Field(label: tr('Projets'), child: ProjectPicker(value: _projects, onChanged: (v) => setState(() => _projects = v))),
         if (context.read<Session>().hasModule('devises'))
           Field(
             label: tr('Devise de facturation'),

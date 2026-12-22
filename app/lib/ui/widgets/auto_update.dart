@@ -58,7 +58,7 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
       _timer = Timer.periodic(const Duration(minutes: 3), (_) => _checkWeb());
       Future.delayed(const Duration(seconds: 3), _checkWeb);
     } else if (_updater.isAvailable) {
-      _timer = Timer.periodic(const Duration(hours: 1), (_) => _checkPatch());
+      _timer = Timer.periodic(const Duration(minutes: 10), (_) => _checkPatch());
       Future.delayed(const Duration(seconds: 20), _checkPatch);
     }
     _apply = Timer.periodic(const Duration(seconds: 20), (_) => _maybeApply());
@@ -82,8 +82,14 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     _backgroundSince = s == AppLifecycleState.resumed ? null : (_backgroundSince ?? DateTime.now());
-    if (s == AppLifecycleState.resumed) _lastInput = DateTime.now();
+    if (s == AppLifecycleState.resumed) {
+      _lastInput = DateTime.now();
+      // Retour sur l'application : on regarde tout de suite s'il y a une mise à jour
+      if (DateTime.now().difference(_lastCheck) >= const Duration(minutes: 2)) kIsWeb ? _checkWeb() : _checkPatch();
+    }
   }
+
+  DateTime _lastCheck = DateTime.fromMillisecondsSinceEpoch(0);
 
   Duration get _idle => DateTime.now().difference(_lastInput);
 
@@ -107,8 +113,10 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
       return;
     }
     if (_patchReady && _desktop) {
+      // Logiciel ouvert il y a moins de 2 minutes : on relance tout de suite (rien n'est encore en cours)
+      final fresh = DateTime.now().difference(_started) < const Duration(minutes: 2) && _idle >= const Duration(seconds: 20);
       final away = _backgroundSince != null && DateTime.now().difference(_backgroundSince!) >= const Duration(minutes: 2) && _idle >= const Duration(minutes: 2);
-      if (away || _idle >= const Duration(minutes: 15)) {
+      if (fresh || away || _idle >= const Duration(minutes: 5)) {
         _busy = true;
         restartApp(beforeExit: LocalDb.closeAll).then((ok) => _busy = false);
       }
@@ -127,6 +135,7 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
   }
 
   Future<void> _checkWeb() async {
+    _lastCheck = DateTime.now();
     if (_busy || _webPending) return;
     try {
       final server = mounted ? context.read<Session>().serverUrl : '';
@@ -164,6 +173,7 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
 
   Future<void> _checkPatch() async {
     if (_busy || _patchReady) return;
+    _lastCheck = DateTime.now();
     _busy = true;
     try {
       var st = await _updater.checkForUpdate();
@@ -172,7 +182,11 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
         st = await _updater.checkForUpdate();
       }
       // Téléphone : rien à faire, le correctif s'applique tout seul à la prochaine ouverture
-      if (st == UpdateStatus.restartRequired) _patchReady = true;
+      if (st == UpdateStatus.restartRequired) {
+        _patchReady = true;
+        if (mounted && _desktop) setState(() {});
+        _maybeApply();
+      }
     } catch (_) {
       // Pas de réseau ou téléchargement interrompu : nouvel essai plus tard
     } finally {
@@ -183,11 +197,45 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
   bool get _desktop =>
       defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.linux;
 
+  /// Ordinateur : mise à jour prête → petit bouton « Redémarrer » pour l'appliquer tout de suite sans attendre.
+  void _restartNow() {
+    if (_busy) return;
+    _busy = true;
+    restartApp(beforeExit: LocalDb.closeAll).then((ok) => _busy = false);
+  }
+
   @override
-  Widget build(BuildContext context) => Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _lastInput = DateTime.now(),
-        onPointerSignal: (_) => _lastInput = DateTime.now(),
-        child: widget.child,
-      );
+  Widget build(BuildContext context) {
+    final body = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _lastInput = DateTime.now(),
+      onPointerSignal: (_) => _lastInput = DateTime.now(),
+      child: widget.child,
+    );
+    if (!(_patchReady && _desktop)) return body;
+    return Stack(children: [
+      Positioned.fill(child: body),
+      Positioned(
+        right: 16,
+        bottom: 16,
+        child: Material(
+          elevation: 6,
+          color: const Color(0xFF0F766E),
+          borderRadius: BorderRadius.circular(24),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(24),
+            onTap: _restartNow,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.system_update_alt, size: 18, color: Colors.white),
+                SizedBox(width: 8),
+                Text('Mise à jour prête · Redémarrer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
 }

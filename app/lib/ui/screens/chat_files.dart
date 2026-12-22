@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/file_cache.dart';
 import '../../core/json.dart';
 import '../../core/safe_launch.dart';
 import '../../i18n/i18n.dart';
@@ -60,9 +61,12 @@ Future<void> openChatFile(BuildContext context, Map m) async {
     await showDialog(context: context, builder: (_) => _Viewer(title: name, url: url, child: videoView(url)));
   } else if (isPdf(m)) {
     try {
-      final r = await http.get(Uri.parse(url));
-      if (r.statusCode != 200) throw Exception();
-      if (context.mounted) await showPdf(context, r.bodyBytes, name);
+      final bytes = await FileCache.fetch('chat:${m['id']}:${m['file_size']}', () async {
+        final r = await http.get(Uri.parse(url));
+        if (r.statusCode != 200) throw Exception();
+        return r.bodyBytes;
+      });
+      if (context.mounted) await showPdf(context, bytes, name);
     } catch (_) {
       await safeLaunchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     }

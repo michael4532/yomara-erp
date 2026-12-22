@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/file_cache.dart';
 import '../../core/local_db.dart';
 import '../../core/sync_engine.dart';
 import '../../files/save_file.dart';
@@ -101,7 +102,10 @@ String? gedExpiry(Map f) {
 
 Future<List<int>?> _download(BuildContext context, Map f, {int? version}) async {
   try {
-    return await context.read<Session>().api.download('documents/files/${f['id']}/download', query: {if (version != null) 'v': '$version'});
+    final api = context.read<Session>().api;
+    // Déjà ouvert (même version, même empreinte) : réouverture instantanée
+    return await FileCache.fetch('ged:${f['id']}:${version ?? f['current_version']}:${f['sha256'] ?? f['size']}',
+        () => api.download('documents/files/${f['id']}/download', query: {if (version != null) 'v': '$version'}));
   } catch (e) {
     if (context.mounted) toast(context, errorText(e), error: true);
     return null;
@@ -625,7 +629,7 @@ class _GedScreenState extends State<GedScreen> {
                               ),
                               trailing: const Icon(Icons.chevron_right, size: 18),
                               title: Text(tr('${f['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                              subtitle: Text(tr('${LocalDb.all('dc_files').where((x) => x['folder_id'] == f['id']).length} fichier(s)${f['access'] == 'private' ? ' · privé' : (f['access'] == 'roles' ? ' · restreint' : '')}'), style: const TextStyle(fontSize: 12)),
+                              subtitle: Text(tr('${gedFolderSummary('${f['id']}')}${f['access'] == 'private' ? ' · privé' : (f['access'] == 'roles' ? ' · restreint' : '')}'), style: const TextStyle(fontSize: 12)),
                               onTap: () => _open('${f['id']}'),
                             ),
                           ),
@@ -1739,4 +1743,25 @@ class _DashedBorder extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedBorder old) => old.color != color;
+}
+
+
+/// Contenu d'un dossier, sous-dossiers compris : « 2 dossiers · 5 fichiers » (vide : « Vide »).
+String gedFolderSummary(String id) {
+  final folders = LocalDb.all('dc_folders');
+  final ids = <String>{id};
+  var added = true;
+  while (added) {
+    added = false;
+    for (final f in folders) {
+      if (f['deleted_at'] == null && ids.contains(f['parent_id']) && ids.add('${f['id']}')) added = true;
+    }
+  }
+  final subs = ids.length - 1;
+  final files = LocalDb.all('dc_files').where((x) => x['deleted_at'] == null && ids.contains(x['folder_id'])).length;
+  if (subs == 0 && files == 0) return 'Vide';
+  return [
+    if (subs > 0) '$subs dossier${subs > 1 ? 's' : ''}',
+    '$files fichier${files > 1 ? 's' : ''}',
+  ].join(' · ');
 }

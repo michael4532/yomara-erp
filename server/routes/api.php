@@ -395,6 +395,7 @@ Route::middleware('installed')->group(function () {
                 Route::delete('users/{id}', [UserController::class, 'destroy'])->whereNumber('id');
                 Route::get('users/{id}/access', [UserController::class, 'access'])->whereNumber('id');
                 Route::put('users/{id}/access', [UserController::class, 'updateAccess'])->whereNumber('id');
+                Route::put('users/{id}/contacts-access', [UserController::class, 'contactsAccess'])->whereNumber('id');
                 Route::post('users/{id}/2fa/reset', [UserController::class, 'resetTwoFactor'])->whereNumber('id');
 
                 Route::get('permissions', [RoleController::class, 'permissions']);

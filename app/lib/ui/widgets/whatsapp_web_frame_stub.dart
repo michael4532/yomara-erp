@@ -123,7 +123,7 @@ class _WhatsAppWebViewState extends State<WhatsAppWebView> {
   Widget build(BuildContext context) {
     if (_failed) {
       return Center(
-        child: FilledButton.icon(onPressed: () => openWhatsAppWindow(widget.url), icon: const Icon(Icons.open_in_new), label: Text(tr('Ouvrir WhatsApp Web dans le navigateur'))),
+        child: FilledButton.icon(onPressed: () => openWhatsAppWindow(widget.url), icon: const Icon(Icons.open_in_new), label: Text(tr('Ouvrir YoWeb dans le navigateur'))),
       );
     }
     if (!_ready || ((Platform.isAndroid || Platform.isIOS) && _mobileJs == null)) return const _WaLoading();

@@ -173,6 +173,7 @@ class AiTools
             throw new \DomainException('Texte de recherche trop court.');
         }
         $rows = DB::table('partners')->where('company_id', $this->c->id)->whereNull('deleted_at')
+            ->tap(fn ($q) => \App\Support\ContactScope::apply($q, $this->u))
             ->where(fn ($w) => $w->where('name', 'like', "%$t%")->orWhere('phone', 'like', "%$t%")->orWhere('tax_id', 'like', "%$t%")->orWhere('email', 'like', "%$t%"))
             ->limit(5)->get(['id', 'name', 'type', 'phone', 'email', 'city', 'tax_id']);
 

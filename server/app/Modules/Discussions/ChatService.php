@@ -253,8 +253,10 @@ class ChatService
             // Contenu réellement détecté (pas seulement l'extension) : pas de page web ni d'image vectorielle déguisées
             abort_if((bool) preg_match('#^(text/html|image/svg|application/xhtml|text/xml|application/xml|text/javascript|application/javascript|application/x-httpd-php|text/x-php|application/x-php)#i', $mime), 422, 'Type de fichier non accepté.');
             $path = 'chat/'.$this->companyId().'/'.$c->id.'/'.Str::random(24).'.'.$ext;
-            Storage::disk('local')->put($path, (string) file_get_contents($file->getRealPath()));
-            $row += ['file_path' => $path, 'file_name' => mb_substr($file->getClientOriginalName() ?: ('vocal.'.$ext), 0, 250), 'file_size' => $file->getSize(), 'mime' => mb_substr($mime, 0, 100)];
+            // Photos, documents Office et PDF compressés : ils s'ouvrent plus vite chez les autres membres
+            [$data] = \App\Support\FileOptimizer::optimize((string) file_get_contents($file->getRealPath()), $ext);
+            Storage::disk('local')->put($path, $data);
+            $row += ['file_path' => $path, 'file_name' => mb_substr($file->getClientOriginalName() ?: ('vocal.'.$ext), 0, 250), 'file_size' => strlen($data), 'mime' => mb_substr($mime, 0, 100)];
             if ($kind !== 'audio') {
                 $row['kind'] = preg_match('#^image/(jpeg|png|gif|webp|bmp|heic|heif)$#', $mime) ? 'image' : 'file';
             }

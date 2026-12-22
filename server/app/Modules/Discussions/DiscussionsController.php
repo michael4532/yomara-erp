@@ -290,12 +290,12 @@ class DiscussionsController extends Controller
 
         $name = str_replace(['"', "\r", "\n"], '', (string) $m->file_name);
 
-        return response()->file(Storage::disk('local')->path($m->file_path), [
+        return \App\Support\FastFile::response($r, Storage::disk('local')->path($m->file_path), [
             // Tout ce qui n'est pas photo, vidéo, audio ou PDF part en pièce jointe, sans être interprété par le navigateur
             'Content-Type' => $inline ? $mime : 'application/octet-stream',
             'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.$name.'"; filename*=UTF-8\'\''.rawurlencode($name),
             'Cache-Control' => 'private, max-age=43200', 'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ], 'chat'.$m->id.'-'.$m->file_size);
     }
 
     // ------------------------------------------------------------------ entre entreprises
