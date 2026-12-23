@@ -110,12 +110,13 @@ class User extends Authenticatable
             }
         }
 
-        return false;
+        // Membre d'une équipe de projet : les accès nécessaires pour y travailler (limités au projet)
+        return in_array($p, \App\Support\ProjectAccess::grants($this), true);
     }
 
     public function permissions(): array
     {
-        return $this->is_super_admin ? ['*'] : array_values(array_unique(array_merge($this->role?->permissions ?? [], (array) $this->permission_grants)));
+        return $this->is_super_admin ? ['*'] : array_values(array_unique(array_merge($this->role?->permissions ?? [], (array) $this->permission_grants, \App\Support\ProjectAccess::grants($this))));
     }
 
     /** Droits explicitement refusés (pour l'application : priment sur les jokers du rôle). */

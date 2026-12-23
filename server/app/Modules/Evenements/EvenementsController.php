@@ -24,6 +24,17 @@ class EvenementsController extends Controller
         }
     }
 
+    /** Responsable des événements, ou chef de projet (et adjoints) de l'événement. */
+    private function leadOf(?string $eventId): void
+    {
+        $u = auth()->user();
+        if ($u->hasPermission('evenements.manage')) {
+            return;
+        }
+        $e = Event::find($eventId);
+        abort_unless($e && EventAccess::isLead($e, $u), 403, 'Réservé au chef de projet et aux responsables des événements.');
+    }
+
     /** Réservation visible / modifiable par l'utilisateur (événements réservés à l'équipe). */
     private function booking(string $id, bool $edit = false): Booking
     {
@@ -133,6 +144,7 @@ class EvenementsController extends Controller
 
     public function invoiceBalance(string $id)
     {
+        $this->leadOf(Booking::findOrFail($id)->event_id);
         $this->booking($id, true);
 
         return $this->guard(fn () => ['data' => $this->svc->invoiceBalance(Booking::findOrFail($id))->fresh('lines')->toSyncArray(), 'booking' => Booking::find($id)->toSyncArray()]);
@@ -154,6 +166,7 @@ class EvenementsController extends Controller
     public function generateSpaces(Request $r, string $id)
     {
         $event = Event::findOrFail($id);
+        $this->leadOf($event->id);
         $v = $r->validate([
             'prefix' => 'required|string|max:8', 'start' => 'integer|min:0|max:999', 'count' => 'required|integer|min:1|max:80',
             'x' => 'required|numeric|min:0|max:2000', 'y' => 'required|numeric|min:0|max:2000', 'w' => 'numeric|min:0.5|max:200', 'h' => 'numeric|min:0.5|max:200',
@@ -204,6 +217,7 @@ class EvenementsController extends Controller
     /** Plan réel en fond d'un espace (sans fichier : retire le fond). */
     public function planBackground(Request $r, string $id)
     {
+        $this->leadOf($id);
         $r->validate(['file' => 'nullable|file|max:15360', 'hall_id' => 'nullable|uuid']);
 
         return $this->guard(function () use ($r, $id) {
@@ -232,6 +246,7 @@ class EvenementsController extends Controller
     {
         $v = $r->validate(['method' => 'required|in:cash,mobile_money,bank_transfer,cheque,card,other', 'reference' => 'nullable|string|max:100']);
         $b = $this->booking($id, true);
+        $this->leadOf($b->event_id);
 
         return $this->guard(fn () => ['data' => ['amount' => $this->svc->markPaid($b, $v['method'], $v['reference'] ?? null), 'booking' => $b->fresh()->toSyncArray()]]);
     }
@@ -240,6 +255,7 @@ class EvenementsController extends Controller
     public function profile(Request $r, string $id)
     {
         $b = $this->booking($id, true);
+        $this->leadOf($b->event_id);
         $r->validate(['logo' => 'nullable|file|max:2048', 'published' => 'nullable|boolean'] + array_fill_keys(EventService::PROFILE_FIELDS, 'nullable|string|max:4000'));
 
         return $this->guard(function () use ($b, $r) {

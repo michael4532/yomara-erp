@@ -44,6 +44,8 @@ class SalesDocument extends TradeDocument
             return;
         }
         $t = $q->getModel()->getTable();
+        // Projets dont la personne voit tout le chiffre d'affaires (chef, adjoint, observateur, ou réglage)
+        $revenue = \App\Support\ProjectAccess::projectsWith($user, 'revenue', 'all');
         if ($s['all']) {
             if ($s['exclude']) {
                 $q->where(fn ($w) => $w->whereNull("$t.ct_project_id")->orWhereNotIn("$t.ct_project_id", $s['exclude'])->orWhere("$t.user_id", $s['own']));
@@ -51,11 +53,14 @@ class SalesDocument extends TradeDocument
 
             return;
         }
-        $q->where(function ($w) use ($s, $t) {
+        $q->where(function ($w) use ($s, $t, $revenue) {
             $w->where("$t.user_id", $s['own'])
                 ->orWhereIn("$t.partner_id", fn ($p) => $p->select('id')->from('partners')->where('salesperson_id', $s['own']));
-            if ($s['projects']) {
-                $w->orWhereIn("$t.ct_project_id", $s['projects']);
+            if ($revenue) {
+                $w->orWhereIn("$t.ct_project_id", $revenue);
+            }
+            if ($s['standard']) {
+                $w->orWhereNull("$t.ct_project_id");
             }
         });
     }
@@ -84,11 +89,22 @@ class SalesDocument extends TradeDocument
                 $ids = (array) json_decode((string) \Illuminate\Support\Facades\DB::table('partners')->where('id', $data['partner_id'])->value('project_ids'), true);
                 $pid = count($ids) === 1 ? $ids[0] : null;
             }
-            if (! $pid && $user && ($mine = \App\Support\ContactScope::projectsFor($user)) !== null && count($mine) === 1) {
-                $pid = $mine[0];
+            // Projet terminé : la vente n'y est plus rangée
+            if ($pid && ! \Illuminate\Support\Facades\DB::table('ct_projects')->where('id', $pid)->where('active', true)->exists()) {
+                $pid = null;
             }
             if ($pid) {
                 $data['ct_project_id'] = $pid;
+            }
+        }
+        // Projet choisi à la main : un projet en cours, parmi ceux de la personne
+        if (! empty($data['ct_project_id']) && $data['ct_project_id'] !== $this->ct_project_id && \Illuminate\Support\Facades\Schema::hasColumn('trade_documents', 'ct_project_id')) {
+            if (! \Illuminate\Support\Facades\DB::table('ct_projects')->where('id', $data['ct_project_id'])->where('active', true)->exists()) {
+                throw new \DomainException('Ce projet est terminé : il n\'accepte plus de nouvelles ventes.');
+            }
+            $allowed = $user ? \App\Support\ContactScope::projectsFor($user) : null;
+            if ($allowed !== null && ! in_array($data['ct_project_id'], $allowed, true) && ! self::$systemWrite) {
+                throw new \DomainException('Vous ne pouvez ranger une vente que dans vos projets.');
             }
         }
         $type = $data['type'] ?? $this->type;

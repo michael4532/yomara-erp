@@ -6,57 +6,80 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Qui voit quels contacts (projets / événements : SELAB Livestock Show, Parlons Élevage…).
- * Par défaut tout le monde voit tout : rien ne change tant qu'on ne restreint personne.
- *  - all      : tous les contacts, sauf ceux des projets exclus pour la personne ;
- *  - projects : les contacts de ses projets (chef de projet, commercial), plus ceux dont on est le commercial ;
- *  - own      : seulement ceux dont on est le commercial.
- * En plus, un contact précis peut être masqué à des personnes nommées (fiche du contact).
- * Les administrateurs voient toujours tout ; on voit toujours ses propres contacts (dont on est le commercial).
+ * Qui voit quels contacts.
+ * Un contact appartient soit à la base standard (aucun projet), soit à un ou plusieurs projets (salons, événements…).
+ * Accès général de la personne (Équipe › Contacts visibles) :
+ *  - all      : tous les contacts, sauf ceux des projets exclus pour elle ;
+ *  - standard : la base standard, plus ses projets, plus ses propres contacts ;
+ *  - own      : ses propres contacts, plus ses projets.
+ * « Ses projets » : ceux dont elle est membre (chef de projet, adjoint, commercial, observateur), selon ses droits
+ * dans chacun (tous les contacts du projet, ou seulement les siens).
+ * Un contact précis peut aussi être masqué à des personnes nommées. Les administrateurs voient tout ;
+ * chacun voit toujours les contacts dont il est le commercial.
  */
 class ContactScope
 {
-    public const SCOPES = ['all' => 'Tous les contacts', 'projects' => 'Les contacts de ses projets (et les siens)', 'own' => 'Uniquement ses contacts'];
+    public const SCOPES = ['all' => 'Tous les contacts', 'standard' => 'La base standard et ses projets', 'own' => 'Ses contacts et ses projets'];
 
-    /** null = aucune restriction ; sinon ['own' => id, 'all' => bool, 'projects' => [...], 'exclude' => [...]] */
+    /** null = aucune restriction ; sinon ['own', 'all', 'standard', 'projects' (tous leurs contacts), 'exclude'] */
     public static function for($user): ?array
     {
         if (! $user || $user->is_super_admin || Delegation::full($user)) {
             return null;
         }
         $scope = $user->contact_scope ?: 'all';
+        $member = ProjectAccess::projectsWith($user, 'contacts', 'all');
+        // Ancien réglage « ses projets » (avant les équipes de projet)
+        if ($scope === 'projects') {
+            $member = array_values(array_unique([...$member, ...array_filter((array) $user->contact_project_ids)]));
+            $scope = 'own';
+        }
 
         return [
             'own' => (int) $user->id,
             'all' => $scope === 'all',
-            'projects' => $scope === 'projects' ? array_values(array_filter((array) $user->contact_project_ids)) : [],
-            'exclude' => $scope === 'all' ? array_values(array_filter((array) ($user->contact_excluded_project_ids ?? []))) : [],
+            'standard' => $scope === 'standard',
+            'projects' => $member,
+            // Membre d'un projet exclu : son appartenance l'emporte
+            'exclude' => $scope === 'all' ? array_values(array_diff(array_filter((array) ($user->contact_excluded_project_ids ?? [])), array_keys(ProjectAccess::memberships($user)))) : [],
         ];
     }
 
-    /** Projets que la personne peut voir et attribuer : null = tous. */
+    /** Projets dans lesquels la personne peut ranger un contact ou une vente (projets en cours) : null = tous. */
     public static function projectsFor($user): ?array
     {
         $s = self::for($user);
-        if (! $s || ($s['all'] && ! $s['exclude'])) {
+        if (! $s) {
             return null;
         }
+        $member = [];
+        foreach (ProjectAccess::memberships($user) as $pid => $m) {
+            if ($m['active'] && $m['rights']['edit']) {
+                $member[] = $pid;
+            }
+        }
         if ($s['all']) {
-            return DB::table('ct_projects')->where('company_id', $user->company_id)->whereNull('deleted_at')->whereNotIn('id', $s['exclude'])->pluck('id')->all();
+            $others = DB::table('ct_projects')->where('company_id', $user->company_id)->whereNull('deleted_at')->where('active', true)->whereNotIn('id', $s['exclude'])->pluck('id')->all();
+
+            return array_values(array_unique([...$others, ...$member]));
         }
 
-        return $s['projects'];
+        return $member;
     }
 
-    /** Réponse de connexion pour l'application (null = voit tout). */
+    /** Réponse de connexion pour l'application. */
     public static function client($user): ?array
     {
         $s = self::for($user);
-        if (! $s || ($s['all'] && ! $s['exclude'])) {
-            return null;
+        $members = [];
+        foreach (ProjectAccess::memberships($user) as $pid => $m) {
+            $members[$pid] = ['role' => $m['role'], 'rights' => $m['rights']];
+        }
+        if (! $s) {
+            return $members ? ['scope' => 'admin', 'projects' => null, 'members' => $members] : null;
         }
 
-        return ['scope' => $s['all'] ? 'all' : ($s['projects'] ? 'projects' : 'own'), 'projects' => self::projectsFor($user) ?? []];
+        return ['scope' => $s['all'] ? 'all' : ($s['standard'] ? 'standard' : 'own'), 'projects' => self::projectsFor($user) ?? [], 'members' => $members, 'exclude' => $s['exclude']];
     }
 
     protected static function hasHidden(): bool
@@ -90,6 +113,9 @@ class ContactScope
         }
         $q->where(function ($w) use ($s, $table) {
             $w->where("$table.salesperson_id", $s['own']);
+            if ($s['standard']) {
+                $w->orWhereNull("$table.project_ids")->orWhereJsonLength("$table.project_ids", 0);
+            }
             foreach ($s['projects'] as $p) {
                 $w->orWhereJsonContains("$table.project_ids", $p);
             }
@@ -107,12 +133,38 @@ class ContactScope
         if ((int) $partner->salesperson_id === $s['own']) {
             return true;
         }
-        $pids = (array) $partner->project_ids;
+        $pids = array_values(array_filter((array) $partner->project_ids));
         if ($s['all']) {
             return array_intersect($pids, $s['exclude']) === [];
         }
+        if ($s['standard'] && ! $pids) {
+            return true;
+        }
 
         return array_intersect($pids, $s['projects']) !== [];
+    }
+
+    /** Peut modifier ce contact : il le voit, et n'est pas simple observateur de tous ses projets. */
+    public static function canEdit($user, $partner): bool
+    {
+        if (! self::allows($user, $partner)) {
+            return false;
+        }
+        $s = self::for($user);
+        if (! $s || $s['all'] || (int) $partner->salesperson_id === $s['own']) {
+            return true;
+        }
+        $pids = array_values(array_filter((array) $partner->project_ids));
+        if (! $pids) {
+            return $s['standard'];
+        }
+        foreach ($pids as $p) {
+            if (ProjectAccess::member($user, $p)['rights']['edit'] ?? false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Range un contact dans un projet (exposant, sponsor d'un événement…) et prévient les appareils. */

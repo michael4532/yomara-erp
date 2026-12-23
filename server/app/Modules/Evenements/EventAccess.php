@@ -18,10 +18,44 @@ class EventAccess
 {
     public const LISTS = ['exposant' => 'Exposants', 'sponsor' => 'Sponsors', 'partenaire' => 'Partenaires', 'client' => 'Clients'];
 
-    /** Le responsable ou le créateur de l'événement. */
+    /** Le responsable, le créateur de l'événement, ou le chef de projet (et ses adjoints) du projet lié. */
     public static function isLead(Event $e, ?User $u): bool
     {
-        return $u && ($u->hasPermission('evenements.manage') || ($e->created_by && (int) $e->created_by === (int) $u->id));
+        if (! $u) {
+            return false;
+        }
+        if ($u->hasPermission('evenements.manage') || ($e->created_by && (int) $e->created_by === (int) $u->id)) {
+            return true;
+        }
+
+        return in_array(\App\Support\ProjectAccess::member($u, $e->ct_project_id ?? null)['role'] ?? null, ['manager', 'co_manager'], true);
+    }
+
+    /**
+     * Chef de projet sans le droit général « Gérer les événements » : il règle seulement les événements de ses projets
+     * (plan, stands, offres, tarifs), et ne crée un événement que rattaché à l'un d'eux.
+     */
+    public static function assertLeadWrite(?Event $e, ?User $u, ?string $newProjectId = null): void
+    {
+        if (! $u || $u->hasPermission('evenements.manage') || Models\Booking::$systemWrite) {
+            return;
+        }
+        $lead = fn (?string $pid) => in_array(\App\Support\ProjectAccess::member($u, $pid)['role'] ?? null, ['manager', 'co_manager'], true);
+        if ($e && ! self::isLead($e, $u)) {
+            throw new \DomainException('Seuls le chef de projet et les responsables des événements modifient « '.$e->name.' ».');
+        }
+        if ($newProjectId !== null && ! $lead($newProjectId)) {
+            throw new \DomainException('Rattachez l\'événement à un projet dont vous êtes le chef de projet.');
+        }
+        if (! $e && $newProjectId === null) {
+            throw new \DomainException('Créez l\'événement dans l\'un de vos projets (champ « Projet »).');
+        }
+    }
+
+    /** Événement rattaché à un projet : réservé à l'équipe du projet (et aux responsables des événements). */
+    public static function restricted(Event $e): bool
+    {
+        return (bool) $e->restricted || ! empty($e->ct_project_id);
     }
 
     public static function member(Event $e, ?User $u): ?array
@@ -34,6 +68,16 @@ class EventAccess
                 return $m + ['lists' => array_keys(self::LISTS), 'edit' => false, 'program' => false];
             }
         }
+        // Membre de l'équipe du projet lié : stands → exposants, sponsors → sponsors, partenariats → partenaires
+        if ($pm = \App\Support\ProjectAccess::member($u, $e->ct_project_id ?? null)) {
+            $r = $pm['rights'];
+            if ($pm['role'] === 'viewer') {
+                return ['user_id' => $u->id, 'lists' => array_keys(self::LISTS), 'edit' => false, 'program' => false];
+            }
+            $lists = array_keys(array_filter(['exposant' => $r['stands'], 'sponsor' => $r['sponsors'], 'partenaire' => $r['partners']]));
+
+            return ['user_id' => $u->id, 'lists' => $lists, 'edit' => (bool) $lists, 'program' => false];
+        }
 
         return null;
     }
@@ -41,7 +85,7 @@ class EventAccess
     /** Listes visibles par l'utilisateur : null = toutes. */
     public static function lists(Event $e, ?User $u): ?array
     {
-        if (! $e->restricted || self::isLead($e, $u)) {
+        if (! self::restricted($e) || self::isLead($e, $u)) {
             return null;
         }
 
@@ -68,7 +112,7 @@ class EventAccess
         if (! $e || ! $u || ! $u->hasPermission(Booking::$managePermission)) {
             return false;
         }
-        if (! $e->restricted || self::isLead($e, $u)) {
+        if (! self::restricted($e) || self::isLead($e, $u)) {
             return true;
         }
         $m = self::member($e, $u);
@@ -98,8 +142,11 @@ class EventAccess
         }
         $hidden = [];
         $partial = [];
-        foreach (Event::where('restricted', true)->get(['id', 'team', 'created_by', 'restricted']) as $e) {
-            if ($e->created_by && (int) $e->created_by === (int) $u->id) {
+        $hasProject = \Illuminate\Support\Facades\Schema::hasColumn('ev_events', 'ct_project_id');
+        $events = Event::where(fn ($w) => $hasProject ? $w->where('restricted', true)->orWhereNotNull('ct_project_id') : $w->where('restricted', true))
+            ->get(array_merge(['id', 'team', 'created_by', 'restricted'], $hasProject ? ['ct_project_id'] : []));
+        foreach ($events as $e) {
+            if (self::isLead($e, $u)) {
                 continue;
             }
             $m = self::member($e, $u);

@@ -49,6 +49,19 @@ Color _statusColor(String s) => switch (s) {
     };
 
 bool _canManage(Session s) => s.can('evenements.manage');
+
+/// Commercial qui a vendu la réservation (« vendu par … »).
+String _seller(Map b) {
+  if (b['sold_by'] == null) return '';
+  for (final u in (LocalDb.state().get('crm_users') as List? ?? const [])) {
+    final m = asMap(u);
+    if ('${m['id']}' == '${b['sold_by']}') return '${m['name']}';
+  }
+  return '';
+}
+
+/// Gère cet événement : responsable des événements, ou chef de projet (et adjoint) du projet de l'événement.
+bool _canManageEvent(Session s, Map? event) => s.can('evenements.manage') || event?['is_lead'] == true;
 bool _canSell(Session s) => s.can('evenements.sell') || s.can('evenements.manage');
 
 /// Liste des événements (salons, foires, festivals) avec leur remplissage.
@@ -74,7 +87,7 @@ class _EvenementsScreenState extends State<EvenementsScreen> {
       PageHeader(
         title: tr('Événements & salons'),
         subtitle: tr('Plan des stands, réservations des exposants, sponsors et facturation'),
-        actions: [if (_canManage(session)) FilledButton.icon(onPressed: () => editEvent(context), icon: const Icon(Icons.add), label: Text(tr('Nouvel événement')))],
+        actions: [if (_canManage(session) || session.can('evenements.lead')) FilledButton.icon(onPressed: () => editEvent(context), icon: const Icon(Icons.add), label: Text(tr('Nouvel événement')))],
       ),
       Expanded(
         child: ValueListenableBuilder(
@@ -239,7 +252,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   IconButton(tooltip: tr('Page publique de réservation'), onPressed: () => _publicLink(context, event), icon: const Icon(Icons.public)),
                 if (event['is_lead'] == true || _canManage(session))
                   IconButton(tooltip: tr('Équipe et accès aux listes'), onPressed: () => editEventTeam(context, event), icon: Icon(event['restricted'] == true ? Icons.lock_person_outlined : Icons.groups_2_outlined)),
-                if (_canManage(session)) IconButton(tooltip: tr('Réglages de l\'événement'), onPressed: () => editEvent(context, event), icon: const Icon(Icons.settings_outlined)),
+                if (_canManageEvent(session, event)) IconButton(tooltip: tr('Réglages de l\'événement'), onPressed: () => editEvent(context, event), icon: const Icon(Icons.settings_outlined)),
               ],
               bottom: TabBar(isScrollable: true, padding: const EdgeInsets.symmetric(horizontal: 8), tabAlignment: TabAlignment.start, tabs: [
                 Tab(icon: Icon(Icons.grid_view_rounded, size: 18), text: tr('Plan')),
@@ -402,6 +415,7 @@ class EvPlan extends StatelessWidget {
           if (s['width_m'] != null && s['depth_m'] != null) '${_n(s['width_m'])} × ${_n(s['depth_m'])} m',
           if (s['area'] != null) '${_n(s['area'])} m²',
           if (b != null) '${b['exhibitor_name'] ?? b['partner_name'] ?? ''} (${switch (st) { 'paid' => 'payé', 'partial' => 'acompte payé', 'confirmed' => 'à encaisser', _ => evBookingLabels[b['status']] }})',
+          if (b != null && _seller(b).isNotEmpty) 'vendu par ${_seller(b)}',
         ].join(' · '),
         child: Material(
           color: sel ? YColors.night : bg,
@@ -479,7 +493,7 @@ Future<void> _spaceSheet(BuildContext context, Map<String, dynamic> event, Map<S
           if (b != null) ...[
             const Divider(height: 24),
             Text(tr('${b['exhibitor_name'] ?? b['partner_name']}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            Text(tr('${b['number'] ?? 'En attente de synchronisation'}${b['status'] == 'option' && b['option_until'] != null ? ' · option jusqu\'au ${dateFr(b['option_until'])}' : ''}${b['contact_phone'] != null ? ' · ${b['contact_phone']}' : ''}'),
+            Text(tr('${b['number'] ?? 'En attente de synchronisation'}${b['status'] == 'option' && b['option_until'] != null ? ' · option jusqu\'au ${dateFr(b['option_until'])}' : ''}${b['contact_phone'] != null ? ' · ${b['contact_phone']}' : ''}${_seller(b).isNotEmpty ? ' · vendu par ${_seller(b)}' : ''}'),
                 style: TextStyle(color: Theme.of(c).hintColor)),
           ],
           const SizedBox(height: 16),
@@ -511,7 +525,7 @@ Future<void> _spaceSheet(BuildContext context, Map<String, dynamic> event, Map<S
                 icon: const Icon(Icons.add_shopping_cart),
                 label: Text(tr('Réserver cet emplacement')),
               ),
-            if (_canManage(session))
+            if (_canManageEvent(session, event))
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(c);
@@ -615,7 +629,7 @@ class _BookingsTabState extends State<_BookingsTab> {
                     Flexible(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                         Text(tr('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'), overflow: TextOverflow.ellipsis),
-                        Text(tr(evListSingular['${b['category'] ?? 'exposant'}'] ?? ''), style: TextStyle(fontSize: 11.5, color: evListColor('${b['category'] ?? 'exposant'}'), fontWeight: FontWeight.w700)),
+                        Text(tr('${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''}${_seller(b).isNotEmpty ? ' · ${_seller(b)}' : ''}'), style: TextStyle(fontSize: 11.5, color: evListColor('${b['category'] ?? 'exposant'}'), fontWeight: FontWeight.w700)),
                       ]),
                     ),
                   ]),
@@ -629,7 +643,7 @@ class _BookingsTabState extends State<_BookingsTab> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(tr('${b['exhibitor_name'] ?? b['partner_name']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(tr('${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''} · ${b['number'] ?? '…'} · ${codes(b)} · ${money(evAmounts(b, widget.event).total, cur)}'), style: TextStyle(color: Theme.of(context).hintColor)),
+                      Text(tr('${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''} · ${b['number'] ?? '…'} · ${codes(b)} · ${money(evAmounts(b, widget.event).total, cur)}${_seller(b).isNotEmpty ? ' · ${_seller(b)}' : ''}'), style: TextStyle(color: Theme.of(context).hintColor)),
                     ]),
                   ),
                   if (toDouble(b['unread_messages']) > 0) Padding(padding: const EdgeInsets.only(right: 6), child: _spaceChip(b)),
@@ -723,14 +737,14 @@ class _PackagesTabState extends State<_PackagesTab> {
           ),
           Row(children: [
             Expanded(child: Text(tr('Packs sponsors et options vendus avec ou sans stand (électricité, mobilier, badges, page du catalogue…).'), style: TextStyle(color: Theme.of(context).hintColor))),
-            if (_canManage(session)) FilledButton.icon(onPressed: () => editPackage(context, event), icon: const Icon(Icons.add), label: Text(tr('Offre'))),
+            if (_canManageEvent(session, event)) FilledButton.icon(onPressed: () => editPackage(context, event), icon: const Icon(Icons.add), label: Text(tr('Offre'))),
           ]),
           const SizedBox(height: 12),
           if (pkgs.isEmpty) EmptyState(icon: Icons.workspace_premium_outlined, title: tr(allPkgs.isEmpty ? 'Aucune offre' : 'Aucune offre ne correspond aux filtres')),
           for (final p in pkgs)
             Card(
               child: ListTile(
-                onTap: _canManage(session) ? () => editPackage(context, event, p) : null,
+                onTap: _canManageEvent(session, event) ? () => editPackage(context, event, p) : null,
                 leading: CircleAvatar(
                   backgroundColor: (p['kind'] == 'sponsor' ? YColors.yellow : YColors.blue).withValues(alpha: .18),
                   child: Icon(p['kind'] == 'sponsor' ? Icons.workspace_premium : Icons.add_task, color: p['kind'] == 'sponsor' ? const Color(0xFF9A6B00) : YColors.blue),
@@ -886,7 +900,7 @@ class _EventFormState extends State<_EventForm> {
     Widget num(String k, String label, {String? suffix}) => Expanded(child: Field(label: label, child: TextField(controller: _c[k], inputFormatters: numFmt, keyboardType: TextInputType.number, decoration: InputDecoration(suffixText: trn(suffix)))));
     return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
       Field(label: tr('Nom'), child: TextField(controller: _c['name'], autofocus: widget.event == null, decoration: InputDecoration(hintText: tr('Salon de l\'élevage 2027, Foire de Bouaké…')))),
-      if (contactProjects().isNotEmpty || context.read<Session>().can('core.contacts.projects'))
+      if (contactProjects().isNotEmpty || context.read<Session>().can('core.contacts.projects') || !context.read<Session>().can('evenements.manage'))
         Field(
           label: tr('Projet'),
           child: DropdownButtonFormField<String?>(
@@ -895,7 +909,9 @@ class _EventFormState extends State<_EventForm> {
             items: [
               DropdownMenuItem(value: null, child: Text(tr('Aucun'))),
               for (final p in contactProjects(activeOnly: false))
-                DropdownMenuItem(value: '${p['id']}', child: Row(children: [CircleAvatar(radius: 5, backgroundColor: projectColor(p)), const SizedBox(width: 8), Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))])),
+                // Chef de projet sans le droit général : seulement ses projets en cours
+                if (context.read<Session>().can('evenements.manage') || p['id'] == _project || (p['active'] != false && canManageProject(context, '${p['id']}')))
+                  DropdownMenuItem(value: '${p['id']}', child: Row(children: [CircleAvatar(radius: 5, backgroundColor: projectColor(p)), const SizedBox(width: 8), Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))])),
               if (context.read<Session>().can('core.contacts.projects')) DropdownMenuItem(value: '_new', child: Text(tr('Nouveau projet du nom de l\'événement'))),
             ],
             onChanged: (v) => setState(() => _project = v),
@@ -1546,7 +1562,7 @@ class _BookingFormState extends State<_BookingForm> {
           OutlinedButton.icon(onPressed: () => editExhibitorProfile(context, b), icon: const Icon(Icons.storefront_outlined), label: Text(tr(b['profile_published'] == true ? 'Fiche exposant (publiée)' : 'Fiche exposant'))),
         if (_status == 'confirmed' && b['number'] != null && b['payment_status'] != 'paid' && _canSell(session))
           FilledButton.tonalIcon(onPressed: _busy ? null : () => markBookingPaid(context, b).then((_) { if (context.mounted) Navigator.pop(context); }), icon: const Icon(Icons.payments_outlined), label: Text(tr('Marquer payé'))),
-        if (_status == 'confirmed' && b['balance_invoice_id'] == null && b['number'] != null && _canManage(session))
+        if (_status == 'confirmed' && b['balance_invoice_id'] == null && b['number'] != null && _canManageEvent(session, widget.event))
           OutlinedButton.icon(onPressed: _busy ? null : () => _api('evenements/bookings/${b['id']}/invoice-balance', 'Facture de solde émise.'), icon: const Icon(Icons.request_quote_outlined), label: Text(tr('Facturer le solde'))),
         if (editable) OutlinedButton(onPressed: () => _save(status: _status == 'expired' ? 'option' : null), child: Text(tr(_status == 'expired' ? 'Reprendre l\'option' : 'Enregistrer'))),
         if (editable && _status != 'confirmed') FilledButton.icon(onPressed: () => _save(status: 'confirmed'), icon: const Icon(Icons.check), label: Text(tr('Confirmer'))),

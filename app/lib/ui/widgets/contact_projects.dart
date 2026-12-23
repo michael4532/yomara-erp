@@ -9,6 +9,7 @@ import '../../state/session.dart';
 import '../theme.dart';
 import '../screens/project_sales_screen.dart';
 import 'common.dart';
+import 'my_profile.dart';
 
 /// Projets de contacts (SELAB Livestock Show, SELAB Fisheries, Parlons Élevage…) : chaque contact est rangé dans un ou
 /// plusieurs projets, pour filtrer et ne pas mélanger les contacts des uns et des autres.
@@ -24,11 +25,58 @@ Color projectColor(Map p) {
   return v == null ? YColors.blue : Color(v);
 }
 
-/// Projets que la personne connectée peut attribuer (null = tous).
+/// Rôles et droits dans un projet (mêmes préréglages que le serveur).
+const projectRoles = {'manager': 'Chef de projet', 'co_manager': 'Chef de projet adjoint', 'sales': 'Commercial projet', 'viewer': 'Observateur'};
+const _presets = {
+  'manager': {'contacts': 'all', 'edit': true, 'stands': true, 'sponsors': true, 'partners': true, 'mailing': true, 'revenue': 'all', 'team': true},
+  'co_manager': {'contacts': 'all', 'edit': true, 'stands': true, 'sponsors': true, 'partners': true, 'mailing': true, 'revenue': 'all', 'team': true},
+  'sales': {'contacts': 'own', 'edit': true, 'stands': true, 'sponsors': true, 'partners': false, 'mailing': false, 'revenue': 'own', 'team': false},
+  'viewer': {'contacts': 'all', 'edit': false, 'stands': false, 'sponsors': false, 'partners': false, 'mailing': false, 'revenue': 'all', 'team': false},
+};
+
+Map<String, dynamic> projectRights(String role, [Map? custom]) {
+  final base = Map<String, dynamic>.from(_presets[role] ?? _presets['viewer']!);
+  if (role == 'manager' || role == 'co_manager') return base;
+  (custom ?? const {}).forEach((k, v) {
+    if (base.containsKey(k) && k != 'team') base['$k'] = v;
+  });
+  return base;
+}
+
+/// Ma place dans l'équipe d'un projet (null = pas membre).
+Map<String, dynamic>? myProjectMembership(BuildContext context, String? projectId) {
+  if (projectId == null || !LocalDb.hasEntity('ct_project_members')) return null;
+  final me = '${context.read<Session>().user['id']}';
+  for (final m in LocalDb.all('ct_project_members')) {
+    if ('${m['project_id']}' == projectId && '${m['user_id']}' == me) {
+      final role = '${m['role'] ?? 'viewer'}';
+      return {'role': role, 'rights': projectRights(role, m['rights'] is Map ? m['rights'] as Map : null)};
+    }
+  }
+  return null;
+}
+
+/// Administrateur, ou chef de projet / adjoint de ce projet.
+bool canManageProject(BuildContext context, String? projectId) {
+  final s = context.read<Session>();
+  if (s.isFullAdmin) return true;
+  return myProjectMembership(context, projectId)?['rights']?['team'] == true;
+}
+
+/// Projets en cours dans lesquels la personne connectée peut ranger un contact ou une vente (null = tous).
 Set<String>? myContactProjects(BuildContext context) {
   final s = context.read<Session>().user['contact_scope'];
-  if (s is! Map) return null;
-  return {for (final x in (s['projects'] as List? ?? const [])) '$x'};
+  if (s is! Map || s['scope'] == 'admin' || context.read<Session>().isFullAdmin) return null;
+  final active = {for (final p in contactProjects()) '${p['id']}'};
+  final member = {
+    for (final pid in active)
+      if (myProjectMembership(context, pid)?['rights']?['edit'] == true) pid,
+  };
+  if (s['scope'] == 'all') {
+    final ex = {for (final x in (s['exclude'] as List? ?? const [])) '$x'};
+    return {...active.where((p) => !ex.contains(p)), ...member};
+  }
+  return member;
 }
 
 const _palette = ['#16A34A', '#0EA5E9', '#D97706', '#9333EA', '#DC2626', '#0D9488', '#4F46E5', '#DB2777'];
@@ -73,7 +121,8 @@ class ProjectPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mine = myContactProjects(context);
-    final all = contactProjects();
+    final all = [for (final p in contactProjects()) if (mine == null || mine.contains('${p['id']}') || value.contains('${p['id']}')) p];
+    if (all.isEmpty) return Text(tr('Vous ne faites partie d\'aucun projet en cours.'), style: TextStyle(fontSize: 12.5, color: Theme.of(context).hintColor));
     return Wrap(spacing: 6, runSpacing: 6, children: [
       for (final p in all)
         FilterChip(
@@ -131,14 +180,17 @@ class _ProjectsDialogState extends State<_ProjectsDialog> {
       ),
     );
     if (ok != true || name.text.trim().isEmpty || !mounted) return;
-    await context.read<SyncEngine>().save('ct_projects', {
+    final saved = await context.read<SyncEngine>().save('ct_projects', {
       if (p != null) 'id': p['id'],
       'name': name.text.trim(),
       'description': desc.text.trim().isEmpty ? null : desc.text.trim(),
       'color': color,
       'active': true,
     });
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // Nouveau projet : on enchaîne sur son équipe
+    if (p == null && saved['id'] != null) await showProjectTeam(context, saved);
   }
 
   @override
@@ -146,39 +198,67 @@ class _ProjectsDialogState extends State<_ProjectsDialog> {
     return ValueListenableBuilder(
       valueListenable: LocalDb.listen('ct_projects'),
       builder: (context, _, _) {
-        final all = contactProjects(activeOnly: false);
+        final all = contactProjects(activeOnly: false)..sort((a, b) => (a['active'] == false ? 1 : 0).compareTo(b['active'] == false ? 1 : 0));
         final partners = LocalDb.all('partners');
+        final members = LocalDb.hasEntity('ct_project_members') ? LocalDb.all('ct_project_members') : const <Map<String, dynamic>>[];
+        final users = {for (final u in (LocalDb.state().get('crm_users') as List? ?? const [])) '${asMap(u)['id']}': '${asMap(u)['name']}'};
         return YAlertDialog(
-          title: Text(tr('Projets de contacts')),
+          title: Text(tr('Projets et salons')),
           content: SizedBox(
             width: 520,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                tr('Rangez chaque contact dans un ou plusieurs projets pour filtrer et ne pas mélanger les contacts. '
-                    'Dans Administration › Équipe, choisissez pour chaque personne : tous les contacts, ceux de ses projets, ou seulement les siens.'),
+                tr('Chaque projet a son équipe : celui qui le crée en est le chef de projet, il invite ses collaborateurs '
+                    '(adjoint, commerciaux, observateurs) et choisit ce que chacun peut faire. Un contact sans projet reste dans la base standard.'),
                 style: TextStyle(color: Theme.of(context).hintColor),
               ),
               const SizedBox(height: 12),
               if (all.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text(tr('Aucun projet pour le moment.'))),
               for (final p in all)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(radius: 10, backgroundColor: projectColor(p)),
-                  title: Text(tr('${p['name']}'), style: TextStyle(decoration: p['active'] == false ? TextDecoration.lineThrough : null)),
-                  subtitle: Text(tr('${partners.where((x) => (x['project_ids'] as List? ?? const []).contains(p['id'])).length} contact(s)${p['active'] == false ? ' · archivé' : ''}')),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(tooltip: tr('Modifier'), icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(p)),
-                    IconButton(
-                      tooltip: tr(p['active'] == false ? 'Réactiver' : 'Archiver'),
-                      icon: Icon(p['active'] == false ? Icons.unarchive_outlined : Icons.archive_outlined),
-                      onPressed: () => context.read<SyncEngine>().save('ct_projects', {'id': p['id'], 'active': p['active'] == false}),
-                    ),
-                  ]),
-                ),
+                Builder(builder: (context) {
+                  final manage = canManageProject(context, '${p['id']}');
+                  final mine = myProjectMembership(context, '${p['id']}');
+                  final team = [for (final m in members) if ('${m['project_id']}' == '${p['id']}') m];
+                  final chiefs = [for (final m in team) if (m['role'] == 'manager' || m['role'] == 'co_manager') users['${m['user_id']}'] ?? '?'];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(radius: 10, backgroundColor: projectColor(p)),
+                    title: Row(children: [
+                      Flexible(child: Text(tr('${p['name']}'), style: TextStyle(fontWeight: FontWeight.w600, decoration: p['active'] == false ? TextDecoration.lineThrough : null))),
+                      if (mine != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(color: projectColor(p).withValues(alpha: .12), borderRadius: BorderRadius.circular(6)),
+                          child: Text(tr(projectRoles[mine['role']] ?? ''), style: TextStyle(fontSize: 11, color: projectColor(p), fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ]),
+                    subtitle: Text(tr('${chiefs.isEmpty ? 'Sans chef de projet' : 'Chef : ${chiefs.join(', ')}'} · ${team.length} membre(s) · '
+                        '${partners.where((x) => (x['project_ids'] as List? ?? const []).contains(p['id'])).length} contact(s)${p['active'] == false ? ' · terminé' : ''}')),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (manage || mine != null) IconButton(tooltip: tr('Équipe du projet'), icon: const Icon(Icons.groups_2_outlined), onPressed: () => showProjectTeam(context, p)),
+                      if (manage) IconButton(tooltip: tr('Modifier'), icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(p)),
+                      if (manage)
+                        IconButton(
+                          tooltip: tr(p['active'] == false ? 'Rouvrir le projet' : 'Terminer le projet'),
+                          icon: Icon(p['active'] == false ? Icons.replay : Icons.flag_outlined),
+                          onPressed: () async {
+                            if (p['active'] != false &&
+                                !await confirm(context, tr('Terminer le projet ?'), tr('« ${p['name']} » : ses contacts, ses ventes et son chiffre d\'affaires restent consultables, mais il n\'accepte plus de nouveaux contacts ni de nouvelles ventes.'))) {
+                              return;
+                            }
+                            if (context.mounted) await context.read<SyncEngine>().save('ct_projects', {'id': p['id'], 'active': p['active'] == false});
+                          },
+                        ),
+                    ]),
+                  );
+                }),
             ]),
           ),
           actions: [
-            OutlinedButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.add), label: Text(tr('Nouveau projet'))),
+            if (context.read<Session>().can('core.contacts.projects'))
+              OutlinedButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.add), label: Text(tr('Nouveau projet'))),
             FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Fermer'))),
           ],
         );
@@ -281,12 +361,11 @@ Future<void> showContactAccessDialog(BuildContext context, Map<String, dynamic> 
 
 String contactScopeLabel(Map user) {
   switch ('${user['contact_scope'] ?? 'all'}') {
-    case 'projects':
-      final byId = {for (final p in contactProjects(activeOnly: false)) '${p['id']}': '${p['name']}'};
-      final names = [for (final i in (user['contact_project_ids'] as List? ?? const [])) byId['$i'] ?? '?'];
-      return 'Projets : ${names.join(', ')} (et ses contacts)';
+    case 'standard':
+      return 'La base standard et ses projets';
     case 'own':
-      return 'Uniquement ses contacts';
+    case 'projects':
+      return 'Ses contacts et ses projets';
     default:
       final ex = (user['contact_excluded_project_ids'] as List? ?? const []);
       if (ex.isEmpty) return 'Tous les contacts';
@@ -303,19 +382,17 @@ class _ContactAccessDialog extends StatefulWidget {
 }
 
 class _ContactAccessDialogState extends State<_ContactAccessDialog> {
-  late String _scope = '${widget.user['contact_scope'] ?? 'all'}';
-  late Set<String> _projects = {for (final i in (widget.user['contact_project_ids'] as List? ?? const [])) '$i'};
+  late String _scope = widget.user['contact_scope'] == 'projects' ? 'own' : '${widget.user['contact_scope'] ?? 'all'}';
   late Set<String> _excluded = {for (final i in (widget.user['contact_excluded_project_ids'] as List? ?? const [])) '$i'};
   bool _busy = false;
 
   Future<void> _save() async {
-    if (_scope == 'projects' && _projects.isEmpty) return toast(context, tr('Choisissez au moins un projet.'), error: true);
     setState(() => _busy = true);
     try {
-      await context.read<Session>().api.put('users/${widget.user['id']}/contacts-access', {'scope': _scope, 'project_ids': _scope == 'projects' ? _projects.toList() : <String>[], 'excluded_project_ids': _scope == 'all' ? _excluded.toList() : <String>[]});
+      await context.read<Session>().api.put('users/${widget.user['id']}/contacts-access', {'scope': _scope, 'excluded_project_ids': _scope == 'all' ? _excluded.toList() : <String>[]});
       widget.user['contact_excluded_project_ids'] = _scope == 'all' ? _excluded.toList() : <String>[];
       widget.user['contact_scope'] = _scope;
-      widget.user['contact_project_ids'] = _scope == 'projects' ? _projects.toList() : <String>[];
+      widget.user['contact_project_ids'] = <String>[];
       if (mounted) {
         Navigator.pop(context);
         toast(context, tr('Accès aux contacts enregistré.'));
@@ -361,23 +438,18 @@ class _ContactAccessDialogState extends State<_ContactAccessDialog> {
                   ]),
                 ]),
               ),
-            option('projects', 'Les contacts de ses projets', 'Voit les contacts des projets cochés ci-dessous, plus ceux dont il est le commercial.'),
-            if (_scope == 'projects')
-              Padding(
-                padding: const EdgeInsets.fromLTRB(56, 0, 8, 8),
-                child: projects.isEmpty
-                    ? Text(tr('Créez d\'abord les projets (Contacts › Projets).'), style: const TextStyle(color: YColors.warning))
-                    : Wrap(spacing: 6, runSpacing: 6, children: [
-                        for (final p in projects)
-                          FilterChip(
-                            avatar: CircleAvatar(radius: 6, backgroundColor: projectColor(p)),
-                            label: Text(tr('${p['name']}')),
-                            selected: _projects.contains('${p['id']}'),
-                            onSelected: (on) => setState(() => _projects = on ? {..._projects, '${p['id']}'} : ({..._projects}..remove('${p['id']}'))),
-                          ),
-                      ]),
-              ),
-            option('own', 'Uniquement ses contacts', 'Voit seulement les contacts dont il est le commercial (et ceux qu\'il crée).'),
+            option('standard', 'La base standard et ses projets', 'Voit les contacts sans projet (clients, prospects habituels), ceux des projets dont il fait partie, et les siens.'),
+            option('own', 'Ses contacts et ses projets', 'Voit les contacts dont il est le commercial (et ceux qu\'il crée), plus ceux des projets dont il fait partie.'),
+            const SizedBox(height: 8),
+            Builder(builder: (context) {
+              final names = {for (final p in contactProjects(activeOnly: false)) '${p['id']}': '${p['name']}'};
+              final mine = [
+                for (final m in (LocalDb.hasEntity('ct_project_members') ? LocalDb.all('ct_project_members') : const <Map<String, dynamic>>[]))
+                  if ('${m['user_id']}' == '${widget.user['id']}') '${names['${m['project_id']}'] ?? 'Projet'} (${projectRoles[m['role']] ?? m['role']})',
+              ];
+              return Text(tr(mine.isEmpty ? 'Projets : aucun pour le moment. On l\'ajoute à un projet depuis l\'équipe du projet (Contacts › Projets).' : 'Projets : ${mine.join(', ')}.'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600));
+            }),
             const SizedBox(height: 6),
             Text(tr('S\'applique aux contacts, aux ventes et au chiffre d\'affaires des projets, aux imports de campagnes marketing et aux recherches de l\'assistant. '
                 'On voit toujours ses propres contacts. Un contact précis peut aussi être masqué à quelqu\'un depuis sa fiche. Les administrateurs voient toujours tout.'),
@@ -445,6 +517,191 @@ class ProjectsDashCard extends StatelessWidget {
           ]),
         );
       },
+    );
+  }
+}
+
+/// Équipe d'un projet : membres, rôle et droits de chacun (réglés par le chef de projet, ses adjoints ou l'administrateur).
+Future<void> showProjectTeam(BuildContext context, Map<String, dynamic> project) =>
+    showDialog(context: context, builder: (_) => _TeamDialog(project: project));
+
+class _TeamDialog extends StatefulWidget {
+  const _TeamDialog({required this.project});
+  final Map<String, dynamic> project;
+  @override
+  State<_TeamDialog> createState() => _TeamDialogState();
+}
+
+class _TeamDialogState extends State<_TeamDialog> {
+  List<Map<String, dynamic>> _members = [];
+  bool _canManage = false, _loading = true, _busy = false;
+  int? _owner;
+  String? _error;
+
+  static const _rightLabels = {
+    'edit': 'Créer et modifier les contacts',
+    'stands': 'Vendre les stands',
+    'sponsors': 'Vendre les packs sponsors',
+    'partners': 'Gérer les partenariats',
+    'mailing': 'Mailing et campagnes',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = asMap(asMap(await context.read<Session>().api.get('contact-projects/${widget.project['id']}/team'))['data']);
+      if (!mounted) return;
+      setState(() {
+        _members = [for (final m in (d['members'] as List? ?? const [])) Map<String, dynamic>.from(asMap(m))];
+        _canManage = d['can_manage'] == true;
+        _owner = (d['owner_id'] as num?)?.toInt();
+        _loading = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() => (_error = errorText(e), _loading = false));
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    try {
+      await context.read<Session>().api.put('contact-projects/${widget.project['id']}/team', {
+        'members': [for (final m in _members) {'user_id': m['user_id'], 'role': m['role'], 'rights': m['rights']}],
+      });
+      if (mounted) {
+        Navigator.pop(context);
+        toast(context, tr('Équipe du projet enregistrée.'));
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _add() async {
+    final users = [for (final u in (LocalDb.state().get('crm_users') as List? ?? const [])) asMap(u)]
+        .where((u) => !_members.any((m) => '${m['user_id']}' == '${u['id']}'))
+        .toList();
+    if (users.isEmpty) return toast(context, tr('Toute l\'équipe est déjà dans ce projet.'));
+    final picked = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (c) => YAlertDialog(
+        title: Text(tr('Inviter un collaborateur')),
+        content: SizedBox(
+          width: 380,
+          height: 420,
+          child: ListView(children: [
+            for (final u in users)
+              ListTile(
+                leading: PersonAvatar(name: '${u['name']}', radius: 16),
+                title: Text(tr('${u['name']}')),
+                subtitle: u['email'] == null ? null : Text('${u['email']}'),
+                onTap: () => Navigator.pop(c, u),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    setState(() => _members.add({'user_id': (picked['id'] as num).toInt(), 'name': picked['name'], 'role': 'sales', 'rights': projectRights('sales')}));
+  }
+
+  Widget _member(Map<String, dynamic> m) {
+    final role = '${m['role']}';
+    final rights = projectRights(role, m['rights'] as Map?);
+    final fixed = role == 'manager' || role == 'co_manager';
+    final isOwner = (m['user_id'] as num?)?.toInt() == _owner;
+    final edit = _canManage && !(isOwner && !context.read<Session>().isFullAdmin);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          PersonAvatar(name: '${m['name'] ?? '?'}', radius: 16),
+          const SizedBox(width: 10),
+          Expanded(child: Text(tr('${m['name'] ?? 'Membre'}${isOwner ? ' (créateur)' : ''}'), style: const TextStyle(fontWeight: FontWeight.w700))),
+          SizedBox(
+            width: 210,
+            child: DropdownButtonFormField<String>(
+              initialValue: role,
+              isDense: true,
+              items: [for (final e in projectRoles.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
+              onChanged: edit ? (v) => setState(() => (m['role'] = v, m['rights'] = projectRights(v!))) : null,
+            ),
+          ),
+          if (edit)
+            IconButton(tooltip: tr('Retirer du projet'), icon: const Icon(Icons.person_remove_outlined), onPressed: () => setState(() => _members.remove(m))),
+        ]),
+        const SizedBox(height: 8),
+        if (fixed)
+          Text(tr('Tous les droits sur le projet : contacts, stands, sponsors, partenariats, mailing, chiffre d\'affaires et équipe.'),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))
+        else
+          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            _choice(m, rights, 'contacts', 'Contacts', {'all': 'Tous ceux du projet', 'own': 'Les siens'}, edit),
+            _choice(m, rights, 'revenue', 'Chiffre d\'affaires', {'all': 'Tout le projet', 'own': 'Ses ventes', 'none': 'Aucun'}, edit),
+            for (final e in _rightLabels.entries)
+              FilterChip(
+                label: Text(tr(e.value)),
+                selected: rights[e.key] == true,
+                onSelected: edit ? (on) => setState(() => m['rights'] = {...rights, e.key: on}) : null,
+              ),
+          ]),
+      ]),
+    );
+  }
+
+  Widget _choice(Map<String, dynamic> m, Map<String, dynamic> rights, String key, String label, Map<String, String> opts, bool edit) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(tr('$label : '), style: const TextStyle(fontSize: 12.5)),
+        DropdownButton<String>(
+          value: '${rights[key]}',
+          isDense: true,
+          underline: const SizedBox.shrink(),
+          items: [for (final o in opts.entries) DropdownMenuItem(value: o.key, child: Text(tr(o.value), style: const TextStyle(fontSize: 12.5)))],
+          onChanged: edit ? (v) => setState(() => m['rights'] = {...rights, key: v}) : null,
+        ),
+        const SizedBox(width: 6),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    return YAlertDialog(
+      title: Row(children: [
+        CircleAvatar(radius: 8, backgroundColor: projectColor(widget.project)),
+        const SizedBox(width: 8),
+        Flexible(child: Text(tr('Équipe · ${widget.project['name']}'))),
+      ]),
+      content: SizedBox(
+        width: 640,
+        child: _loading
+            ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+            : _error != null
+                ? Text(_error!)
+                : SingleChildScrollView(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        tr('Chef de projet et adjoint : tous les droits sur le projet. Commercial projet : ses contacts et ses ventes, '
+                            'avec les stands et sponsors à vendre. Observateur : consulte sans modifier. Ajustez les droits de chacun au besoin.'),
+                        style: TextStyle(fontSize: 12.5, color: Theme.of(context).hintColor),
+                      ),
+                      const SizedBox(height: 12),
+                      for (final m in _members) _member(m),
+                      if (_canManage)
+                        OutlinedButton.icon(onPressed: _add, icon: const Icon(Icons.person_add_alt_1_outlined), label: Text(tr('Inviter un collaborateur'))),
+                    ]),
+                  ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(tr(_canManage ? 'Annuler' : 'Fermer'))),
+        if (_canManage) FilledButton(onPressed: _busy || _loading ? null : _save, child: Text(tr('Enregistrer'))),
+      ],
     );
   }
 }

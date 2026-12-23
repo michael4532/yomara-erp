@@ -193,6 +193,14 @@ class MarketingController extends Controller
         ]);
         $list = MkList::findOrFail($d['list_id']);
         $rows = [];
+        // Accès au mailing donné seulement par une équipe de projet : uniquement les contacts de ces projets
+        $u = $r->user();
+        $mailingProjects = \App\Support\ProjectAccess::projectsWith($u, 'mailing');
+        $byRole = $u->is_super_admin || (fn () => $this->roleForChecks()?->allows('marketing.manage') || in_array('marketing.manage', (array) $this->permission_grants, true))->call($u);
+        if (! $byRole) {
+            abort_unless($d['source'] === 'partners' && ! empty($d['project_id']) && in_array($d['project_id'], $mailingProjects, true), 403,
+                'Votre accès au mailing vaut pour les contacts de vos projets : choisissez l\'un d\'eux.');
+        }
         if ($d['source'] === 'partners') {
             $q = Partner::query()->where('active', true);
             // Seulement les contacts que la personne a le droit de voir, et au besoin d'un projet ou d'un commercial

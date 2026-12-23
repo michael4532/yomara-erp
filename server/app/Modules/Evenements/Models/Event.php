@@ -17,7 +17,7 @@ class Event extends Model
 
     public static string $viewPermission = 'evenements.view|evenements.sell|evenements.manage|billetterie.scan|billetterie.sell|billetterie.manage';
 
-    public static string $managePermission = 'evenements.manage';
+    public static string $managePermission = 'evenements.manage|evenements.lead';
 
     public static array $searchable = ['name', 'city'];
 
@@ -89,6 +89,12 @@ class Event extends Model
 
     public function beforeEntityWrite(array &$data, bool $creating): void
     {
+        $u = auth()->user();
+        if ($u && ! $u->hasPermission('evenements.manage')) {
+            // Chef de projet : ses événements seulement, toujours rattachés à l'un de ses projets
+            \App\Modules\Evenements\EventAccess::assertLeadWrite($creating ? null : $this, $u,
+                $creating || array_key_exists('ct_project_id', $data) ? ($data['ct_project_id'] ?? ($creating ? null : '')) : null);
+        }
         $start = $data['start_date'] ?? $this->start_date?->toDateString();
         $end = $data['end_date'] ?? $this->end_date?->toDateString();
         if ($start && $end && $end < $start) {
@@ -152,6 +158,7 @@ class Event extends Model
 
     public function beforeEntityDelete(): void
     {
+        \App\Modules\Evenements\EventAccess::assertLeadWrite($this, auth()->user());
         if (Booking::where('event_id', $this->id)->exists()) {
             throw new \DomainException('Cet événement a des réservations : annulez-le plutôt.');
         }

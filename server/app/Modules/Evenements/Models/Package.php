@@ -17,7 +17,7 @@ class Package extends Model
 
     public static string $viewPermission = 'evenements.view|evenements.sell|evenements.manage';
 
-    public static string $managePermission = 'evenements.manage';
+    public static string $managePermission = 'evenements.manage|evenements.lead';
 
     protected $fillable = ['event_id', 'kind', 'name', 'description', 'price', 'quantity', 'benefits', 'sort', 'active', 'online'];
 
@@ -51,6 +51,7 @@ class Package extends Model
 
     public function beforeEntityWrite(array &$data, bool $creating): void
     {
+        \App\Modules\Evenements\EventAccess::assertLeadWrite(Event::find($data['event_id'] ?? $this->event_id) ?? new Event(['name' => 'cet événement']), auth()->user());
         if (! $creating) {
             unset($data['event_id']);
         }
@@ -79,6 +80,7 @@ class Package extends Model
 
     public function beforeEntityDelete(): void
     {
+        \App\Modules\Evenements\EventAccess::assertLeadWrite(Event::find($this->event_id) ?? new Event(['name' => 'cet événement']), auth()->user());
         if ($this->sold() > 0) {
             throw new \DomainException('Cette offre figure dans des réservations : désactivez-la plutôt.');
         }

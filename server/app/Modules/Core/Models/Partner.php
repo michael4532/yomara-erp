@@ -114,25 +114,33 @@ class Partner extends Model
     public function beforeEntityWrite(array &$data, bool $creating): void
     {
         $user = auth()->user();
+        // Projet terminé : plus aucun nouveau contact n'y est rangé (y compris par un administrateur)
+        if (array_key_exists('project_ids', $data) && ($added = array_diff((array) $data['project_ids'], (array) $this->project_ids))
+            && \Illuminate\Support\Facades\DB::table('ct_projects')->whereIn('id', $added)->where('active', false)->exists()) {
+            throw new \DomainException('Ce projet est terminé : il n\'accepte plus de nouveaux contacts.');
+        }
         if (! $s = \App\Support\ContactScope::for($user)) {
             return;
         }
         // Masquer un contact à des personnes : réservé aux administrateurs
         unset($data['hidden_user_ids']);
-        if (! $creating && ! \App\Support\ContactScope::allows($user, $this)) {
-            throw new \DomainException('Ce contact n\'est pas dans votre portefeuille.');
+        if (! $creating && ! \App\Support\ContactScope::canEdit($user, $this)) {
+            throw new \DomainException(\App\Support\ContactScope::allows($user, $this)
+                ? 'Vous pouvez consulter ce contact, pas le modifier (observateur du projet).'
+                : 'Ce contact n\'est pas dans votre portefeuille.');
         }
-        $allowed = \App\Support\ContactScope::projectsFor($user); // null = tous les projets
         if ($creating && ! $s['all']) {
-            // Nouveau contact d'une personne restreinte : il est à elle, et rangé dans ses projets par défaut
+            // Nouveau contact : il est à la personne qui l'enregistre (sauf commercial choisi)
             $data['salesperson_id'] = ($data['salesperson_id'] ?? null) ?: $s['own'];
-            if (empty($data['project_ids']) && $s['projects']) {
-                $data['project_ids'] = $s['projects'];
-            }
         }
-        // On ne range un contact que dans les projets auxquels on a accès
-        if ($allowed !== null && array_key_exists('project_ids', $data) && array_diff((array) $data['project_ids'], $allowed, (array) $this->project_ids)) {
-            throw new \DomainException('Vous ne pouvez ranger un contact que dans vos projets.');
+        // Sans projet choisi, le contact va dans la base standard. On ne range (ou retire) un contact que dans ses projets en cours.
+        $allowed = \App\Support\ContactScope::projectsFor($user);
+        if ($allowed !== null && array_key_exists('project_ids', $data)) {
+            $new = (array) $data['project_ids'];
+            $old = $creating ? [] : (array) $this->project_ids;
+            if (array_diff(array_merge(array_diff($new, $old), array_diff($old, $new)), $allowed)) {
+                throw new \DomainException('Vous ne pouvez ranger un contact que dans vos projets en cours.');
+            }
         }
     }
 
@@ -158,7 +166,7 @@ class Partner extends Model
 
     public function beforeEntityDelete(): void
     {
-        if (! \App\Support\ContactScope::allows(auth()->user(), $this)) {
+        if (! \App\Support\ContactScope::canEdit(auth()->user(), $this)) {
             throw new \DomainException('Ce contact n\'est pas dans votre portefeuille.');
         }
     }

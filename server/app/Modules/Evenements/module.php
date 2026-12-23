@@ -16,6 +16,7 @@ return [
         'evenements.view' => 'Consulter les événements, le plan et les réservations',
         'evenements.sell' => 'Réserver des espaces pour les exposants',
         'evenements.manage' => 'Gérer les événements, le plan, les tarifs et la facturation',
+        'evenements.lead' => 'Gérer les événements de ses projets (chef de projet)',
     ],
     'sync' => [
         'ev_events' => \App\Modules\Evenements\Models\Event::class,

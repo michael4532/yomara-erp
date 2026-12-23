@@ -98,7 +98,7 @@ class _PartnersScreenState extends State<PartnersScreen> {
             icon: const Icon(Icons.insights_outlined),
             label: Text(tr('Analyse')),
           ),
-          if (context.read<Session>().can('core.contacts.projects'))
+          if (context.read<Session>().can('core.contacts.projects') || context.read<Session>().isFullAdmin || contactProjects(activeOnly: false).any((p) => myProjectMembership(context, '${p['id']}') != null))
             OutlinedButton.icon(onPressed: () => manageContactProjects(context), icon: const Icon(Icons.workspaces_outline), label: Text(tr('Projets'))),
           if (canEdit)
             FilledButton.icon(onPressed: () => editPartner(context, null, _type.isEmpty ? 'customer' : _type), icon: const Icon(Icons.add), label: Text(tr(_type == 'prospect' ? 'Nouveau prospect' : 'Nouveau contact'))),
@@ -568,7 +568,15 @@ class _PartnerFormState extends State<_PartnerForm> {
           ]),
         ],
         if (contactProjects().isNotEmpty)
-          Field(label: tr('Projets'), child: ProjectPicker(value: _projects, onChanged: (v) => setState(() => _projects = v))),
+          Field(
+            label: tr('Lier à un projet'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ProjectPicker(value: _projects, onChanged: (v) => setState(() => _projects = v)),
+              const SizedBox(height: 4),
+              Text(tr(_projects.isEmpty ? 'Aucun projet coché : le contact va dans la base standard (clients, prospects…).' : 'Le contact est suivi par l\'équipe du projet.'),
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+            ]),
+          ),
         if (context.read<Session>().isFullAdmin && _users.isNotEmpty)
           Field(
             label: tr('Masquer ce contact à'),

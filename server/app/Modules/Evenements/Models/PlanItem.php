@@ -17,7 +17,7 @@ class PlanItem extends Model
 
     public static string $viewPermission = 'evenements.view|evenements.sell|evenements.manage|billetterie.scan|billetterie.sell|billetterie.manage';
 
-    public static string $managePermission = 'evenements.manage';
+    public static string $managePermission = 'evenements.manage|evenements.lead';
 
     public const KINDS = [
         'entree' => 'Entrée', 'sortie' => 'Sortie de secours', 'scene' => 'Scène', 'toilettes' => 'Toilettes', 'restauration' => 'Restauration',
@@ -57,6 +57,7 @@ class PlanItem extends Model
 
     public function beforeEntityWrite(array &$data, bool $creating): void
     {
+        \App\Modules\Evenements\EventAccess::assertLeadWrite(Event::find($data['event_id'] ?? $this->event_id) ?? new Event(['name' => 'cet événement']), auth()->user());
         if (! $creating) {
             unset($data['event_id']);
         }

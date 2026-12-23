@@ -103,6 +103,11 @@ class Booking extends Model
         }
         $event = Event::find($data['event_id'] ?? $this->event_id);
         $user = auth()->user();
+        // Qui a vendu : le commercial qui crée la réservation (ou qui la confirme, si elle vient de la page publique)
+        if ($user && ! $this->sold_by && \Illuminate\Support\Facades\Schema::hasColumn('ev_bookings', 'sold_by')
+            && ($creating ? ! static::$systemWrite : (($data['status'] ?? null) === 'confirmed'))) {
+            $this->sold_by = $user->id;
+        }
         if ($user && ! static::$systemWrite && $event) {
             $probe = clone $this;
             $probe->category = $this->category ?: 'exposant';

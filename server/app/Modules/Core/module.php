@@ -27,6 +27,7 @@ return [
     'sync' => [
         'partners' => \App\Modules\Core\Models\Partner::class,
         'ct_projects' => \App\Modules\Core\Models\ContactProject::class,
+        'ct_project_members' => \App\Modules\Core\Models\ContactProjectMember::class,
         'product_categories' => \App\Modules\Core\Models\ProductCategory::class,
         'products' => \App\Modules\Core\Models\Product::class,
         'payment_terms' => \App\Modules\Core\Models\PaymentTerm::class,

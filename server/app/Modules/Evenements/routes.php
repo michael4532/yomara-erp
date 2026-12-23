@@ -24,10 +24,13 @@ Route::middleware('perm:evenements.sell,evenements.manage')->group(function () {
 });
 Route::middleware('perm:evenements.manage')->group(function () {
     Route::get('team-users', [C::class, 'teamUsers']);
+    Route::post('run', [C::class, 'run']);
+});
+// Responsable des événements, ou chef de projet sur les événements de son projet (contrôlé dans le contrôleur)
+Route::middleware('perm:evenements.manage,evenements.lead')->group(function () {
     Route::post('bookings/{id}/invoice-balance', [C::class, 'invoiceBalance'])->whereUuid('id');
     Route::post('bookings/{id}/mark-paid', [C::class, 'markPaid'])->whereUuid('id');
     Route::post('bookings/{id}/profile', [C::class, 'profile'])->whereUuid('id');
     Route::post('events/{id}/spaces/generate', [C::class, 'generateSpaces'])->whereUuid('id');
     Route::post('events/{id}/plan-bg', [C::class, 'planBackground'])->whereUuid('id');
-    Route::post('run', [C::class, 'run']);
 });

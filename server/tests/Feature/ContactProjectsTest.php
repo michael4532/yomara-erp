@@ -26,11 +26,21 @@ class ContactProjectsTest extends TestCase
         $push($T, 'ct_projects', $fisheries, ['name' => 'SELAB Fisheries']);
         $this->assertNotSame('applied', $push($tok($jv), 'ct_projects', $this->uuid(), ['name' => 'Pirate'])['status'] ?? null);
 
-        // Périmètres : Jv = Livestock, Fatim = ses contacts seulement, DGA = tout (par défaut)
-        $this->api($T)->putJson("/api/users/{$jv->id}/contacts-access", ['scope' => 'projects', 'project_ids' => [$livestock]])->assertOk()->assertJsonPath('data.contact_scope', 'projects');
-        $this->api($T)->putJson("/api/users/{$fatim->id}/contacts-access", ['scope' => 'own', 'project_ids' => []])->assertOk();
-        $this->api($T)->putJson("/api/users/{$jv->id}/contacts-access", ['scope' => 'projects', 'project_ids' => []])->assertStatus(422);
-        $this->api($tok($jv))->putJson("/api/users/{$fatim->id}/contacts-access", ['scope' => 'all', 'project_ids' => []])->assertForbidden();
+        // Équipes : Ama cheffe de projet Livestock, Jv commercial projet Livestock (ses contacts), Kof observateur.
+        // Accès général : Jv, Ama, Kof et Fatim = leurs contacts (+ projets) ; Std = base standard ; DGA = tout (par défaut)
+        [$ama, $kof, $std] = [$mk('Ama'), $mk('Kof'), $mk('Std')];
+        foreach ([$jv, $fatim, $ama, $kof] as $u) {
+            $this->api($T)->putJson("/api/users/{$u->id}/contacts-access", ['scope' => 'own'])->assertOk();
+        }
+        $this->api($T)->putJson("/api/users/{$std->id}/contacts-access", ['scope' => 'standard'])->assertOk();
+        $this->api($tok($jv))->putJson("/api/users/{$fatim->id}/contacts-access", ['scope' => 'all'])->assertForbidden();
+        $team = fn ($t, $pid, $members) => $this->api($t)->putJson("/api/contact-projects/$pid/team", ['members' => $members]);
+        $team($T, $livestock, [['user_id' => $admin->id, 'role' => 'manager'], ['user_id' => $ama->id, 'role' => 'manager'],
+            ['user_id' => $jv->id, 'role' => 'sales'], ['user_id' => $kof->id, 'role' => 'viewer']])->assertOk();
+        $this->assertCount(4, $this->api($tok($ama))->getJson("/api/contact-projects/$livestock/team")->assertOk()->json('data.members'));
+        $team($tok($jv), $livestock, [])->assertForbidden(); // un commercial ne règle pas l'équipe
+        $team($tok($fatim), $livestock, [])->assertForbidden();
+        $this->api($tok($fatim))->getJson("/api/contact-projects/$livestock/team")->assertForbidden();
 
         // Contacts
         $push($T, 'partners', $this->uuid(), ['name' => 'Ferme Moderne', 'type' => 'prospect', 'project_ids' => [$livestock]]);
@@ -39,18 +49,31 @@ class ContactProjectsTest extends TestCase
         $fat = $this->uuid();
         $this->assertSame('applied', $push($tok($fatim), 'partners', $fat, ['name' => 'Contact de Fatim', 'type' => 'prospect'])['status']);
         $this->assertSame($fatim->id, \App\Modules\Core\Models\Partner::find($fat)->salesperson_id); // le contact créé est à elle
+        $this->assertSame([], (array) \App\Modules\Core\Models\Partner::find($fat)->project_ids); // sans projet : base standard
 
-        $this->assertSame(['Ferme Moderne'], $names($tok($jv)));
+        $this->assertSame(['Ferme Moderne'], $names($tok($ama)));   // cheffe de projet : tous les contacts du projet
+        $this->assertSame(['Ferme Moderne'], $names($tok($kof)));   // observateur : idem, en lecture
+        $this->assertSame([], $names($tok($jv)));                   // commercial projet : ses contacts seulement
         $this->assertSame(['Contact de Fatim'], $names($tok($fatim)));
+        $this->assertSame(['Ancien client', 'Contact de Fatim'], $names($tok($std))); // base standard
         $this->assertCount(4, $names($tok($dga)));
         $this->assertCount(4, $names($T));
 
-        // Jv crée un contact : rangé d'office dans Livestock ; il ne peut ni toucher aux contacts de Fatim, ni ranger dans Fisheries
+        // Jv enregistre un client lié au projet ; un autre sans projet va dans la base standard
         $new = $this->uuid();
-        $push($tok($jv), 'partners', $new, ['name' => 'Élevage Kanga', 'type' => 'prospect']);
-        $this->assertSame([$livestock], \App\Modules\Core\Models\Partner::find($new)->project_ids);
+        $this->assertSame('applied', $push($tok($jv), 'partners', $new, ['name' => 'Élevage Kanga', 'type' => 'prospect', 'project_ids' => [$livestock]])['status']);
+        $push($tok($jv), 'partners', $this->uuid(), ['name' => 'Boucherie Jv', 'type' => 'prospect']);
+        $this->assertSame(['Boucherie Jv', 'Élevage Kanga'], $names($tok($jv)));
+        $this->assertContains('Élevage Kanga', $names($tok($ama)));   // la cheffe voit le client du commercial
+        $this->assertNotContains('Boucherie Jv', $names($tok($ama)));
         $this->assertNotSame('applied', $push($tok($jv), 'partners', $fat, ['name' => 'Modifié'])['status']);
         $this->assertNotSame('applied', $push($tok($jv), 'partners', $new, ['project_ids' => [$livestock, $fisheries]])['status']);
+        // L'observateur ne modifie pas
+        $fermeId = \App\Modules\Core\Models\Partner::where('name', 'Ferme Moderne')->value('id');
+        $this->assertStringContainsString('observateur', $push($tok($kof), 'partners', $fermeId, ['name' => 'X'])['message'] ?? '');
+        // Les droits du projet ouvrent les écrans utiles, limités au projet
+        $this->assertTrue(User::find($kof->id)->hasPermission('evenements.view'));
+        $this->assertTrue(User::find($ama->id)->hasPermission('evenements.lead'));
 
         // Ventes : rangées dans le projet du client (chiffre d'affaires séparé par projet)
         $sale = $this->uuid();
@@ -86,6 +109,14 @@ class ContactProjectsTest extends TestCase
         $this->assertNotContains('Pêcherie Sassandra', $names($tok($dga)));
         $this->assertContains('Ferme Moderne', $names($tok($dga)));
         $this->assertNotContains($peche, $saleIds($tok($dga)));
+
+        // La cheffe de projet voit tout le chiffre d'affaires de Livestock (vente de Jv comprise), pas celui de Fisheries
+        $this->assertContains($s3, $saleIds($tok($ama)));
+        $this->assertNotContains($peche, $saleIds($tok($ama)));
+
+        // Projet terminé : plus de nouveaux contacts ni de ventes dedans
+        $push($T, 'ct_projects', $fisheries, ['active' => false]);
+        $this->assertStringContainsString('terminé', $push($T, 'partners', $this->uuid(), ['name' => 'Tard', 'project_ids' => [$fisheries]])['message'] ?? '');
 
         // Un contact précis masqué à Jv
         $ferme = \App\Modules\Core\Models\Partner::where('name', 'Ferme Moderne')->value('id');

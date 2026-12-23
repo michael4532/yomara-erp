@@ -624,7 +624,7 @@ class _EventPlanTabState extends State<EventPlanTab> {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
-    final manage = session.can('evenements.manage');
+    final manage = session.can('evenements.manage') || widget.event['is_lead'] == true;
     final narrow = MediaQuery.of(context).size.width < 700;
     return ValueListenableBuilder(
       valueListenable: LocalDb.listen('ev_halls'),

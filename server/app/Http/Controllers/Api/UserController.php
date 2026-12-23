@@ -247,11 +247,23 @@ class UserController extends Controller
     {
         $user = $this->query()->findOrFail($id);
         abort_unless(\App\Support\Delegation::full($request->user()), 403, 'Seul un administrateur règle l\'accès aux contacts.');
-        $d = $request->validate(['scope' => 'required|in:'.implode(',', array_keys(\App\Support\ContactScope::SCOPES)),
-            'project_ids' => 'present|array', 'project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')],
+        // Accès général (base standard) ; l'accès aux projets se règle dans l'équipe de chaque projet
+        $d = $request->validate(['scope' => 'required|in:all,standard,own,projects',
+            'project_ids' => 'sometimes|array', 'project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')],
             'excluded_project_ids' => 'sometimes|array', 'excluded_project_ids.*' => ['uuid', \App\Support\TenantRef::of('ct_projects')]]);
-        abort_if($d['scope'] === 'projects' && ! $d['project_ids'], 422, 'Choisissez au moins un projet.');
-        $user->forceFill(['contact_scope' => $d['scope'] === 'all' ? null : $d['scope'], 'contact_project_ids' => $d['scope'] === 'projects' ? array_values(array_unique($d['project_ids'])) : null]
+        if ($d['scope'] === 'projects') {
+            // Ancien écran : « ses projets » devient une place dans l'équipe de chaque projet (commercial projet voyant tous les contacts)
+            $d['scope'] = 'own';
+            foreach (array_unique((array) ($d['project_ids'] ?? [])) as $pid) {
+                if (! \App\Modules\Core\Models\ContactProjectMember::where('project_id', $pid)->where('user_id', $user->id)->exists()) {
+                    $m = new \App\Modules\Core\Models\ContactProjectMember(['project_id' => $pid, 'user_id' => $user->id, 'role' => 'sales', 'rights' => ['contacts' => 'all', 'revenue' => 'all']]);
+                    $m->added_by = $request->user()->id;
+                    $m->save();
+                }
+            }
+            \App\Support\ProjectAccess::flush();
+        }
+        $user->forceFill(['contact_scope' => $d['scope'] === 'all' ? null : $d['scope'], 'contact_project_ids' => null]
             + (\Illuminate\Support\Facades\Schema::hasColumn('users', 'contact_excluded_project_ids')
                 ? ['contact_excluded_project_ids' => $d['scope'] === 'all' && ! empty($d['excluded_project_ids']) ? array_values(array_unique($d['excluded_project_ids'])) : null] : []))->save();
         // Ses appareils revoient aussi les ventes (rangées par projet)

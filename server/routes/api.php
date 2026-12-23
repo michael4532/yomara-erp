@@ -206,6 +206,9 @@ Route::middleware('installed')->group(function () {
 
         // ---------- Espace société ----------
         Route::middleware('tenant')->group(function () {
+            // Équipe d'un projet (chef de projet, adjoints, commerciaux projet, observateurs)
+            Route::get('contact-projects/{id}/team', [\App\Http\Controllers\Api\ContactProjectController::class, 'team']);
+            Route::put('contact-projects/{id}/team', [\App\Http\Controllers\Api\ContactProjectController::class, 'saveTeam'])->middleware('throttle:60,1');
             Route::get('bootstrap', BootstrapController::class);
             Route::get('dashboard', DashboardController::class);
             Route::get('me/day', \App\Http\Controllers\Api\MyDayController::class);
