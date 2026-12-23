@@ -1,0 +1,31 @@
+# Republie, sous forme de version GitHub « la plus récente », les installateurs d'une version Shorebird déjà construite
+# (ex. la version de base 1.0.20 du 13 décembre) : la page « Télécharger » du site les propose alors aussitôt.
+name: Republier les installateurs
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Identifiant de l'exécution « Mises à jour à distance (Shorebird) » en mode version"
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: app/packaging/ci }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true, run-id: '${{ inputs.run_id }}', github-token: '${{ github.token }}' }
+      - run: ls -la dist && bash app/packaging/ci/publier-installables.sh dist publie
+      - name: Version GitHub (la plus récente)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v=$(ls dist | sed -n 's/^Yomara-ERP-Setup-v\(.*\)-x64\.exe$/\1/p' | head -1)
+          v=${v:-inconnue}
+          gh release create "app-v$v-$(date +%Y%m%d%H%M)" publie/* --repo "$GITHUB_REPOSITORY" --latest \
+            --title "Yomara ERP $v (mises à jour automatiques)" \
+            --notes "Logiciels Windows, macOS et Linux de la version $v. Ils reçoivent les correctifs automatiquement (installation la nuit, ou au redémarrage)."

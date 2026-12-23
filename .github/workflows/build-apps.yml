@@ -158,7 +158,8 @@ jobs:
       - name: Release GitHub (tags)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
-        with: { files: dist/* }
+        # Jamais « la plus récente » : la page « Télécharger » sert les logiciels à mises à jour automatiques (Shorebird)
+        with: { files: dist/*, make_latest: 'false' }
       - name: Release GitHub (lancement manuel avec un tag)
         if: github.event_name == 'workflow_dispatch' && inputs.release != ''
         uses: softprops/action-gh-release@v2
@@ -167,6 +168,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Yomara ERP ${{ inputs.release }}
           files: dist/*
+          make_latest: 'false'
       - name: Dépôt sur le serveur Yomara
         if: env.HAS_SERVER == 'true'
         env: { YOMARA_SERVER: '${{ secrets.YOMARA_SERVER }}', YOMARA_API_TOKEN: '${{ secrets.YOMARA_API_TOKEN }}' }

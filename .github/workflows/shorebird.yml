@@ -217,11 +217,28 @@ jobs:
     needs: [windows, macos, linux]
     if: always() && inputs.mode == 'version' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       HAS_SERVER: ${{ secrets.YOMARA_SERVER != '' }}
     steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: app/packaging/ci }
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
+      # Version GitHub publique « la plus récente » : la page « Télécharger » du site pointe vers ses noms fixes,
+      # donc chaque nouvelle version à mises à jour automatiques y est proposée d'elle-même (aucun jeton nécessaire)
+      - name: Noms fixes pour la page « Télécharger »
+        run: bash app/packaging/ci/publier-installables.sh dist publie
+      - name: Version GitHub (la plus récente)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v=$(ls dist | sed -n 's/^Yomara-ERP-Setup-v\(.*\)-x64\.exe$/\1/p' | head -1)
+          v=${v:-$(date +%Y.%m.%d)}
+          gh release create "app-v$v-$(date +%Y%m%d%H%M)" publie/* --repo "$GITHUB_REPOSITORY" --latest \
+            --title "Yomara ERP $v (mises à jour automatiques)" \
+            --notes "Logiciels Windows, macOS et Linux de la version $v. Ils reçoivent les correctifs automatiquement (installation la nuit, ou au redémarrage)."
+
       - name: Dépôt sur le serveur Yomara (page « Télécharger »)
         if: env.HAS_SERVER == 'true'
         env: { YOMARA_SERVER: '${{ secrets.YOMARA_SERVER }}', YOMARA_API_TOKEN: '${{ secrets.YOMARA_API_TOKEN }}' }
