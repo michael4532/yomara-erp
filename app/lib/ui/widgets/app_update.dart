@@ -57,11 +57,22 @@ class _UpdateButtonState extends State<UpdateButton> {
   }
 
   /// Version web : interface publiée sur le serveur (version.json), pour proposer le rechargement sans attendre
+  bool _finishTried = false;
+
   Future<void> _check() async {
     final s = context.read<Session>();
     if (!_admin(s)) return;
     try {
-      final r = Map<String, dynamic>.from(await s.api.get('system/update/status'));
+      var r = Map<String, dynamic>.from(await s.api.get('system/update/status'));
+      // Installation interrompue après la copie des fichiers (page rechargée, téléphone verrouillé…) :
+      // on termine la finalisation (sauvegarde de la base, migrations, contrôle) sans rien demander.
+      if (r['finish_pending'] == true && !_finishTried) {
+        _finishTried = true;
+        try {
+          await s.api.postLong('system/update/finish');
+          r = Map<String, dynamic>.from(await s.api.get('system/update/status'));
+        } catch (_) {}
+      }
       if (mounted) setState(() => _status = r);
     } catch (_) {
       // Hors ligne ou serveur ancien : pas de bouton

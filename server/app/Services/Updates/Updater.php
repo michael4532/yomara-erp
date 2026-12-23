@@ -84,7 +84,10 @@ class Updater
             // Pas de licence valide : le serveur de diffusion ne propose pas les mises à jour
             'license_required' => (bool) ($c['license_required'] ?? false),
             'publisher' => $this->isPublisher(),
-            'last' => DB::table('upd_history')->latest('id')->first(),
+            'last' => $last = DB::table('upd_history')->latest('id')->first(),
+            // Fichiers en place mais finalisation jamais lancée (page fermée ou rechargée pendant l'installation)
+            'finish_pending' => $last && $last->status === 'installing' && $last->to_version === $current
+                && \Carbon\Carbon::parse($last->updated_at)->lt(now()->subSeconds(90)) && ! self::finishing(),
             'previously_failed' => $latest && DB::table('upd_history')->where('to_version', $latest['version'])->whereIn('status', ['failed', 'rolled_back'])->exists(),
         ];
     }
@@ -366,6 +369,9 @@ class Updater
         // Hébergement qui coupe les longues requêtes (proxy) : la finalisation continue quand même jusqu'au bout,
         // et la restauration de secours (restore.php) attend qu'elle soit terminée au lieu de la défaire en plein milieu
         @ignore_user_abort(true);
+        if (self::finishing()) {
+            throw new \DomainException('La finalisation de la mise à jour est déjà en cours.');
+        }
         self::beat();
         $h = DB::table('upd_history')->where('status', 'installing')->latest('id')->first();
         if (! $h) {
@@ -405,6 +411,14 @@ class Updater
     }
 
     /** Finalisation en cours (signe de vie, renouvelé pendant la sauvegarde et les migrations). */
+    /** Une finalisation tourne en ce moment (battement de cœur récent). */
+    public static function finishing(): bool
+    {
+        $f = self::dir().'/finishing';
+
+        return is_file($f) && time() - (int) @filemtime($f) < 120;
+    }
+
     public static function beat(): void
     {
         @file_put_contents(self::dir().'/finishing', (string) time());
