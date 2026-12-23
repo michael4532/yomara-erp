@@ -25,6 +25,8 @@ class AuthController extends Controller
             'google_signin' => (bool) config('erp.google_signin.enabled'),
             'push' => \App\Support\Push::enabled(),
             'server_time' => now()->toIso8601String(),
+            // Heure à laquelle les logiciels (PC, Mac) restés ouverts installent la mise à jour téléchargée
+            'update_at' => (string) config('erp.updates.auto_install_at', '00:00'),
         ];
     }
 

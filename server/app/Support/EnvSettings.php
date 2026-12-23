@@ -60,7 +60,7 @@ class EnvSettings
                 ['ERP_UPDATE_PUBLISHER', 'Ce serveur diffuse les mises à jour', 'bool', null, 'Activez-le seulement sur la plateforme principale'],
                 ['ERP_UPDATE_CHECK_MINUTES', 'Vérification toutes les (minutes)', 'number', null, null],
                 ['ERP_UPDATE_AUTO_INSTALL', 'Installer les mises à jour automatiquement la nuit', 'bool', null, 'Installation chez le client : sauvegarde puis retour arrière automatique en cas de problème'],
-                ['ERP_UPDATE_AUTO_INSTALL_AT', 'Heure de l\'installation automatique', 'text', null, 'Ex. 02:40'],
+                ['ERP_UPDATE_AUTO_INSTALL_AT', 'Heure de l\'installation automatique', 'text', null, 'Ex. 00:00 (minuit) — vaut aussi pour les logiciels PC et Mac'],
                 ['ERP_UPDATE_AUTO_PUBLISH', 'Publier automatiquement chaque nouvelle version', 'bool', null, 'Plateforme : la version appliquée ici est proposée aux installations, sans clic'],
             ],
             'E-mail d\'envoi' => [

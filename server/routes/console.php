@@ -720,7 +720,7 @@ Artisan::command('erp:update-finish', function () {
 // Nouvelle version diffusée : vue par les installations dans le quart d'heure
 Schedule::command('erp:update --check')->everyFifteenMinutes();
 // Édition libre installée chez un client : la version stable diffusée par Yomara s'installe toute seule la nuit
-Schedule::command('erp:update')->dailyAt((string) config('erp.updates.auto_install_at', '02:40'))->withoutOverlapping(120)
+Schedule::command('erp:update')->dailyAt((string) config('erp.updates.auto_install_at', '00:00'))->withoutOverlapping(120)
     ->when(fn () => config('erp.updates.auto_install') && ! config('erp.updates.publisher') && config('erp.mode') === 'single');
 
 Artisan::command('erp:auto-publish', function () {
@@ -747,7 +747,7 @@ Artisan::command('erp:auto-publish', function () {
     }
     \Illuminate\Support\Facades\DB::table('upd_releases')->where('id', $rel['id'])->update(['published' => true, 'published_at' => now()]);
     $this->info('Version '.$v.' publiée pour les installations.');
-    \App\Support\AdminAlerts::notify('updates', 'Version '.$v.' publiée', 'La version '.$v.' est disponible pour toutes les installations chez les clients : elles l\'installeront d\'elles-mêmes la nuit prochaine (02:40).', $v, ['module' => 'admin_updates']);
+    \App\Support\AdminAlerts::notify('updates', 'Version '.$v.' publiée', 'La version '.$v.' est disponible pour toutes les installations chez les clients : elles l\'installeront d\'elles-mêmes à '.config('erp.updates.auto_install_at', '00:00').' (logiciels PC et Mac : à la même heure ou à leur prochain démarrage).', $v, ['module' => 'admin_updates']);
 
     return 0;
 })->purpose('Plateforme : publie automatiquement la version installée pour les installations clientes (édition libre)');

@@ -20,7 +20,7 @@ import 'popup_guard.dart';
 ///   puis la page est rechargée au bon moment : à l'ouverture, quand l'onglet n'est pas regardé, ou après quelques minutes
 ///   sans activité ;
 /// - applications installées : le correctif Shorebird est téléchargé en arrière-plan et s'applique à la prochaine ouverture ;
-///   sur ordinateur, l'application se relance d'elle-même quand personne ne s'en sert (fenêtre en arrière-plan ou inactive).
+///   sur ordinateur resté ouvert, il s'installe tout seul à l'heure prévue (minuit par défaut), ou tout de suite avec « Redémarrer ».
 /// Jamais pendant un travail en cours : fenêtre ouverte, texte en cours de saisie, message en rédaction, réunion vidéo.
 /// Les données (connexion, saisies hors ligne en attente d'envoi) sont conservées.
 class AutoUpdate extends StatefulWidget {
@@ -113,10 +113,10 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
       return;
     }
     if (_patchReady && _desktop) {
-      // Logiciel ouvert il y a moins de 2 minutes : on relance tout de suite (rien n'est encore en cours)
+      // Ordinateur : la mise à jour téléchargée s'installe à l'heure prévue (minuit par défaut, réglable sur le serveur)
+      // ou au prochain démarrage ; le bouton « Redémarrer » permet de l'appliquer tout de suite.
       final fresh = DateTime.now().difference(_started) < const Duration(minutes: 2) && _idle >= const Duration(seconds: 20);
-      final away = _backgroundSince != null && DateTime.now().difference(_backgroundSince!) >= const Duration(minutes: 2) && _idle >= const Duration(minutes: 2);
-      if (fresh || away || _idle >= const Duration(minutes: 5)) {
+      if (fresh || _inUpdateWindow()) {
         _busy = true;
         restartApp(beforeExit: LocalDb.closeAll).then((ok) => _busy = false);
       }
@@ -171,6 +171,33 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
 
   // ---------- Applications installées (Shorebird) ----------
 
+  /// Heure d'installation automatique des logiciels (« HH:MM », annoncée par le serveur ; minuit par défaut).
+  String _updateAt = '00:00';
+  DateTime? _lastWindowRestart;
+
+  /// Dans l'heure qui suit l'heure prévue (le logiciel resté ouvert la nuit se met à jour tout seul).
+  bool _inUpdateWindow() {
+    final p = _updateAt.split(':');
+    final h = int.tryParse(p.first) ?? 0, m = p.length > 1 ? (int.tryParse(p[1]) ?? 0) : 0;
+    final now = DateTime.now();
+    var at = DateTime(now.year, now.month, now.day, h, m);
+    if (at.isAfter(now)) at = at.subtract(const Duration(days: 1));
+    final inside = now.difference(at) < const Duration(hours: 1);
+    if (!inside || (_lastWindowRestart != null && now.difference(_lastWindowRestart!) < const Duration(hours: 2))) return false;
+    _lastWindowRestart = now;
+    return true;
+  }
+
+  Future<void> _readUpdateHour() async {
+    try {
+      final server = mounted ? context.read<Session>().serverUrl : '';
+      if (server.isEmpty) return;
+      final r = await http.get(pingUri(server), headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 15));
+      final at = '${(jsonDecode(r.body) as Map)['update_at'] ?? ''}';
+      if (RegExp(r'^\d{1,2}:\d{2}$').hasMatch(at)) _updateAt = at;
+    } catch (_) {}
+  }
+
   Future<void> _checkPatch() async {
     if (_busy || _patchReady) return;
     _lastCheck = DateTime.now();
@@ -183,6 +210,7 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
       }
       // Téléphone : rien à faire, le correctif s'applique tout seul à la prochaine ouverture
       if (st == UpdateStatus.restartRequired) {
+        if (!_patchReady && _desktop) await _readUpdateHour();
         _patchReady = true;
         if (mounted && _desktop) setState(() {});
         _maybeApply();
@@ -230,7 +258,7 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.system_update_alt, size: 18, color: Colors.white),
                 SizedBox(width: 8),
-                Text('Mise à jour prête · Redémarrer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+                Text('Mise à jour prête · Redémarrer maintenant', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
               ]),
             ),
           ),

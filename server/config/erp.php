@@ -13,7 +13,7 @@ return [
 
     'name' => env('ERP_NAME', 'Yomara ERP'),
 
-    'version' => '0.99.139',
+    'version' => '0.99.140',
 
     // Discussions d'équipe : durée d'attente d'une connexion temps réel (secondes ; 0 = rafraîchissement simple)
     'chat' => ['long_poll' => (int) env('ERP_CHAT_LONG_POLL', 20)],
@@ -109,7 +109,7 @@ return [
         'check_every' => (int) env('ERP_UPDATE_CHECK_MINUTES', 180),
         // Installations (édition libre) : installation automatique de la version stable la nuit (sauvegarde + retour arrière)
         'auto_install' => (bool) env('ERP_UPDATE_AUTO_INSTALL', true),
-        'auto_install_at' => env('ERP_UPDATE_AUTO_INSTALL_AT', '02:40'),
+        'auto_install_at' => env('ERP_UPDATE_AUTO_INSTALL_AT', '00:00'), // serveur et logiciels : à minuit
         // Plateforme : chaque nouvelle version appliquée ici est publiée toute seule pour les installations
         'auto_publish' => (bool) env('ERP_UPDATE_AUTO_PUBLISH', true),
     ],
