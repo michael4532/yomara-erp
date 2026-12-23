@@ -115,8 +115,9 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
     if (_patchReady && _desktop) {
       // Ordinateur : la mise à jour téléchargée s'installe à l'heure prévue (minuit par défaut, réglable sur le serveur)
       // ou au prochain démarrage ; le bouton « Redémarrer » permet de l'appliquer tout de suite.
-      final fresh = DateTime.now().difference(_started) < const Duration(minutes: 2) && _idle >= const Duration(seconds: 20);
-      if (fresh || _inUpdateWindow()) {
+      // Plus de relance automatique juste après l'ouverture : elle fermait le logiciel pendant que l'utilisateur
+      // commençait à travailler. Le correctif téléchargé s'applique tout seul à la prochaine ouverture.
+      if (_idle >= const Duration(minutes: 2) && _inUpdateWindow()) {
         _busy = true;
         restartApp(beforeExit: LocalDb.closeAll).then((ok) => _busy = false);
       }
