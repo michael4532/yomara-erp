@@ -18,9 +18,11 @@ import '../../i18n/i18n.dart';
 /// Ordinateur : une seule vue WhatsApp pour tout le logiciel, gardée en vie quand on change d'écran
 /// (jamais détruite ni dupliquée : c'est ce qui faisait planter WebView2 sous Windows) ;
 /// une conversation ouverte depuis une fiche se charge dans cette même vue.
-bool get whatsappEmbedded => Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows;
+// Windows : WhatsApp Web s'ouvre dans sa propre fenêtre (Edge/Chrome en mode application). Le navigateur intégré
+// de Windows (WebView2 via flutter_inappwebview) fermait le logiciel quand on changeait d'écran pendant son chargement.
+bool get whatsappEmbedded => Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
 
-bool get _desktop => Platform.isWindows || Platform.isMacOS;
+bool get _desktop => Platform.isMacOS;
 final InAppWebViewKeepAlive _waKeepAlive = InAppWebViewKeepAlive();
 InAppWebViewController? _waShared;
 String? _waPending;
