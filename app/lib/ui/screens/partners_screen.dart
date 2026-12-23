@@ -579,16 +579,8 @@ class _PartnerFormState extends State<_PartnerForm> {
           ),
         if (context.read<Session>().isFullAdmin && _users.isNotEmpty)
           Field(
-            label: tr('Masquer ce contact à'),
-            child: Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final u in _users)
-                FilterChip(
-                  avatar: Icon(_hidden.contains((u['id'] as num).toInt()) ? Icons.visibility_off_outlined : Icons.person_outline, size: 16),
-                  label: Text(tr('${u['name']}')),
-                  selected: _hidden.contains((u['id'] as num).toInt()),
-                  onSelected: (on) => setState(() => on ? _hidden.add((u['id'] as num).toInt()) : _hidden.remove((u['id'] as num).toInt())),
-                ),
-            ]),
+            label: tr('Visibilité'),
+            child: HiddenUsersField(users: _users, hidden: _hidden, onChanged: (v) => setState(() => _hidden = v)),
           ),
         if (context.read<Session>().hasModule('devises'))
           Field(
@@ -648,6 +640,165 @@ class _PartnerFormState extends State<_PartnerForm> {
           SaveButton(onPressed: _save, child: Text(tr('Enregistrer'))),
         ]),
       ]),
+    );
+  }
+}
+
+
+String _initials(String n) {
+  final p = n.trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+  if (p.isEmpty) return '?';
+  return (p.length == 1 ? p.first.substring(0, p.first.length.clamp(1, 2)) : '${p.first[0]}${p.last[0]}').toUpperCase();
+}
+
+Color _tint(int id) => Colors.primaries[id % Colors.primaries.length].shade400;
+
+Widget _miniAvatar(Map u, {double r = 13}) {
+  final id = (u['id'] as num).toInt();
+  return CircleAvatar(radius: r, backgroundColor: _tint(id), child: Text(_initials('${u['name']}'), style: TextStyle(fontSize: r * .72, fontWeight: FontWeight.w700, color: Colors.white)));
+}
+
+/// Visibilité d'un contact : résumé compact (« Visible par toute l'équipe » ou les personnes exclues),
+/// le choix se fait dans une fenêtre avec recherche plutôt qu'avec une pastille par utilisateur.
+class HiddenUsersField extends StatelessWidget {
+  const HiddenUsersField({super.key, required this.users, required this.hidden, required this.onChanged});
+
+  final List<Map> users;
+  final Set<int> hidden;
+  final ValueChanged<Set<int>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final hid = [for (final u in users) if (hidden.contains((u['id'] as num).toInt())) u];
+    final open = hid.isEmpty;
+    return Material(
+      color: open ? cs.surfaceContainerHighest.withValues(alpha: .35) : cs.errorContainer.withValues(alpha: .35),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          final r = await showDialog<Set<int>>(context: context, builder: (_) => _HiddenUsersDialog(users: users, hidden: hidden));
+          if (r != null) onChanged(r);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            Icon(open ? Icons.groups_2_outlined : Icons.visibility_off_outlined, size: 20, color: open ? cs.primary : cs.error),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr(open ? 'Visible par toute l\'équipe' : (hid.length == 1 ? 'Masqué à 1 personne' : 'Masqué à ${hid.length} personnes')),
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                if (open)
+                  Text(tr('Selon les droits de chacun et les projets liés.'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))
+                else
+                  Text(hid.take(3).map((u) => '${u['name']}').join(', ') + (hid.length > 3 ? tr(' et ${hid.length - 3} autre(s)') : ''),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+              ]),
+            ),
+            if (!open)
+              SizedBox(
+                width: 22.0 * hid.take(4).length + 8,
+                height: 28,
+                child: Stack(children: [
+                  for (var i = 0; i < hid.take(4).length; i++)
+                    Positioned(left: i * 18.0, child: Container(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cs.surface, width: 2)), child: _miniAvatar(hid[i], r: 12))),
+                ]),
+              ),
+            const SizedBox(width: 6),
+            Text(tr('Modifier'), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _HiddenUsersDialog extends StatefulWidget {
+  const _HiddenUsersDialog({required this.users, required this.hidden});
+
+  final List<Map> users;
+  final Set<int> hidden;
+
+  @override
+  State<_HiddenUsersDialog> createState() => _HiddenUsersDialogState();
+}
+
+class _HiddenUsersDialogState extends State<_HiddenUsersDialog> {
+  late final Set<int> _sel = {...widget.hidden};
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final q = _q.trim().toLowerCase();
+    final list = [for (final u in widget.users) if (q.isEmpty || '${u['name']}'.toLowerCase().contains(q)) u]
+      ..sort((a, b) {
+        final sa = _sel.contains((a['id'] as num).toInt()) ? 0 : 1, sb = _sel.contains((b['id'] as num).toInt()) ? 0 : 1;
+        return sa != sb ? sa - sb : '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase());
+      });
+    return Dialog(
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 620),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 12, 4),
+            child: Row(children: [
+              Expanded(child: Text(tr('Masquer ce contact'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(tr('Les personnes cochées ne verront pas ce contact, même si leurs droits le permettent.'), style: TextStyle(fontSize: 12.5, color: Theme.of(context).hintColor)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: TextField(
+              autofocus: true,
+              decoration: InputDecoration(isDense: true, prefixIcon: const Icon(Icons.search, size: 20), hintText: tr('Rechercher une personne'), border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+              onChanged: (v) => setState(() => _q = v),
+            ),
+          ),
+          Flexible(
+            child: list.isEmpty
+                ? Padding(padding: const EdgeInsets.all(24), child: Text(tr('Aucune personne trouvée.'), textAlign: TextAlign.center))
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: list.length,
+                    itemBuilder: (_, i) {
+                      final u = list[i];
+                      final id = (u['id'] as num).toInt();
+                      final on = _sel.contains(id);
+                      final role = '${u['role'] ?? u['job_title'] ?? ''}';
+                      return CheckboxListTile(
+                        dense: true,
+                        value: on,
+                        activeColor: cs.error,
+                        controlAffinity: ListTileControlAffinity.trailing,
+                        secondary: _miniAvatar(u, r: 16),
+                        title: Text(tr('${u['name']}'), style: const TextStyle(fontWeight: FontWeight.w500)),
+                        subtitle: role.isEmpty || role == 'null' ? null : Text(tr(role), style: const TextStyle(fontSize: 12)),
+                        onChanged: (v) => setState(() => v == true ? _sel.add(id) : _sel.remove(id)),
+                      );
+                    },
+                  ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            child: Row(children: [
+              Expanded(child: Text(tr(_sel.isEmpty ? 'Visible par toute l\'équipe' : '${_sel.length} personne(s) exclue(s)'), style: TextStyle(color: Theme.of(context).hintColor))),
+              if (_sel.isNotEmpty) TextButton(onPressed: () => setState(_sel.clear), child: Text(tr('Tout décocher'))),
+              const SizedBox(width: 6),
+              FilledButton(onPressed: () => Navigator.pop(context, _sel), child: Text(tr('Valider'))),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }
