@@ -270,7 +270,10 @@ Artisan::command('erp:compress-files {--limit=40 : fichiers traités par passage
     \App\Modules\Mailbox\MailboxService::pruneCache();
     $this->info("Compression : {$done} document(s) allégé(s), ".round($saved / 1048576, 1).' Mo gagnés.');
 })->purpose('Documents : compression des fichiers déjà déposés (photos, Office, PDF)');
-Schedule::command('erp:compress-files')->hourly()->withoutOverlapping(30);
+// La nuit seulement : Ghostscript et la compression d'images consomment la mémoire et le processeur de l'hébergement
+// (sur un mutualisé, les autres requêtes recevaient « 503 » pendant ce temps, par exemple l'envoi d'un e-mail).
+Schedule::command('erp:compress-files')->hourly()->between('01:00', '06:00')->withoutOverlapping(30);
+Schedule::call(fn () => \App\Modules\Mailbox\MailboxService::pruneCache())->name('erp:mailbox-prune')->dailyAt('12:40')->withoutOverlapping();
 Artisan::command('erp:agenda-reminders', function () {
     $n = 0;
     foreach (\App\Models\Company::all() as $company) {
