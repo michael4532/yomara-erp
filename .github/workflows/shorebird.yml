@@ -234,10 +234,19 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           v=$(ls dist | sed -n 's/^Yomara-ERP-Setup-v\(.*\)-x64\.exe$/\1/p' | head -1)
+          rv='${{ inputs.release_version }}'; v=${v:-${rv%%+*}}
           v=${v:-$(date +%Y.%m.%d)}
-          gh release create "app-v$v-$(date +%Y%m%d%H%M)" publie/* --repo "$GITHUB_REPOSITORY" --latest \
-            --title "Yomara ERP $v (mises à jour automatiques)" \
-            --notes "Logiciels Windows, macOS et Linux de la version $v. Ils reçoivent les correctifs automatiquement (installation la nuit, ou au redémarrage)."
+          # Même version déjà publiée (ex. Windows/Linux construits avant le Mac) : on complète cette version
+          # au lieu d'en créer une nouvelle qui n'aurait que les fichiers de ce passage (liens du site cassés)
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 30 --json tagName --jq '.[].tagName' | grep -m1 "^app-v$v-" || true)
+          if [ -n "$tag" ]; then
+            gh release upload "$tag" publie/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --latest
+          else
+            gh release create "app-v$v-$(date +%Y%m%d%H%M)" publie/* --repo "$GITHUB_REPOSITORY" --latest \
+              --title "Yomara ERP $v (mises à jour automatiques)" \
+              --notes "Logiciels Windows, macOS et Linux de la version $v. Ils reçoivent les correctifs automatiquement (installation la nuit, ou au redémarrage)."
+          fi
 
       - name: Dépôt sur le serveur Yomara (page « Télécharger »)
         if: env.HAS_SERVER == 'true'
