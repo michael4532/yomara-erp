@@ -19,7 +19,7 @@ class Composer
 {
     public const MAX_TOTAL = 25 * 1024 * 1024;
 
-    public static function build(Account $a, array $p, $user = null): array
+    public static function build(Account $a, array $p, $user = null, bool $draft = false): array
     {
         $orig = ! empty($p['message_id']) ? Message::find($p['message_id']) : null;
         $atts = [];
@@ -61,7 +61,7 @@ class Composer
         $to = $list($p['to'] ?? []);
         $cc = $list($p['cc'] ?? []);
         $bcc = $list($p['bcc'] ?? []);
-        if (! $to && ! $cc && ! $bcc) {
+        if (! $draft && ! $to && ! $cc && ! $bcc) {
             throw new \DomainException('Ajoutez au moins un destinataire valide.');
         }
         $refs = $orig ? trim(($orig->references ? $orig->references.' ' : '').($orig->message_id ?? '')) : null;

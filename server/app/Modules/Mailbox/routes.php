@@ -17,6 +17,7 @@ Route::middleware('perm:mailbox.use,mailbox.manage')->group(function () {
     Route::get('messages/{id}/attachments/{att}', [C::class, 'download'])->whereNumber('id');
     Route::get('messages/{id}/clicks', [C::class, 'clicks'])->whereNumber('id');
     Route::post('send', [C::class, 'send']);
+    Route::post('drafts', [C::class, 'saveDraft']);
     Route::get('outbox', [C::class, 'outbox']);
     Route::delete('outbox/{id}', [C::class, 'cancelOutbox'])->whereUuid('id');
     Route::post('outbox/{id}/retry', [C::class, 'retryOutbox'])->whereUuid('id');

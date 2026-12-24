@@ -205,6 +205,65 @@ class MailboxService
         Store::counts($from);
     }
 
+    /**
+     * Brouillon : message non terminé enregistré dans le dossier « Brouillons » (sur le serveur de messagerie en IMAP,
+     * sinon dans l'ERP seulement). Le brouillon précédent du même message est remplacé.
+     */
+    public function saveDraft(Account $a, array $p, $user, ?Message $old = null): Message
+    {
+        $drafts = Folder::where('account_id', $a->id)->where('role', 'drafts')->first();
+        if (! $drafts) {
+            throw new \DomainException('Ce compte n\'a pas de dossier Brouillons.');
+        }
+        $mail = Composer::build($a, $p, $user, true);
+        if (trim((string) ($p['subject'] ?? '')) === '') {
+            $mail['subject'] = '(sans objet)';
+        }
+        $raw = Composer::email($mail)->toString();
+        $parsed = Mime::parse($raw);
+        $driver = $this->driver($a);
+        $m = null;
+        if ($driver instanceof ImapDriver) {
+            try {
+                $uid = $driver->client($a)->append($drafts->remote_id, $raw, ['\\Draft', '\\Seen']);
+                if ($uid) {
+                    $m = Store::upsert($a, $drafts, (string) $uid, $parsed, ['seen' => true, 'draft' => true], strlen($raw));
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+        // Pas d'IMAP (ou dépôt refusé) : brouillon gardé dans l'ERP
+        $m ??= Store::upsert($a, $drafts, 'local:draft-'.trim($mail['message_id'], '<>'), $parsed, ['seen' => true, 'draft' => true], strlen($raw));
+        $m->forceFill(['draft_payload' => json_encode(array_intersect_key($p, array_flip(['to', 'cc', 'bcc', 'subject', 'body', 'signature_id', 'mode', 'message_id', 'importance', 'read_receipt'])))])->saveQuietly();
+        if ($old && $old->id !== $m->id) {
+            $this->discardDraft($old);
+        }
+        Store::counts($drafts);
+
+        return $m;
+    }
+
+    /** Supprime définitivement un brouillon (après envoi, ou quand l'utilisateur l'abandonne). */
+    public function discardDraft(Message $m): void
+    {
+        if ($m->folder?->role !== 'drafts') {
+            return;
+        }
+        $folder = $m->folder;
+        try {
+            if (str_starts_with((string) $m->remote_id, 'local:')) {
+                $m->delete();
+            } else {
+                $this->driver($m->account)->destroy($m->account, $m);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+            $m->delete();
+        }
+        Store::counts($folder);
+    }
+
     public function attachment(Message $m, string $attId): ?array
     {
         // Pièce jointe déjà ouverte : gardée 3 jours sur le serveur (pas de nouveau téléchargement depuis la boîte mail)

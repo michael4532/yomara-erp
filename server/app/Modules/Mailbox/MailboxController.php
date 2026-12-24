@@ -79,7 +79,8 @@ class MailboxController extends Controller
         if ($body) {
             $row += ['bcc' => $m->bcc ?? [], 'reply_to' => $m->reply_to, 'message_id' => $m->message_id, 'body_loaded' => $m->body_loaded,
                 'html' => self::withCid($m), 'text' => $m->body_text !== null ? mb_substr($m->body_text, 0, 200000) : null,
-                'attachments' => array_map(fn ($x) => $x + ['url' => self::attUrl($m, (string) $x['id'])], array_values($m->attachments ?? []))];
+                'attachments' => array_map(fn ($x) => $x + ['url' => self::attUrl($m, (string) $x['id'])], array_values($m->attachments ?? [])),
+                'draft_payload' => $m->draft_payload ? json_decode((string) $m->draft_payload, true) : null];
         }
 
         return $row;
@@ -566,6 +567,7 @@ class MailboxController extends Controller
             'id' => 'required|uuid', 'account_id' => 'required|integer', 'to' => 'nullable|array|max:100', 'cc' => 'nullable|array|max:100', 'bcc' => 'nullable|array|max:200',
             'subject' => 'nullable|string|max:300', 'html' => 'nullable|string|max:3000000', 'mode' => 'nullable|in:new,reply,reply_all,forward', 'message_id' => 'nullable|integer',
             'attachments' => 'nullable|array|max:30', 'send_at' => 'nullable|date', 'read_receipt' => 'nullable|boolean', 'track_clicks' => 'nullable|boolean', 'importance' => 'nullable|in:low,normal,high',
+            'draft_id' => 'nullable|integer',
         ]);
         $a = $this->account($r, (int) $d['account_id']);
         if (! empty($d['message_id'])) {
@@ -584,8 +586,41 @@ class MailboxController extends Controller
             return $this->fail($e);
         }
         $row = $this->svc->queue($a, $r->user()->id, $d['id'], $d, $mail);
+        // Brouillon d'où vient ce message : retiré une fois le message parti (ou mis en file d'envoi)
+        // (un message mis en file avec des pièces jointes lues dans le brouillon garde ce brouillon jusqu'au départ réel)
+        $fromDraft = collect($d['attachments'] ?? [])->contains(fn ($x) => ($x['type'] ?? '') === 'original') && (int) ($d['message_id'] ?? 0) === (int) ($d['draft_id'] ?? -1);
+        if (! empty($d['draft_id']) && ($row['status'] === 'sent' || ($row['status'] !== 'failed' && ! $fromDraft))) {
+            if ($draft = Message::where('id', (int) $d['draft_id'])->where('account_id', $a->id)->first()) {
+                rescue(fn () => $this->svc->discardDraft($draft), null, true);
+            }
+        }
 
         return response()->json(['data' => $this->outboxRow((object) $row)], $row['status'] === 'failed' ? 422 : 201);
+    }
+
+    /** Enregistre (ou remplace) le brouillon d'un message en cours de rédaction. */
+    public function saveDraft(Request $r)
+    {
+        $d = $r->validate([
+            'account_id' => 'required|integer', 'draft_id' => 'nullable|integer', 'to' => 'nullable|array|max:100', 'cc' => 'nullable|array|max:100', 'bcc' => 'nullable|array|max:200',
+            'subject' => 'nullable|string|max:300', 'html' => 'nullable|string|max:3000000', 'mode' => 'nullable|in:new,reply,reply_all,forward', 'message_id' => 'nullable|integer',
+            'attachments' => 'nullable|array|max:30', 'read_receipt' => 'nullable|boolean', 'importance' => 'nullable|in:low,normal,high',
+            'body' => 'nullable|string|max:3000000', 'signature_id' => 'nullable|integer',
+        ]);
+        $a = $this->account($r, (int) $d['account_id']);
+        if (! empty($d['message_id'])) {
+            $this->message($r, (int) $d['message_id']);
+        }
+        $old = ! empty($d['draft_id']) ? Message::where('id', (int) $d['draft_id'])->where('account_id', $a->id)->first() : null;
+        try {
+            $m = $this->svc->saveDraft($a, $d, $r->user(), $old);
+        } catch (\DomainException|MailProtocolException $e) {
+            return $this->fail($e);
+        } finally {
+            $this->svc->close();
+        }
+
+        return response()->json(['data' => self::messageRow($m->fresh(), true)], 201);
     }
 
     protected function outboxRow(object $o): array

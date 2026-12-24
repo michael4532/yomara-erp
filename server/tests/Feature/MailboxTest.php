@@ -403,6 +403,58 @@ class MailboxTest extends TestCase
         $this->assertSame('<p>ok</p>', Mime::sanitize('<p>ok</p><iframe src="x"></iframe><form><input></form>'));
     }
 
+    public function test_unfinished_message_is_saved_as_draft(): void
+    {
+        [$company, $user, $token] = $this->makeCompany('Brouillons SARL');
+        $fake = new class implements \App\Modules\Mailbox\Drivers\Driver
+        {
+            public array $sent = [];
+
+            public function test($a): array { return []; }
+
+            public function sync($a): array { return ['new' => 0, 'updated' => 0, 'deleted' => 0]; }
+
+            public function loadBody($a, $m): void {}
+
+            public function attachment($a, $m, string $attId): ?array { return null; }
+
+            public function setFlags($a, $m, array $flags): void {}
+
+            public function move($a, $m, $t): void {}
+
+            public function destroy($a, $m): void { $m->delete(); }
+
+            public function createFolder($a, string $name, $parent = null): \App\Modules\Mailbox\Models\Folder { return \App\Modules\Mailbox\Store::folder($a, 'x:'.$name, $name); }
+
+            public function renameFolder($a, $f, string $name): void {}
+
+            public function deleteFolder($a, $f): void {}
+
+            public function send($a, array $mail): void { $this->sent[] = $mail; }
+        };
+        \App\Modules\Mailbox\MailboxService::$fakes['imap'] = $fake;
+        try {
+            $a = new Account(['provider' => 'imap', 'email' => 'awa@brouillons.ci', 'user_id' => $user->id, 'status' => 'active', 'settings' => ['imap_host' => 'x', 'smtp_host' => 'x']]);
+            $a->company_id = $company->id;
+            $a->save();
+            $drafts = \App\Modules\Mailbox\Store::folder($a, 'Drafts', 'Brouillons', 'drafts');
+            // message sans destinataire ni objet : enregistré quand même
+            $d1 = $this->api($token)->postJson('/api/mailbox/drafts', ['account_id' => $a->id, 'html' => '<p>Bonjour v</p>', 'body' => '<p>Bonjour v</p>'])->assertCreated()->json('data');
+            $this->assertEquals([$drafts->id, true, '<p>Bonjour v</p>'], [$d1['folder_id'], $d1['draft'], $d1['draft_payload']['body']]);
+            // nouvelle version : remplace la précédente
+            $d2 = $this->api($token)->postJson('/api/mailbox/drafts', ['account_id' => $a->id, 'draft_id' => $d1['id'], 'to' => [['email' => 'koffi@client.ci']], 'subject' => 'Devis', 'html' => '<p>Bonjour, voici le devis</p>'])->assertCreated()->json('data');
+            $this->assertNull(\App\Modules\Mailbox\Models\Message::find($d1['id']));
+            $this->assertSame(1, \App\Modules\Mailbox\Models\Message::where('folder_id', $drafts->id)->count());
+            $this->assertSame('Devis', $this->api($token)->getJson("/api/mailbox/messages/{$d2['id']}")->assertOk()->json('data.draft_payload.subject'));
+            // envoyé depuis le brouillon : le brouillon disparaît
+            $this->api($token)->postJson('/api/mailbox/send', ['id' => (string) \Illuminate\Support\Str::uuid(), 'account_id' => $a->id, 'draft_id' => $d2['id'], 'to' => [['email' => 'koffi@client.ci']], 'subject' => 'Devis', 'html' => '<p>ok</p>'])->assertCreated();
+            $this->assertCount(1, $fake->sent);
+            $this->assertSame(0, \App\Modules\Mailbox\Models\Message::where('folder_id', $drafts->id)->count());
+        } finally {
+            \App\Modules\Mailbox\MailboxService::$fakes = [];
+        }
+    }
+
     public function test_antispam_and_hosted_mailboxes(): void
     {
         [$company, $user, $token] = $this->makeCompany('Antispam SARL');

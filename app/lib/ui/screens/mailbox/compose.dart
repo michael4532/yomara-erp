@@ -1,5 +1,6 @@
 import 'package:yomara_erp/ui/widgets/auto_update.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'dart:typed_data';
 
 
@@ -25,7 +26,7 @@ import '../../../core/json.dart';
 import '../../widgets/file_drop.dart';
 
 /// Ouvre la fenêtre de rédaction. [mode] : new, reply, reply_all, forward.
-Future<void> openComposer(BuildContext context, MailStore store, {String mode = 'new', Map<String, dynamic>? original, List<Map<String, String>>? to, String? subject, String? bodyText}) {
+Future<void> openComposer(BuildContext context, MailStore store, {String mode = 'new', Map<String, dynamic>? original, List<Map<String, String>>? to, String? subject, String? bodyText, Map<String, dynamic>? draft}) {
   final phone = MediaQuery.sizeOf(context).width < 700;
   final accent = MailTheme.current.accent;
   final base = Theme.of(context);
@@ -34,7 +35,7 @@ Future<void> openComposer(BuildContext context, MailStore store, {String mode = 
     return showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => themed(Dialog.fullscreen(child: SafeArea(child: ComposeView(store: store, mode: mode, original: original, to: to, subject: subject, bodyText: bodyText)))),
+      builder: (_) => themed(Dialog.fullscreen(child: SafeArea(child: ComposeView(store: store, mode: mode, original: original, to: to, subject: subject, bodyText: bodyText, draft: draft)))),
     );
   }
   return showDialog(
@@ -46,14 +47,14 @@ Future<void> openComposer(BuildContext context, MailStore store, {String mode = 
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 980, maxHeight: 860),
-        child: ComposeView(store: store, mode: mode, original: original, to: to, subject: subject, bodyText: bodyText),
+        child: ComposeView(store: store, mode: mode, original: original, to: to, subject: subject, bodyText: bodyText, draft: draft),
       ),
     )),
   );
 }
 
 class ComposeView extends StatefulWidget {
-  const ComposeView({super.key, required this.store, this.mode = 'new', this.original, this.to, this.subject, this.bodyText});
+  const ComposeView({super.key, required this.store, this.mode = 'new', this.original, this.to, this.subject, this.bodyText, this.draft});
 
   final MailStore store;
   final String mode;
@@ -61,6 +62,8 @@ class ComposeView extends StatefulWidget {
   final List<Map<String, String>>? to;
   final String? subject;
   final String? bodyText;
+  /// Brouillon rouvert (message du dossier « Brouillons », avec draft_payload si créé dans Yomara)
+  final Map<String, dynamic>? draft;
 
   @override
   State<ComposeView> createState() => _ComposeViewState();
@@ -87,6 +90,11 @@ class _ComposeViewState extends State<ComposeView> {
   final _html = TextEditingController();
   bool _htmlPreview = false;
   DateTime? _sendAt;
+  /// Brouillon enregistré pour ce message (remplacé à chaque enregistrement, supprimé à l'envoi)
+  int? _draftId;
+  int? _origId;
+  String _savedSig = '';
+  Timer? _autosave;
 
   MailStore get s => widget.store;
   Map<String, dynamic>? get o => widget.original;
@@ -131,7 +139,80 @@ class _ComposeViewState extends State<ComposeView> {
     }
     _pickSignature();
     if (widget.bodyText != null) _quill.document.insert(0, widget.bodyText!);
+    if (widget.draft != null) _loadDraft(widget.draft!);
     _quill.addListener(_watchMention);
+    _savedSig = _draftSignature();
+    // Enregistrement automatique en brouillon pendant la rédaction
+    _autosave = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (!_busy && !_isEmpty && _draftSignature() != _savedSig) unawaited(_saveDraft(silent: true));
+    });
+  }
+
+  void _loadDraft(Map<String, dynamic> d) {
+    final p = asMap(d['draft_payload']);
+    _draftId = d['id'] as int?;
+    _accountId = (d['account_id'] as int?) ?? _accountId;
+    List<Map<String, String>> people(dynamic l) => [for (final t in (l as List? ?? const [])) {'name': '${t['name'] ?? ''}', 'email': '${t['email']}'}];
+    _to.addAll(people(p['to'] ?? d['to']));
+    _cc.addAll(people(p['cc'] ?? d['cc']));
+    _bcc.addAll(people(p['bcc'] ?? d['bcc']));
+    _showCc = _cc.isNotEmpty || _bcc.isNotEmpty;
+    final sub = '${p['subject'] ?? d['subject'] ?? ''}';
+    _subject.text = sub == '(sans objet)' ? '' : sub;
+    _high = p['importance'] == 'high';
+    _receipt = p['read_receipt'] == true;
+    _origId = p['message_id'] as int?;
+    // Signature : celle choisie au moment du brouillon (absente du texte enregistré) ; brouillon venu d'ailleurs : déjà dans le texte
+    _signatureId = p.isEmpty ? null : (p['signature_id'] as int?);
+    if (_signatureId != null && !s.signatures.any((x) => x['id'] == _signatureId)) _signatureId = null;
+    final html = '${p['body'] ?? d['html'] ?? ''}';
+    if (html.trim().isNotEmpty) {
+      try {
+        _quill.document = Document.fromDelta(HtmlToDelta().convert(html));
+      } catch (_) {
+        _html.text = html;
+        _mode = 'html';
+      }
+    }
+    _quoteInBody = true; // le message d'origine éventuel fait déjà partie du texte enregistré
+    // Pièces jointes du brouillon : reprises depuis le serveur de messagerie
+    if (o == null && _origId == null) {
+      for (final a in (d['attachments'] as List? ?? const [])) {
+        if (a['inline'] != true) _atts.add({'type': 'original', 'id': '${a['id']}', 'name': '${a['name']}', 'size': a['size'], 'from_draft': true});
+      }
+    }
+  }
+
+  bool get _isEmpty => (_mode == 'html' ? _html.text.trim().isEmpty : _quill.document.toPlainText().trim().isEmpty) && _subject.text.trim().isEmpty && _to.isEmpty && _cc.isEmpty && _bcc.isEmpty;
+
+  String _editorHtml() => _mode == 'html' ? _html.text : _richHtml();
+
+  String _draftSignature() => '${_to.length}|${_cc.length}|${_bcc.length}|${_subject.text}|${_mode == 'html' ? _html.text : _quill.document.toPlainText()}|${_atts.length}';
+
+  /// Enregistre le message dans « Brouillons » (sur la boîte mail : visible aussi dans Outlook, Gmail…).
+  Future<bool> _saveDraft({bool silent = false}) async {
+    if (_accountId == null) return false;
+    final sig = _draftSignature();
+    final body = '${_editorHtml()}${o != null && !_quoteInBody ? _quoteHtml() : ''}';
+    final draftAtts = [for (final a in _atts) Map<String, dynamic>.from(a)..remove('size')..remove('from_draft')];
+    // pièces jointes reprises d'un brouillon : relues dans le brouillon précédent (remplacé juste après)
+    final fromDraft = _atts.any((a) => a['from_draft'] == true);
+    final ref = o?['id'] ?? _origId ?? (fromDraft ? _draftId : null);
+    try {
+      final r = await s.saveDraft({
+        'account_id': _accountId, if (_draftId != null) 'draft_id': _draftId,
+        'to': _to, 'cc': _cc, 'bcc': _bcc, 'subject': _subject.text.trim(), 'html': _bodyHtml(), 'body': body,
+        'signature_id': _signatureId, 'mode': widget.mode, 'message_id': ?ref,
+        'importance': _high ? 'high' : 'normal', 'read_receipt': _receipt,
+        if (draftAtts.isNotEmpty) 'attachments': draftAtts,
+      });
+      _draftId = r['id'] as int?;
+      _savedSig = sig;
+      return true;
+    } catch (e) {
+      if (!silent && mounted) toast(context, tr('Brouillon non enregistré : ${errorText(e)}'), error: true);
+      return false;
+    }
   }
 
   void _pickSignature() {
@@ -220,6 +301,7 @@ class _ComposeViewState extends State<ComposeView> {
 
   @override
   void dispose() {
+    _autosave?.cancel();
     AutoUpdate.hold.value--;
     _quill.removeListener(_watchMention);
     _html.dispose();
@@ -442,8 +524,9 @@ class _ComposeViewState extends State<ComposeView> {
     try {
       final r = await s.send({
         'id': _id, 'account_id': _accountId, 'to': _to, 'cc': _cc, 'bcc': _bcc, 'subject': _subject.text.trim(), 'html': _bodyHtml(), 'mode': widget.mode,
-        if (o != null) 'message_id': o!['id'],
-        'attachments': [for (final a in _atts) Map<String, dynamic>.from(a)..remove('size')],
+        if (o != null) 'message_id': o!['id'] else if (_origId != null) 'message_id': _origId else if (_atts.any((a) => a['from_draft'] == true)) 'message_id': _draftId,
+        if (_draftId != null) 'draft_id': _draftId,
+        'attachments': [for (final a in _atts) Map<String, dynamic>.from(a)..remove('size')..remove('from_draft')],
         if (_sendAt != null) 'send_at': _sendAt!.toIso8601String(),
         'read_receipt': _receipt, 'track_clicks': _track, 'importance': _high ? 'high' : 'normal',
       });
@@ -463,11 +546,27 @@ class _ComposeViewState extends State<ComposeView> {
     }
   }
 
+  /// Fermeture (croix) : le message non terminé part dans « Brouillons », rien n'est perdu.
   Future<void> _close() async {
-    if (_quill.document.toPlainText().trim().isEmpty && _html.text.trim().isEmpty ||
-        await confirm(context, tr('Abandonner ce message ?'), tr('Le texte saisi sera perdu.'), ok: tr('Abandonner'), danger: true)) {
+    if (_isEmpty && _draftId == null) return Navigator.pop(context);
+    if (_draftId != null && _draftSignature() == _savedSig) return Navigator.pop(context); // déjà enregistré
+    setState(() => _busy = true);
+    final ok = await _saveDraft();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) {
+      Navigator.pop(context);
+      toast(context, tr('Message enregistré dans les brouillons.'));
+    } else if (await confirm(context, tr('Fermer sans enregistrer ?'), tr('Le brouillon n\'a pas pu être enregistré : le texte saisi sera perdu.'), ok: tr('Fermer'), danger: true)) {
       if (mounted) Navigator.pop(context);
     }
+  }
+
+  /// « Ignorer » : abandon volontaire (le brouillon éventuel est supprimé).
+  Future<void> _discard() async {
+    if (!_isEmpty && !await confirm(context, tr('Abandonner ce message ?'), tr(_draftId != null ? 'Le brouillon sera supprimé.' : 'Le texte saisi sera perdu.'), ok: tr('Abandonner'), danger: true)) return;
+    if (_draftId != null) unawaited(s.remove(_draftId!).catchError((_) {}));
+    if (mounted) Navigator.pop(context);
   }
 
   Widget _cmd(IconData icon, String label, VoidCallback? onTap, {bool primary = false}) {
@@ -540,7 +639,7 @@ class _ComposeViewState extends State<ComposeView> {
           child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(12, 8, 12, 6), children: [
             _cmd(Icons.send_rounded, _sendAt != null ? 'Programmer l\'envoi' : 'Envoyer', _busy ? null : _send, primary: true),
             const SizedBox(width: 6),
-            _cmd(Icons.delete_outline_rounded, 'Ignorer', _close),
+            _cmd(Icons.delete_outline_rounded, 'Ignorer', _discard),
             _cmd(Icons.attach_file_rounded, 'Joindre un fichier', _addFiles),
             if (LocalDb.hasEntity('dc_files')) _cmd(Icons.folder_open_outlined, 'Documents', _addDocuments),
             _cmd(Icons.image_outlined, 'Image', _insertImage),

@@ -470,6 +470,18 @@ class MailStore extends ChangeNotifier {
     await reloadIndex();
   }
 
+  /// Brouillon d'un message en cours de rédaction (remplace la version précédente [draftId]).
+  Future<Map<String, dynamic>> saveDraft(Map<String, dynamic> payload) async {
+    final r = asMap(await api.post('mailbox/drafts', payload));
+    final old = payload['draft_id'];
+    if (old is int) {
+      _messages.remove(old);
+      await _box?.delete('$old');
+    }
+    unawaited(refresh());
+    return asMap(r['data']);
+  }
+
   Future<void> remove(int id) async {
     final m = _messages[id];
     if (m == null) return;

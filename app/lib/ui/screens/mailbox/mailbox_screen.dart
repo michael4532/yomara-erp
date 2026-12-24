@@ -289,6 +289,17 @@ class _MailboxScreenState extends State<MailboxScreen> {
   }
 
   Future<void> _openMessage(Map<String, dynamic> m) async {
+    // Brouillon : rouvert dans la fenêtre de rédaction pour être terminé puis envoyé
+    if (_s.folder(m['folder_id'])?['role'] == 'drafts') {
+      try {
+        final full = await _s.open(m['id'] as int);
+        if (!mounted) return;
+        await openComposer(context, _s, draft: full);
+      } catch (e) {
+        if (mounted) toast(context, errorText(e), error: true);
+      }
+      return;
+    }
     if (MailAlerts.items.value.any((x) => x['id'] == m['id'])) MailAlerts.remove(m);
     for (final id in (m['_ids'] as List? ?? const [])) {
       if (id != m['id'] && _s.local(id as int)?['seen'] == false) unawaited(_s.setFlags(id, seen: true).catchError((_) {}));
