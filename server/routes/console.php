@@ -418,10 +418,13 @@ Artisan::command('erp:webhooks', function () {
 })->purpose('Webhooks sortants : relance des livraisons en échec');
 Schedule::command('erp:webhooks')->everyMinute()->withoutOverlapping();
 Artisan::command('erp:mailbox', function () {
+    // Plafond explicite : en ligne de commande, PHP n'a souvent aucune limite et c'est l'hébergement qui tue le processus
+    // (code 137) — avec lui, toutes les tâches planifiées de la minute. Ici, au pire, cette tâche seule s'arrête proprement.
+    @ini_set('memory_limit', '768M');
     $r = app(\App\Modules\Mailbox\MailboxService::class)->runDue();
     $this->info("Boîte mail : {$r['synced']} compte(s) synchronisé(s), {$r['errors']} en erreur, {$r['sent']} envoi(s).");
 })->purpose('Boîte mail : synchronisation IMAP / POP3 / Microsoft 365 / Gmail, calendriers et envois programmés');
-Schedule::command('erp:mailbox')->everyMinute()->withoutOverlapping(10);
+Schedule::command('erp:mailbox')->everyMinute()->withoutOverlapping(10)->runInBackground();
 Artisan::command('erp:avis-google', function () {
     $r = app(\App\Modules\AvisGoogle\GoogleProfile::class)->runDue();
     $this->info("Avis Google : {$r['synced']} fiche(s) synchronisée(s), {$r['requests']} demande(s) d'avis envoyée(s).");

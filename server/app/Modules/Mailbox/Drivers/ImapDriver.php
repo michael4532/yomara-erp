@@ -20,6 +20,9 @@ class ImapDriver implements Driver
 {
     public const MAX_BODY = 8 * 1024 * 1024;
 
+    /** Octets de messages complets téléchargés par requête IMAP. */
+    public const FETCH_BUDGET = 12 * 1024 * 1024;
+
     public const BATCH = 150;
 
     protected array $conn = [];
@@ -160,20 +163,48 @@ class ImapDriver implements Driver
             $sizes = $c->uidFetch(ImapClient::set($chunk), 'UID RFC822.SIZE FLAGS');
             $small = array_keys(array_filter($sizes, fn ($r) => (int) ($r['RFC822.SIZE'] ?? 0) <= self::MAX_BODY));
             $big = array_diff(array_keys($sizes), $small);
-            $rows = $small ? $c->uidFetch(ImapClient::set($small), 'UID BODY.PEEK[]') : [];
-            $heads = $big ? $c->uidFetch(ImapClient::set(array_values($big)), 'UID BODY.PEEK[HEADER]') : [];
-            foreach ($sizes as $uid => $info) {
-                $raw = $rows[$uid]['BODY[]'] ?? $heads[$uid]['BODY[HEADER]'] ?? null;
-                if ($raw === null) {
-                    continue;
+            // Corps téléchargés par petits lots (au plus ~12 Mo à la fois) et traités aussitôt : vingt messages de 8 Mo
+            // d'un coup faisaient grimper la mémoire au-delà de ce que tolère l'hébergement, qui tuait toute la tâche planifiée.
+            $groups = [];
+            $cur = [];
+            $bytes = 0;
+            foreach ($small as $uid) {
+                $sz = (int) ($sizes[$uid]['RFC822.SIZE'] ?? 0);
+                if ($cur && $bytes + $sz > self::FETCH_BUDGET) {
+                    $groups[] = $cur;
+                    $cur = [];
+                    $bytes = 0;
                 }
-                try {
-                    $p = Mime::parse($raw);
-                } catch (\Throwable) {
-                    continue;
+                $cur[] = $uid;
+                $bytes += $sz;
+            }
+            if ($cur) {
+                $groups[] = $cur;
+            }
+            if ($big) {
+                $groups[] = ['headers' => array_values($big)];
+            }
+            foreach ($groups as $g) {
+                $headersOnly = isset($g['headers']);
+                $uids = $headersOnly ? $g['headers'] : $g;
+                $rows = $c->uidFetch(ImapClient::set($uids), $headersOnly ? 'UID BODY.PEEK[HEADER]' : 'UID BODY.PEEK[]');
+                foreach ($uids as $uid) {
+                    $raw = $rows[$uid][$headersOnly ? 'BODY[HEADER]' : 'BODY[]'] ?? null;
+                    if ($raw === null) {
+                        continue;
+                    }
+                    try {
+                        $p = Mime::parse($raw);
+                    } catch (\Throwable) {
+                        continue;
+                    }
+                    $info = $sizes[$uid] ?? [];
+                    Store::upsert($a, $f, (string) $uid, $p, self::flagMap($info['FLAGS'] ?? []), (int) ($info['RFC822.SIZE'] ?? 0), ! $headersOnly);
+                    $stats['new']++;
+                    unset($p, $raw);
                 }
-                Store::upsert($a, $f, (string) $uid, $p, self::flagMap($info['FLAGS'] ?? []), (int) ($info['RFC822.SIZE'] ?? 0), isset($rows[$uid]));
-                $stats['new']++;
+                unset($rows);
+                gc_collect_cycles();
             }
             $st['last_uid'] = max((int) ($st['last_uid'] ?? 0), max($chunk));
             $st['min_uid'] = min($st['min_uid'] ?? PHP_INT_MAX, min($chunk));
