@@ -109,6 +109,23 @@ class MarketingTest extends TestCase
         $this->assertSame(1, $r['skipped']);
         $r = $this->api($this->token)->postJson('/api/marketing/import', ['list_id' => $list, 'source' => 'text', 'text' => "Prénom;Nom;E-mail;Téléphone\nAwa;Koné;awa@mail.ci;0707070707\nYao;Kouassi;ACHATS@hotel.ci;\nMoussa;;;0505050505"])->assertOk()->json();
         $this->assertSame(['added' => 2, 'updated' => 1, 'skipped' => 0, 'list_total' => 3], $r);
+        // Fichier Excel : colonnes reconnues d'après les en-têtes, correspondance modifiable
+        $xl = $this->api($this->token)->postJson('/api/marketing/lists', ['name' => 'Fichier salon'])->assertCreated()->json('id');
+        $path = tempnam(sys_get_temp_dir(), 'x').'.xlsx';
+        \App\Modules\ImportExport\Sheet::write($path, ['Prénom', 'Nom', 'Société', 'Adresse e-mail', 'Mobile', 'Ville'], [
+            ['Fatou', 'Bamba', 'Ferme Bamba', 'fatou@ferme.ci', '0708080808', 'Bouaké'],
+            ['Awa', 'Koné', '', 'AWA@mail.ci', '', 'Abidjan'],
+            ['Sans', 'Contact', 'X', 'pas-un-mail', '', ''],
+        ]);
+        $file = fn () => new UploadedFile($path, 'salon.xlsx', null, null, true);
+        $pv = $this->api($this->token)->post('/api/marketing/import/preview', ['file' => $file()])->assertOk()->json();
+        $this->assertSame(3, $pv['total']);
+        $this->assertSame(['first_name' => 0, 'last_name' => 1, 'company_name' => 2, 'email' => 3, 'phone' => 4, 'city' => 5, 'tags' => null], $pv['mapping']);
+        $r = $this->api($this->token)->post('/api/marketing/import', ['list_id' => $xl, 'source' => 'file', 'mapping' => json_encode($pv['mapping']), 'file' => $file()])->assertOk()->json();
+        $this->assertSame(['added' => 1, 'updated' => 1, 'skipped' => 1, 'list_total' => 2], $r);
+        $this->assertDatabaseHas('mk_contacts', ['email' => 'fatou@ferme.ci', 'first_name' => 'Fatou', 'company_name' => 'Ferme Bamba', 'city' => 'Bouaké']);
+        $this->api($this->token)->post('/api/marketing/import', ['list_id' => $xl, 'source' => 'file', 'mapping' => json_encode(['first_name' => 0]), 'file' => $file()])->assertStatus(422);
+        $this->api($this->token)->post('/api/marketing/import/preview', ['file' => UploadedFile::fake()->createWithContent('vieux.xls', 'x')])->assertStatus(422);
 
         $c = $this->api($this->token)->postJson('/api/marketing/campaigns', ['name' => 'Offre séminaires', 'kind' => 'proposal', 'template_id' => $newsletter, 'list_ids' => [$list]])->assertCreated()->json();
         $this->assertSame('Notre proposition pour {{societe}}', $c['subject']);

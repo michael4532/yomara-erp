@@ -174,10 +174,75 @@ class MarketingController extends Controller
             }
         }
         if ($phone && ($digits = Phone::digits($phone))) {
+            if ($this->phoneIndex !== null) {
+                return $this->phoneIndex[$digits] ?? null;
+            }
+
             return Contact::whereNotNull('phone')->get()->first(fn ($c) => Phone::digits($c->phone) === $digits);
         }
 
         return null;
+    }
+
+    /** Import en nombre : index téléphone → contact, construit une fois (au lieu de relire tous les contacts par ligne). */
+    protected ?array $phoneIndex = null;
+
+    /** Colonnes d'un fichier Excel / CSV reconnues d'après leur en-tête. */
+    public const FILE_FIELDS = ['first_name', 'last_name', 'company_name', 'email', 'phone', 'city', 'tags'];
+
+    protected function guessMapping(array $headers): array
+    {
+        $rules = [
+            'email' => '/e-?mail|courriel|mail/iu',
+            'first_name' => '/pr[ée]nom|first ?name|given/iu',
+            'company_name' => '/soci[ée]t[ée]|entreprise|company|organi[sz]ation|raison sociale|structure|employeur/iu',
+            'phone' => '/t[ée]l|phone|mobile|portable|sms|whatsapp|gsm|num[ée]ro|contact/iu',
+            'city' => '/ville|city|commune|localit/iu',
+            'tags' => '/tags?$|[ée]tiquette/iu',
+            'last_name' => '/^\s*nom\b|last ?name|surname|nom de famille|^name$|nom complet|full ?name/iu',
+        ];
+        $map = array_fill_keys(self::FILE_FIELDS, null);
+        $used = [];
+        foreach ($rules as $field => $re) {
+            foreach ($headers as $i => $h) {
+                if (! isset($used[$i]) && $h !== '' && preg_match($re, (string) $h)) {
+                    $map[$field] = $i;
+                    $used[$i] = true;
+                    break;
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /** Fichier envoyé → [en-têtes, lignes], lu avec l'extension d'origine. */
+    protected function readUpload(Request $r): array
+    {
+        $r->validate(['file' => 'required|file|max:20480']);
+        $f = $r->file('file');
+        $ext = strtolower($f->getClientOriginalExtension());
+        abort_unless(in_array($ext, ['xlsx', 'csv', 'txt'], true), 422, 'Format non pris en charge : enregistrez le fichier en .xlsx (Excel) ou .csv. Les anciens fichiers .xls doivent être réenregistrés depuis Excel.');
+        abort_if($ext === 'xlsx' && ! class_exists(\ZipArchive::class), 422, 'Lecture Excel indisponible sur ce serveur : enregistrez le fichier en .csv.');
+        $tmp = tempnam(sys_get_temp_dir(), 'mki').'.'.$ext;
+        copy($f->getRealPath(), $tmp);
+        try {
+            return \App\Modules\ImportExport\Sheet::read($tmp, 50000);
+        } catch (\Throwable $e) {
+            abort(422, 'Fichier illisible : vérifiez qu\'il s\'agit bien d\'un classeur Excel (.xlsx) ou d\'un CSV.');
+        } finally {
+            @unlink($tmp);
+            @unlink($tmp.'.utf8.csv');
+        }
+    }
+
+    /** Aperçu d'un fichier à importer : colonnes, premières lignes et correspondance proposée. */
+    public function importPreview(Request $r)
+    {
+        [$headers, $rows] = $this->readUpload($r);
+        abort_if(! $headers, 422, 'Le fichier est vide.');
+
+        return ['headers' => $headers, 'sample' => array_slice($rows, 0, 5), 'total' => count($rows), 'mapping' => $this->guessMapping($headers)];
     }
 
     /** Import : clients (contacts de l'ERP), prospects du CRM ou texte collé depuis Excel. */
@@ -185,7 +250,8 @@ class MarketingController extends Controller
     {
         $d = $r->validate([
             'list_id' => ['required', 'integer', Rule::exists('mk_lists', 'id')->where('company_id', app('tenant')->id)],
-            'source' => 'required|in:partners,leads,text',
+            'source' => 'required|in:partners,leads,text,file',
+            'mapping' => 'required_if:source,file|nullable|string|max:2000',
             'text' => 'required_if:source,text|nullable|string|max:500000',
             'partner_type' => 'nullable|in:prospect,customer,supplier,both,all',
             'project_id' => ['nullable', 'uuid', \App\Support\TenantRef::of('ct_projects')],
@@ -223,6 +289,30 @@ class MarketingController extends Controller
             foreach (\App\Modules\Crm\Models\Lead::where('status', 'open')->get() as $l) {
                 $rows[] = ['last_name' => $l->contact_name, 'company_name' => $l->company_name, 'email' => $l->email, 'phone' => $l->phone, 'source' => 'lead', 'lead_id' => $l->id];
             }
+        } elseif ($d['source'] === 'file') {
+            [$headers, $lines] = $this->readUpload($r);
+            $map = array_intersect_key((array) json_decode((string) $d['mapping'], true), array_flip(self::FILE_FIELDS));
+            abort_unless(isset($map['email']) || isset($map['phone']), 422, 'Indiquez au moins la colonne de l\'e-mail ou du téléphone.');
+            foreach ($lines as $cells) {
+                $row = ['source' => 'import'];
+                foreach ($map as $field => $col) {
+                    if ($col === null || $col === '' || ! array_key_exists((int) $col, $cells)) {
+                        continue;
+                    }
+                    $v = trim((string) $cells[(int) $col]);
+                    if ($v === '') {
+                        continue;
+                    }
+                    $row[$field] = mb_substr($v, 0, $field === 'company_name' ? 190 : ($field === 'phone' ? 40 : 120));
+                }
+                if (isset($row['email']) && ! filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
+                    unset($row['email']);
+                }
+                if (isset($row['email'])) {
+                    $row['email'] = mb_strtolower($row['email']);
+                }
+                $rows[] = $row;
+            }
         } else {
             foreach (preg_split('/\R/', (string) $d['text']) as $i => $line) {
                 $cells = array_map('trim', str_getcsv($line, str_contains($line, ';') ? ';' : (str_contains($line, "\t") ? "\t" : ',')));
@@ -236,6 +326,15 @@ class MarketingController extends Controller
             }
         }
         $added = $updated = $skipped = 0;
+        if (count($rows) > 50) {
+            $this->phoneIndex = [];
+            foreach (Contact::whereNotNull('phone')->get() as $c) {
+                if ($dg = Phone::digits($c->phone)) {
+                    $this->phoneIndex[$dg] ??= $c;
+                }
+            }
+        }
+        @set_time_limit(600);
         foreach ($rows as $row) {
             if (empty($row['email']) && empty($row['phone'])) {
                 $skipped++;
@@ -247,6 +346,9 @@ class MarketingController extends Controller
             } else {
                 $c = Contact::create($row);
                 $added++;
+                if ($this->phoneIndex !== null && ! empty($row['phone']) && ($dg = Phone::digits($row['phone']))) {
+                    $this->phoneIndex[$dg] ??= $c;
+                }
             }
             $was = $c->lists()->where('mk_lists.id', $list->id)->exists();
             $c->lists()->syncWithoutDetaching([$list->id]);

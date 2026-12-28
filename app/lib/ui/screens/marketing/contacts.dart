@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -240,10 +244,25 @@ class _ContactsTabState extends State<ContactsTab> {
       return;
     }
     var list = _listId ?? _lists.first['id'] as int;
-    var source = 'partners';
+    var source = 'file';
     var partnerType = 'customer';
     var triggers = true;
     final text = TextEditingController();
+    // Fichier Excel / CSV : colonnes lues par le serveur, correspondance proposée puis modifiable
+    Uint8List? fileBytes;
+    String? fileName;
+    Map<String, dynamic>? preview;
+    final mapping = <String, int?>{};
+    var reading = false;
+    const fileFields = {
+      'first_name': 'Prénom',
+      'last_name': 'Nom',
+      'company_name': 'Société',
+      'email': 'E-mail',
+      'phone': 'Téléphone',
+      'city': 'Ville',
+      'tags': 'Étiquettes',
+    };
     final res = await showFormDialog<Map<String, dynamic>>(
       context,
       title: tr('Importer des contacts'),
@@ -264,6 +283,7 @@ class _ContactsTabState extends State<ContactsTab> {
               groupValue: source,
               onChanged: (v) => set(() => source = v ?? source),
               child: Column(children: [
+                RadioListTile(contentPadding: EdgeInsets.zero, value: 'file', title: Text(tr('Fichier Excel ou CSV')), subtitle: Text(tr('.xlsx ou .csv, avec une ligne d\'en-têtes'))),
                 RadioListTile(contentPadding: EdgeInsets.zero, value: 'partners', title: Text(tr('Clients et fournisseurs de l\'ERP'))),
                 if (widget.data['has_crm'] == true) RadioListTile(contentPadding: EdgeInsets.zero, value: 'leads', title: Text(tr('Prospects ouverts du CRM'))),
                 RadioListTile(contentPadding: EdgeInsets.zero, value: 'text', title: Text(tr('Coller depuis Excel / CSV'))),
@@ -280,6 +300,70 @@ class _ContactsTabState extends State<ContactsTab> {
               selected: {partnerType},
               onSelectionChanged: (s) => set(() => partnerType = s.first),
             ),
+          if (source == 'file') ...[
+            OutlinedButton.icon(
+              onPressed: reading
+                  ? null
+                  : () async {
+                      final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'csv', 'txt']);
+                      if (picked.isEmpty) return;
+                      final f = picked.first;
+                      final bytes = Uint8List.fromList(await f.readAsBytes());
+                      set(() => reading = true);
+                      try {
+                        final r = mkMap(await _api.uploadForm('marketing/import/preview', {}, 'file', bytes, f.name));
+                        set(() {
+                          fileBytes = bytes;
+                          fileName = f.name;
+                          preview = r;
+                          mapping
+                            ..clear()
+                            ..addAll({for (final e in mkMap(r['mapping']).entries) e.key: (e.value as num?)?.toInt()});
+                        });
+                      } catch (e) {
+                        if (c.mounted) toast(c, errorText(e), error: true);
+                      } finally {
+                        set(() => reading = false);
+                      }
+                    },
+              icon: reading ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.upload_file),
+              label: Text(tr(fileName == null ? 'Choisir le fichier' : 'Changer de fichier')),
+            ),
+            if (preview != null) ...[
+              const SizedBox(height: 8),
+              Text(tr('$fileName · ${preview!['total']} ligne(s). Vérifiez quelle colonne correspond à chaque information :'), style: TextStyle(fontSize: 12.5, color: Theme.of(c).hintColor)),
+              const SizedBox(height: 8),
+              for (final e in fileFields.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(children: [
+                    SizedBox(width: 110, child: Text(tr(e.value), style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Expanded(
+                      child: DropdownButtonFormField<int?>(
+                        key: ValueKey('map-${e.key}-${mapping[e.key]}-$fileName'),
+                        initialValue: mapping[e.key],
+                        isExpanded: true,
+                        isDense: true,
+                        items: [
+                          DropdownMenuItem<int?>(value: null, child: Text(tr('— Ignorer —'), style: TextStyle(color: Theme.of(c).hintColor))),
+                          for (final (i, h) in (preview!['headers'] as List).indexed)
+                            DropdownMenuItem<int?>(
+                              value: i,
+                              child: Text(
+                                '${'$h'.isEmpty ? tr('Colonne ${i + 1}') : h}${(preview!['sample'] as List).isNotEmpty && i < ((preview!['sample'] as List).first as List).length ? '  ·  ${((preview!['sample'] as List).first as List)[i] ?? ''}' : ''}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (v) => set(() => mapping[e.key] = v),
+                      ),
+                    ),
+                  ]),
+                ),
+              if (mapping['email'] == null && mapping['phone'] == null)
+                Text(tr('Choisissez au moins la colonne de l\'e-mail ou du téléphone.'), style: const TextStyle(color: YColors.danger, fontSize: 12.5)),
+            ],
+          ],
           if (source == 'text') ...[
             Text(tr('Une ligne par contact : prénom, nom, société, e-mail, téléphone (séparateur ; , ou tabulation). L\'ordre des colonnes e-mail / téléphone est détecté.'), style: TextStyle(fontSize: 12, color: Theme.of(c).hintColor)),
             const SizedBox(height: 8),
@@ -296,7 +380,19 @@ class _ContactsTabState extends State<ContactsTab> {
           SaveButton(
             onPressed: () async {
               try {
-                final r = mkMap(await _api.post('marketing/import', {'list_id': list, 'source': source, 'partner_type': partnerType, 'trigger_automations': triggers, if (source == 'text') 'text': text.text}));
+                if (source == 'file' && (fileBytes == null || (mapping['email'] == null && mapping['phone'] == null))) {
+                  toast(c, tr(fileBytes == null ? 'Choisissez d\'abord le fichier à importer.' : 'Choisissez au moins la colonne de l\'e-mail ou du téléphone.'), error: true);
+                  return;
+                }
+                final r = source == 'file'
+                    ? mkMap(await _api.uploadForm(
+                        'marketing/import',
+                        {'list_id': list, 'source': 'file', 'trigger_automations': triggers ? '1' : '0', 'mapping': jsonEncode(mapping)},
+                        'file',
+                        fileBytes!,
+                        fileName ?? 'contacts.xlsx',
+                      ))
+                    : mkMap(await _api.post('marketing/import', {'list_id': list, 'source': source, 'partner_type': partnerType, 'trigger_automations': triggers, if (source == 'text') 'text': text.text}));
                 if (c.mounted) Navigator.pop(c, r);
               } catch (e) {
                 if (c.mounted) toast(c, errorText(e), error: true);

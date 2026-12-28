@@ -28,6 +28,7 @@ Route::middleware('perm:marketing.manage')->group(function () {
     Route::put('contacts/{id}', [MarketingController::class, 'updateContact']);
     Route::delete('contacts/{id}', [MarketingController::class, 'destroyContact']);
     Route::post('import', [MarketingController::class, 'import']);
+    Route::post('import/preview', [MarketingController::class, 'importPreview']);
     Route::post('templates', [MarketingController::class, 'storeTemplate']);
     Route::put('templates/{id}', [MarketingController::class, 'updateTemplate']);
     Route::delete('templates/{id}', [MarketingController::class, 'destroyTemplate']);
