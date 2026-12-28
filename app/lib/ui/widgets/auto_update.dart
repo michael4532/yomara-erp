@@ -30,6 +30,12 @@ class AutoUpdate extends StatefulWidget {
   /// Travail en cours à ne pas interrompre (message en rédaction, réunion vidéo…) : la mise à jour attend.
   static final ValueNotifier<int> hold = ValueNotifier<int>(0);
 
+  /// Applications installées : correctif à distance. 'unknown' tant que la première vérification n'est pas
+  /// faite, 'pending' quand un correctif est en cours de téléchargement ou prêt (il s'applique à la prochaine
+  /// ouverture), 'none' quand il n'y en a pas. Tant qu'il n'est pas 'none', l'application ne propose pas de
+  /// télécharger une « Nouvelle application » : le correctif va la mettre à niveau toute seule.
+  static final ValueNotifier<String> patch = ValueNotifier<String>('unknown');
+
   @override
   State<AutoUpdate> createState() => _AutoUpdateState();
 }
@@ -59,7 +65,9 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
       Future.delayed(const Duration(seconds: 3), _checkWeb);
     } else if (_updater.isAvailable) {
       _timer = Timer.periodic(const Duration(minutes: 10), (_) => _checkPatch());
-      Future.delayed(const Duration(seconds: 20), _checkPatch);
+      Future.delayed(const Duration(seconds: 3), _checkPatch);
+    } else {
+      AutoUpdate.patch.value = 'none';
     }
     _apply = Timer.periodic(const Duration(seconds: 20), (_) => _maybeApply());
   }
@@ -209,6 +217,7 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
         await _updater.update();
         st = await _updater.checkForUpdate();
       }
+      AutoUpdate.patch.value = st == UpdateStatus.restartRequired || st == UpdateStatus.outdated ? 'pending' : 'none';
       // Téléphone : rien à faire, le correctif s'applique tout seul à la prochaine ouverture
       if (st == UpdateStatus.restartRequired) {
         if (!_patchReady && _desktop) await _readUpdateHour();
@@ -218,6 +227,7 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
       }
     } catch (_) {
       // Pas de réseau ou téléchargement interrompu : nouvel essai plus tard
+      if (AutoUpdate.patch.value == 'unknown') AutoUpdate.patch.value = 'none';
     } finally {
       _busy = false;
     }

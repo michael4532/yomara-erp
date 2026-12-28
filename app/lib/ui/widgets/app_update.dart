@@ -11,6 +11,7 @@ import '../../files/reload.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'auto_update.dart' show AutoUpdate;
 import '../navigation.dart' show ShellNav;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
@@ -48,10 +49,16 @@ class _UpdateButtonState extends State<UpdateButton> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
     _timer = Timer.periodic(kIsWeb ? const Duration(minutes: 5) : const Duration(hours: 3), (_) => _check());
+    AutoUpdate.patch.addListener(_patchChanged);
+  }
+
+  void _patchChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    AutoUpdate.patch.removeListener(_patchChanged);
     _timer?.cancel();
     super.dispose();
   }
@@ -91,7 +98,9 @@ class _UpdateButtonState extends State<UpdateButton> {
     // liens diffusés avec la version, sinon logiciels déposés sur le serveur (page « Télécharger »)
     final apps = published.isNotEmpty ? published : asMap(s.bootstrap?['app']?['downloads']);
     // 2. Application native plus ancienne que le serveur : lien de téléchargement
-    if (!kIsWeb && compareVersions(serverVersion, AppConfig.appVersion) > 0 && _status?['available'] != true) {
+    // (pas tant qu'un correctif à distance est attendu ou en cours : il met l'application à niveau tout seul,
+    // sinon le bandeau s'affichait à chaque première ouverture d'une application téléchargée sur un store)
+    if (!kIsWeb && AutoUpdate.patch.value == 'none' && compareVersions(serverVersion, AppConfig.appVersion) > 0 && _status?['available'] != true) {
       return _Pill(
         compact: widget.compact,
         color: const Color(0xFF6A4BD8),

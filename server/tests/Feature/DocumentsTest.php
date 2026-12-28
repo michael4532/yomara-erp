@@ -151,9 +151,21 @@ class DocumentsTest extends TestCase
         $this->get($path.'/telecharger/'.$inv['id'])->assertOk();
         $this->get($path.'/telecharger/'.$inv['id'])->assertForbidden();
         $this->get($path)->assertSee('Lien expiré');
+        // Dossier partagé : grille avec aperçu des photos, sélection et archive ZIP
+        $png = $upload($compta, 'stand.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'), ['folder_id' => $fourn])->assertCreated()->json('data');
         $fs = $compta()->postJson('/api/documents/shares', ['folder_id' => $fourn])->assertCreated()->json('data');
         $this->flushHeaders();
-        $this->get(parse_url($fs['url'], PHP_URL_PATH))->assertSee('Facture Solibra octobre.pdf');
+        $fp = parse_url($fs['url'], PHP_URL_PATH);
+        $this->get($fp)->assertSee('Facture Solibra octobre.pdf')->assertSee('Tout télécharger')->assertSee($fp.'/apercu/'.$png['id']);
+        $this->get($fp.'/apercu/'.$png['id'])->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get($fp.'/apercu/'.$inv['id'])->assertNotFound();
+        $zip = $this->get($fp.'/zip?f='.$png['id'].','.$inv['id'])->assertOk()->assertHeader('Content-Type', 'application/zip');
+        $z = new \ZipArchive;
+        $z->open($zip->baseResponse->getFile()->getPathname());
+        $this->assertSame(2, $z->numFiles);
+        $this->assertNotFalse($z->locateName('stand.png'));
+        $z->close();
+        $this->get($fp.'/zip?f=inconnu')->assertNotFound();
         $this->assertCount(1, $compta()->getJson('/api/documents/shares?folder_id='.$fourn)->json('data'));
         $compta()->deleteJson("/api/documents/shares/{$fs['id']}")->assertOk();
         $this->flushHeaders();

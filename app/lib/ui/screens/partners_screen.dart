@@ -729,16 +729,17 @@ class _HiddenUsersDialog extends StatefulWidget {
 class _HiddenUsersDialogState extends State<_HiddenUsersDialog> {
   late final Set<int> _sel = {...widget.hidden};
   String _q = '';
+  // ordre figé à l'ouverture (personnes déjà masquées en tête) : la liste ne bouge pas sous le curseur quand on coche
+  late final List<Map> _ordered = [...widget.users]..sort((a, b) {
+      final sa = widget.hidden.contains((a['id'] as num).toInt()) ? 0 : 1, sb = widget.hidden.contains((b['id'] as num).toInt()) ? 0 : 1;
+      return sa != sb ? sa - sb : '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase());
+    });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final q = _q.trim().toLowerCase();
-    final list = [for (final u in widget.users) if (q.isEmpty || '${u['name']}'.toLowerCase().contains(q)) u]
-      ..sort((a, b) {
-        final sa = _sel.contains((a['id'] as num).toInt()) ? 0 : 1, sb = _sel.contains((b['id'] as num).toInt()) ? 0 : 1;
-        return sa != sb ? sa - sb : '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase());
-      });
+    final list = [for (final u in _ordered) if (q.isEmpty || '${u['name']}'.toLowerCase().contains(q)) u];
     return Dialog(
       insetPadding: const EdgeInsets.all(20),
       child: ConstrainedBox(

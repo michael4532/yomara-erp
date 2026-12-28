@@ -17,6 +17,7 @@ import '../widgets/my_profile.dart' show PersonAvatar, showMyProfile;
 import '../widgets/yo_chat_kit.dart';
 import '../widgets/yo_emoji_panel.dart';
 import '../widgets/file_drop.dart';
+import '../widgets/link_text.dart';
 import 'chat_wallpaper.dart';
 import 'chat_files.dart';
 import 'xchat_screen.dart' show openExternalChat, refreshExternalUnread, xchatUnread;
@@ -894,7 +895,8 @@ class _ConversationViewState extends State<_ConversationView> {
 
   Future<void> _fetchNew() async {
     if (_loading || !mounted) return;
-    final after = _msgs.isEmpty ? 0 : toDouble(_msgs.last['id']).toInt();
+    final real = _msgs.where((m) => m['id'] is num);
+    final after = real.isEmpty ? 0 : toDouble(real.last['id']).toInt();
     try {
       final r = await context.read<Session>().api.get('discussions/conversations/${widget.id}/messages', query: {'after': '$after'});
       final add = [for (final m in (r['data'] as List? ?? const [])) asMap(m)];
@@ -904,7 +906,14 @@ class _ConversationViewState extends State<_ConversationView> {
       if (add.isNotEmpty || read != _readUpTo || delivered != _deliveredUpTo) {
         setState(() {
           for (final m in add) {
-            if (!_msgs.any((x) => x['id'] == m['id'])) _msgs.add(m);
+            if (_msgs.any((x) => x['id'] == m['id'])) continue;
+            // Notre message en attente, déjà enregistré par le serveur : il prend sa place
+            final i = _msgs.indexWhere((x) => x['pending'] == true && x['body'] == m['body'] && '${x['user_id']}' == '${m['user_id']}');
+            if (i >= 0) {
+              _msgs[i] = m;
+            } else {
+              _msgs.add(m);
+            }
           }
           _readUpTo = read;
           _deliveredUpTo = delivered;
@@ -936,6 +945,7 @@ class _ConversationViewState extends State<_ConversationView> {
     final caption = _editing != null && _editing!['kind'] != 'text';
     if ((t.isEmpty && !caption) || _sending) return;
     final api = context.read<Session>().api;
+    Map<String, dynamic>? temp;
     setState(() => _sending = true);
     try {
       if (_editing != null) {
@@ -946,17 +956,49 @@ class _ConversationViewState extends State<_ConversationView> {
           _editing = null;
         });
       } else {
-        final r = await api.post('discussions/conversations/${widget.id}/messages', {'body': t, if (_reply != null) 'reply_to': _reply!['id']});
+        // Affiché tout de suite (horloge), comme WhatsApp : le champ se vide sans attendre le serveur,
+        // même sur une connexion lente. En cas d'échec, le texte revient dans le champ.
+        final reply = _reply;
+        temp = {
+          'id': 'tmp${DateTime.now().microsecondsSinceEpoch}',
+          'pending': true,
+          'kind': 'text',
+          'body': t,
+          'user_id': _myId(context),
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+          if (reply != null) 'reply_to': {'id': reply['id'], 'user_name': reply['user_name'], 'text': reply['body'] ?? reply['file_name']},
+        };
         setState(() {
-          _msgs.add(asMap(r['data']));
+          _msgs.add(temp!);
           _reply = null;
+        });
+        _text.clear();
+        _jumpBottom();
+        final r = await api.post('discussions/conversations/${widget.id}/messages', {'body': t, if (reply != null) 'reply_to': reply['id']});
+        if (!mounted) return;
+        final saved = asMap(r['data']);
+        setState(() {
+          final i = _msgs.indexOf(temp!);
+          if (_msgs.any((x) => x['id'] == saved['id'])) {
+            _msgs.remove(temp);
+          } else if (i >= 0) {
+            _msgs[i] = saved;
+          } else {
+            _msgs.add(saved);
+          }
         });
       }
       _text.clear();
       _jumpBottom();
       widget.onChanged(quiet: true);
     } catch (e) {
-      if (mounted) toast(context, errorText(e), error: true);
+      if (mounted) {
+        if (temp != null) {
+          setState(() => _msgs.remove(temp));
+          if (_text.text.trim().isEmpty) _text.text = t;
+        }
+        toast(context, errorText(e), error: true);
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
       _focus.requestFocus();
@@ -996,14 +1038,55 @@ class _ConversationViewState extends State<_ConversationView> {
   }
 
 
-  Future<List<YoOutgoing>> _pick() async {
-    final picked = await FilePicker.pickFiles();
+  Future<List<YoOutgoing>> _pick({FileType type = FileType.any}) async {
+    final picked = await FilePicker.pickFiles(type: type);
     return [for (final f in picked) YoOutgoing(f.name, Uint8List.fromList(await f.readAsBytes()))];
   }
 
-  Future<void> _attach() async {
-    final files = await _pick();
+  Future<void> _attach({FileType type = FileType.any}) async {
+    final files = await _pick(type: type);
     if (files.isNotEmpty && mounted) await _compose(files);
+  }
+
+  final _attachKey = GlobalKey();
+
+  /// Menu du bouton « + », comme WhatsApp : photos et vidéos, document, réunion vidéo.
+  Future<void> _attachMenu() async {
+    final box = _attachKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    if (box == null) return _attach();
+    final at = box.localToGlobal(Offset.zero, ancestor: overlay);
+    PopupMenuItem<String> item(String v, IconData icon, Color color, String label) => PopupMenuItem(
+          value: v,
+          height: 52,
+          child: Row(
+            children: [
+              CircleAvatar(radius: 18, backgroundColor: color, child: Icon(icon, color: Colors.white, size: 20)),
+              const SizedBox(width: 14),
+              Text(tr(label), style: const TextStyle(fontWeight: FontWeight.w600)),
+            ],
+          ),
+        );
+    final v = await showMenu<String>(
+      context: context,
+      // au-dessus du bouton (3 lignes de 52 + marges), sans recouvrir le champ de saisie
+      position: RelativeRect.fromLTRB(at.dx, at.dy - 182, overlay.size.width - at.dx - box.size.width, overlay.size.height - at.dy + 182),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      items: [
+        item('media', Icons.photo_library_outlined, const Color(0xFF2563EB), 'Photos et vidéos'),
+        item('doc', Icons.insert_drive_file_outlined, const Color(0xFF7C3AED), 'Document'),
+        item('meet', Icons.videocam_outlined, const Color(0xFFE11D48), 'Réunion vidéo Yomeet'),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'media':
+        await _attach(type: FileType.media);
+      case 'doc':
+        await _attach();
+      case 'meet':
+        await _meet();
+    }
   }
 
   /// Aperçu avant envoi, comme WhatsApp : un commentaire par fichier, puis envoi dans l'ordre.
@@ -1465,7 +1548,7 @@ class _ConversationViewState extends State<_ConversationView> {
               onEmoji: _insertEmoji,
               onAttach: () {
                 setState(() => _emoji = false);
-                _attach();
+                _attachMenu();
               },
             ),
           ),
@@ -1510,8 +1593,9 @@ class _ConversationViewState extends State<_ConversationView> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               IconButton(
-                                tooltip: tr('Joindre un fichier ou une photo'),
-                                onPressed: _sending ? null : _attach,
+                                key: _attachKey,
+                                tooltip: tr('Joindre une photo, un document…'),
+                                onPressed: _sending ? null : _attachMenu,
                                 icon: Icon(Icons.add_circle_outline, color: Theme.of(context).hintColor),
                               ),
                               IconButton(
@@ -1798,7 +1882,7 @@ class _Bubble extends StatelessWidget {
           ),
         ),
         'meet' => _MeetCard(m: m, fg: fg),
-        _ => SelectableText('${m['body'] ?? ''}', style: TextStyle(color: fg, fontSize: isEmojiOnly('${m['body'] ?? ''}') ? 40 : 14.5, height: 1.35)),
+        _ => LinkText('${m['body'] ?? ''}', style: TextStyle(color: fg, fontSize: isEmojiOnly('${m['body'] ?? ''}') ? 40 : 14.5, height: 1.35)),
       };
       // Commentaire joint à une photo ou à un fichier
       if ((m['kind'] == 'image' || m['kind'] == 'file') && '${m['body'] ?? ''}'.trim().isNotEmpty) {
@@ -1810,7 +1894,7 @@ class _Bubble extends StatelessWidget {
             const SizedBox(height: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 280),
-              child: SelectableText('${m['body']}', style: TextStyle(color: fg, fontSize: 14.5, height: 1.35)),
+              child: LinkText('${m['body']}', style: TextStyle(color: fg, fontSize: 14.5, height: 1.35)),
             ),
           ],
         );
@@ -1871,10 +1955,13 @@ class _Bubble extends StatelessWidget {
                 if (mine) ...[
                   const SizedBox(width: 4),
                   // Accusés : ✓ envoyé · ✓✓ distribué (gris) · ✓✓ lu (couleur)
-                  Tooltip(
-                    message: tr(read ? (group ? 'Lu par tous' : 'Lu') : (delivered || read ? (group ? 'Distribué à tous' : 'Distribué') : 'Envoyé')),
-                    child: Icon(read || delivered ? Icons.done_all : Icons.done, size: 15, color: read ? YoChatColors.yellow : fg.withValues(alpha: .6)),
-                  ),
+                  if (m['pending'] == true)
+                    Tooltip(message: tr('Envoi en cours…'), child: Icon(Icons.schedule, size: 14, color: fg.withValues(alpha: .6)))
+                  else
+                    Tooltip(
+                      message: tr(read ? (group ? 'Lu par tous' : 'Lu') : (delivered || read ? (group ? 'Distribué à tous' : 'Distribué') : 'Envoyé')),
+                      child: Icon(read || delivered ? Icons.done_all : Icons.done, size: 15, color: read ? YoChatColors.yellow : fg.withValues(alpha: .6)),
+                    ),
                 ],
               ],
             ),

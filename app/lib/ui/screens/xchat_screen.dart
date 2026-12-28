@@ -8,6 +8,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/link_text.dart';
 import '../widgets/my_profile.dart' show PersonAvatar;
 
 /// Messagerie entre entreprises : messages privés avec les personnes d'autres entreprises qui utilisent Yomara ERP
@@ -552,7 +553,7 @@ class _ExternalConversationState extends State<_ExternalConversation> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                SelectableText('${m['body']}', style: TextStyle(color: mine ? Colors.white : null, fontSize: 15)),
+                                LinkText('${m['body']}', style: TextStyle(color: mine ? Colors.white : null, fontSize: 15)),
                                 const SizedBox(height: 2),
                                 Row(
                                   mainAxisSize: MainAxisSize.min,

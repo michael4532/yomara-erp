@@ -76,4 +76,108 @@ class ShareController extends Controller
 
         return $res;
     }
+
+    /** Fichier d'une version : chemin local (copie temporaire si stockage distant). */
+    protected function local(DocFile $f): ?array
+    {
+        $v = \App\Modules\Documents\Models\DocVersion::where('file_id', $f->id)->where('number', $f->current_version)->first();
+        $path = $v?->path ?? $f->path;
+        $pool = app(\App\Storage\StoragePool::class);
+        if (! $path || ! $pool->exists($v?->backend_id, $path)) {
+            return null;
+        }
+
+        return $pool->localPath($v?->backend_id, $path);
+    }
+
+    /** Aperçu d'une image (vignette JPEG de 480 px, gardée en cache) pour la grille du lien de partage. */
+    public function preview(Request $r, string $token, string $fileId)
+    {
+        [, $s] = $this->ctx($token);
+        abort_unless($s->active() && $this->unlocked($r, $s), 403);
+        $f = $this->files($s)->first(fn ($x) => $x->id === $fileId);
+        abort_unless($f && $f->path && in_array(strtolower((string) $f->extension), ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true), 404);
+        $cache = 'cache/share-previews/'.$f->id.'-'.$f->current_version.'.jpg';
+        $disk = Storage::disk('local');
+        if (! $disk->exists($cache)) {
+            [$local, $temp] = $this->local($f) ?? [null, false];
+            abort_unless($local, 404);
+            try {
+                $img = function_exists('imagecreatefromstring') && filesize($local) < 40 * 1048576 ? @imagecreatefromstring((string) file_get_contents($local)) : false;
+                if (! $img) {
+                    // Pas de GD ou format non lu : l'image d'origine
+                    return response()->file($local, ['Content-Type' => $f->mime ?: 'image/jpeg', 'Cache-Control' => 'private, max-age=86400', 'X-Robots-Tag' => 'noindex']);
+                }
+                $w = imagesx($img);
+                $h = imagesy($img);
+                $k = min(1, 480 / max($w, $h));
+                $tw = max(1, (int) round($w * $k));
+                $th = max(1, (int) round($h * $k));
+                $t = imagecreatetruecolor($tw, $th);
+                imagefill($t, 0, 0, imagecolorallocate($t, 255, 255, 255)); // fond blanc pour les PNG transparents
+                imagecopyresampled($t, $img, 0, 0, 0, 0, $tw, $th, $w, $h);
+                ob_start();
+                imagejpeg($t, null, 78);
+                $disk->put($cache, (string) ob_get_clean());
+                imagedestroy($img);
+                imagedestroy($t);
+            } finally {
+                if ($temp && is_file($local)) {
+                    @unlink($local);
+                }
+            }
+        }
+
+        return response()->file($disk->path($cache), ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=86400', 'X-Robots-Tag' => 'noindex']);
+    }
+
+    /** Plusieurs fichiers d'un dossier partagé en une archive ZIP (sélection ou tout le dossier). */
+    public function zip(Request $r, string $token)
+    {
+        [$c, $s] = $this->ctx($token);
+        abort_unless($s->active() && $this->unlocked($r, $s), 403, 'Lien expiré ou protégé.');
+        abort_unless(class_exists(\ZipArchive::class), 503, 'Archive ZIP indisponible sur ce serveur : téléchargez les fichiers un par un.');
+        $ids = array_filter(explode(',', (string) $r->query('f', '')));
+        $files = $this->files($s)->filter(fn ($x) => $x->path && (! $ids || in_array($x->id, $ids, true)))->values();
+        abort_if($files->isEmpty(), 404, 'Aucun fichier sélectionné.');
+        abort_if($files->sum('size') > 2 * 1024 * 1048576, 413, 'Sélection trop lourde (plus de 2 Go) : choisissez moins de fichiers.');
+        @set_time_limit(600);
+        $tmp = tempnam(sys_get_temp_dir(), 'shz');
+        $z = new \ZipArchive;
+        $z->open($tmp, \ZipArchive::OVERWRITE);
+        $temps = [];
+        $used = [];
+        foreach ($files as $f) {
+            $loc = $this->local($f);
+            if (! $loc) {
+                continue;
+            }
+            [$local, $temp] = $loc;
+            if ($temp) {
+                $temps[] = $local;
+            }
+            // Noms en double dans l'archive : « nom (2).ext »
+            $name = str_replace(['/', '\\'], '-', (string) $f->name);
+            $base = $name;
+            for ($i = 2; isset($used[mb_strtolower($name)]); $i++) {
+                $dot = strrpos($base, '.');
+                $name = $dot ? substr($base, 0, $dot)." ($i)".substr($base, $dot) : "$base ($i)";
+            }
+            $used[mb_strtolower($name)] = true;
+            $z->addFile($local, $name);
+            // Photos, vidéos, archives : déjà compressées, rangées telles quelles (plus rapide)
+            if (in_array(strtolower((string) $f->extension), ['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mov', 'mp3', 'zip', 'rar', '7z', 'docx', 'xlsx', 'pptx'], true)) {
+                $z->setCompressionName($name, \ZipArchive::CM_STORE);
+            }
+        }
+        $z->close();
+        foreach ($temps as $t) {
+            @unlink($t);
+        }
+        $s->forceFill(['downloads' => $s->downloads + 1, 'last_access_at' => now()])->save();
+        $folder = $s->folder_id ? Folder::find($s->folder_id) : null;
+        $label = \Illuminate\Support\Str::slug($folder->name ?? 'documents') ?: 'documents';
+
+        return response()->download($tmp, $label.'.zip', ['Content-Type' => 'application/zip', 'X-Robots-Tag' => 'noindex'])->deleteFileAfterSend();
+    }
 }

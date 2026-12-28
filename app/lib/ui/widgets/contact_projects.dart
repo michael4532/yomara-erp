@@ -552,8 +552,12 @@ class _TeamDialogState extends State<_TeamDialog> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool retried = false}) async {
+    final engine = context.read<SyncEngine>();
     try {
+      // Projet tout juste créé : il doit d'abord partir au serveur, sinon l'équipe est « introuvable »
+      if (engine.pendingCount > 0) await engine.syncNow().timeout(const Duration(seconds: 20), onTimeout: () {});
+      if (!mounted) return;
       final d = asMap(asMap(await context.read<Session>().api.get('contact-projects/${widget.project['id']}/team'))['data']);
       if (!mounted) return;
       setState(() {
@@ -563,6 +567,10 @@ class _TeamDialogState extends State<_TeamDialog> {
         _loading = false;
       });
     } catch (e) {
+      if (!retried && mounted) {
+        await engine.syncNow().timeout(const Duration(seconds: 20), onTimeout: () {}).catchError((_) {});
+        if (mounted) return _load(retried: true);
+      }
       if (mounted) setState(() => (_error = errorText(e), _loading = false));
     }
   }

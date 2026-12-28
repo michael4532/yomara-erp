@@ -10,6 +10,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/link_text.dart';
 
 const _violet = Color(0xFF5B3FD8);
 
@@ -589,7 +590,7 @@ class _SupportThreadState extends State<SupportThread> {
                             tr('${m['author']}'),
                             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: _violet),
                           ),
-                        SelectableText('${m['body']}', style: TextStyle(color: mine ? Colors.white : null, height: 1.35)),
+                        LinkText('${m['body']}', style: TextStyle(color: mine ? Colors.white : null, height: 1.35)),
                         const SizedBox(height: 2),
                         Text(at == null ? '' : DateFormat('d MMM HH:mm', 'fr').format(at), style: TextStyle(fontSize: 10.5, color: mine ? Colors.white70 : hint)),
                       ],

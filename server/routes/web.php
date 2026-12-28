@@ -255,6 +255,8 @@ Route::middleware('throttle:portal')->group(function () {
     Route::get('d/{token}', [$c, 'show']);
     Route::post('d/{token}', [$c, 'unlock'])->middleware('throttle:10,10');
     Route::get('d/{token}/telecharger/{file?}', [$c, 'download']);
+    Route::get('d/{token}/apercu/{file}', [$c, 'preview']);
+    Route::get('d/{token}/zip', [$c, 'zip'])->middleware('throttle:20,10');
 });
 
 // Documents (GED) : éditeur Word / Excel / PowerPoint en ligne
