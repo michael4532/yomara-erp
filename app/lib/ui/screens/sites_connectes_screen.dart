@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/report_charts.dart';
 import 'event_team.dart' show EvTip;
+import '../widgets/y_dropdown.dart';
 
 /// Sites connectés : n'importe quel site relié à l'ERP (script ou API) — visites, pages, provenance, formulaires.
 class SitesConnectesScreen extends StatefulWidget {
@@ -616,7 +617,7 @@ class _RoutingDialogState extends State<_RoutingDialog> {
                             Wrap(spacing: 10, runSpacing: 8, children: [
                               SizedBox(
                                 width: 210,
-                                child: DropdownButtonFormField<String?>(
+                                child: YDropdown<String?>(
                                   initialValue: stages.any((s) => s['id'] == _rows[i]['stage_id']) ? _rows[i]['stage_id'] as String? : null,
                                   isExpanded: true,
                                   decoration: InputDecoration(labelText: tr('Étape de départ'), isDense: true),
@@ -629,7 +630,7 @@ class _RoutingDialogState extends State<_RoutingDialog> {
                               ),
                               SizedBox(
                                 width: 210,
-                                child: DropdownButtonFormField<int?>(
+                                child: YDropdown<int?>(
                                   initialValue: users.any((u) => toDouble(u['id']).toInt() == toDouble(_rows[i]['owner_id']).toInt()) ? toDouble(_rows[i]['owner_id']).toInt() : null,
                                   isExpanded: true,
                                   decoration: InputDecoration(labelText: tr('Commercial assigné'), isDense: true),

@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import 'rh_screen.dart';
+import '../widgets/y_dropdown.dart';
 
 // ===========================================================================
 // Demandes des salariés (tickets) : congé, augmentation, avance, démission…
@@ -300,7 +301,7 @@ class _RequestFormState extends State<_RequestForm> {
         if (t == 'leave')
         Field(
           label: tr('Type de congé'),
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             isExpanded: true,
             initialValue: _leaveType,
             items: [for (final e in leaveTypes.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],

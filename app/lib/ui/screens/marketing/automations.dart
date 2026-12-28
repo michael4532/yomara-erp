@@ -12,6 +12,7 @@ import 'email_builder.dart';
 import 'mk_common.dart';
 import 'templates.dart';
 import '../../../i18n/i18n.dart';
+import '../../widgets/y_dropdown.dart';
 
 const stepIcons = {
   'email': Icons.mail_outline,
@@ -317,7 +318,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
               ),
               const SizedBox(height: 12),
               if (mode == 'list')
-                DropdownButtonFormField<int>(
+                YDropdown<int>(
                   initialValue: list,
                   isExpanded: true,
                   hint: Text(tr('Choisir une liste')),
@@ -325,7 +326,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
                   onChanged: (v) => set(() => list = v),
                 )
               else
-                DropdownButtonFormField<int>(
+                YDropdown<int>(
                   initialValue: segment,
                   isExpanded: true,
                   hint: Text(tr('Choisir un segment')),
@@ -588,7 +589,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         Field(label: tr('Nom du scénario'), child: TextField(controller: _name, onChanged: (_) => setState(() => _dirty = true))),
         Field(
           label: tr('Déclencheur'),
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: _triggerType,
             isExpanded: true,
             items: [for (final t in mkMap(widget.meta['triggers']).entries) DropdownMenuItem(value: t.key, child: Text(tr('${t.value}')))],
@@ -601,7 +602,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         if (_triggerType == 'list_join')
           Field(
             label: tr('Liste'),
-            child: DropdownButtonFormField<int>(
+            child: YDropdown<int>(
               key: ValueKey('tl-$_rev-$_triggerType'),
               initialValue: _lists.any((l) => l['id'] == _trigger['list_id']) ? _trigger['list_id'] as int : null,
               isExpanded: true,
@@ -613,7 +614,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         if (_triggerType == 'form')
           Field(
             label: tr('Formulaire'),
-            child: DropdownButtonFormField<int?>(
+            child: YDropdown<int?>(
               key: ValueKey('tf-$_rev-${_forms.length}'),
               initialValue: _forms.any((f) => f['id'] == _trigger['form_id']) ? _trigger['form_id'] as int : null,
               isExpanded: true,
@@ -632,7 +633,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         if (_triggerType == 'birthday')
           Field(
             label: tr('Envoyer'),
-            child: DropdownButtonFormField<int>(
+            child: YDropdown<int>(
               initialValue: ((_trigger['days_before'] as num?) ?? 0).toInt(),
               items: [
                 DropdownMenuItem(value: 0, child: Text(tr('le jour même'))),
@@ -646,7 +647,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         if (_triggerType == 'lead_ads')
           Field(
             label: tr('Origine du prospect'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _leadPlatforms.containsKey('${_trigger['platform'] ?? ''}') ? '${_trigger['platform'] ?? ''}' : '',
               items: [for (final e in _leadPlatforms.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
               onChanged: (v) => _change(() => _trigger = {..._trigger, 'platform': (v ?? '').isEmpty ? null : v}),
@@ -664,7 +665,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         if (_triggerType == 'inactive_customer')
           Field(
             label: tr('Sans achat depuis'),
-            child: DropdownButtonFormField<int>(
+            child: YDropdown<int>(
               initialValue: const [30, 60, 90, 180, 365].contains((_trigger['days'] as num?)?.toInt()) ? (_trigger['days'] as num).toInt() : 90,
               items: [for (final d in const [30, 60, 90, 180, 365]) DropdownMenuItem(value: d, child: Text(tr('$d jours')))],
               onChanged: (v) => _change(() => _trigger = {..._trigger, 'days': v}),
@@ -713,7 +714,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         'email' => [
             Field(
               label: tr('Modèle d\'e-mail'),
-              child: DropdownButtonFormField<int>(
+              child: YDropdown<int>(
                 key: ValueKey('tpl-$key-${_templates.length}'),
                 initialValue: _templates.any((t) => t['id'] == c['template_id']) ? c['template_id'] as int : null,
                 isExpanded: true,
@@ -785,7 +786,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: '${c['unit'] ?? 'days'}',
                   items: [
                     DropdownMenuItem(value: 'minutes', child: Text(tr('minute(s)'))),
@@ -801,7 +802,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         'condition' => [
             Field(
               label: tr('Si le contact…'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 key: ValueKey('chk-$key'),
                 initialValue: _conditionLabels.containsKey(c['check']) ? '${c['check']}' : null,
                 isExpanded: true,
@@ -818,7 +819,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
             if (c['check'] == 'in_list')
               Field(
                 label: tr('Liste'),
-                child: DropdownButtonFormField<int>(
+                child: YDropdown<int>(
                   initialValue: _lists.any((l) => l['id'] == c['value']) ? c['value'] as int : null,
                   isExpanded: true,
                   items: [for (final l in _lists) DropdownMenuItem(value: l['id'] as int, child: Text(tr('${l['name']}')))],
@@ -831,7 +832,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
         'add_list' || 'remove_list' => [
             Field(
               label: tr('Liste'),
-              child: DropdownButtonFormField<int>(
+              child: YDropdown<int>(
                 key: ValueKey('al-$key'),
                 initialValue: _lists.any((l) => l['id'] == c['list_id']) ? c['list_id'] as int : null,
                 isExpanded: true,

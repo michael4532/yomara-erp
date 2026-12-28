@@ -13,6 +13,7 @@ import '../../widgets/mail_html.dart';
 import '../marketing/email_builder.dart';
 import 'admin_common.dart';
 import 'admin_promo_screen.dart';
+import '../../widgets/y_dropdown.dart';
 
 /// Super admin › Communication clients : campagnes (notification dans l'application et / ou e-mail ;
 /// texte, design par blocs ou HTML ; immédiates, programmées ou récurrentes) et relances automatiques.
@@ -1130,7 +1131,7 @@ class _ComposerState extends State<_Composer> with SingleTickerProviderStateMixi
                     Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
                       SizedBox(
                         width: 200,
-                        child: DropdownButtonFormField<String>(
+                        child: YDropdown<String>(
                           initialValue: '${_recurrence['freq']}',
                           items: [for (final e in _freqLabels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                           onChanged: (v) => setState(() => _recurrence = {..._recurrence, 'freq': v}),
@@ -1139,7 +1140,7 @@ class _ComposerState extends State<_Composer> with SingleTickerProviderStateMixi
                       if (_recurrence['freq'] == 'weekly')
                         SizedBox(
                           width: 170,
-                          child: DropdownButtonFormField<int>(
+                          child: YDropdown<int>(
                             initialValue: toInt(_recurrence['weekday']).clamp(1, 7),
                             items: [for (final e in _weekdays.entries) DropdownMenuItem(value: e.key, child: Text(tr('le ${e.value}')))],
                             onChanged: (v) => setState(() => _recurrence = {..._recurrence, 'weekday': v}),
@@ -1148,7 +1149,7 @@ class _ComposerState extends State<_Composer> with SingleTickerProviderStateMixi
                       if (_recurrence['freq'] == 'monthly')
                         SizedBox(
                           width: 150,
-                          child: DropdownButtonFormField<int>(
+                          child: YDropdown<int>(
                             initialValue: toInt(_recurrence['day']).clamp(1, 28),
                             items: [for (var d = 1; d <= 28; d++) DropdownMenuItem(value: d, child: Text(tr('le $d')))],
                             onChanged: (v) => setState(() => _recurrence = {..._recurrence, 'day': v}),

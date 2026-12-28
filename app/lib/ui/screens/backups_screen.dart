@@ -14,6 +14,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 String _size(num? b) {
   final v = (b ?? 0).toDouble();
   if (v >= 1073741824) return '${(v / 1073741824).toStringAsFixed(1).replaceAll('.', ',')} Go';
@@ -221,7 +222,7 @@ class _BackupsScreenState extends State<BackupsScreen> {
               SwitchListTile(contentPadding: EdgeInsets.zero, value: s['enabled'] == true, onChanged: (v) => _save({'enabled': v}), title: Text(tr('Sauvegarde automatique chaque nuit'))),
               Row(children: [
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: YDropdown<int>(
                     initialValue: (s['hour'] as num?)?.toInt() ?? 2,
                     decoration: InputDecoration(labelText: tr('Heure')),
                     items: [for (var h = 0; h < 24; h++) DropdownMenuItem(value: h, child: Text(tr('${h.toString().padLeft(2, '0')} h 00')))],
@@ -230,7 +231,7 @@ class _BackupsScreenState extends State<BackupsScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: YDropdown<int>(
                     initialValue: (s['keep_local'] as num?)?.toInt() ?? 7,
                     decoration: InputDecoration(labelText: tr('Copies gardées sur le serveur')),
                     items: [for (final n in const [3, 7, 14, 30]) DropdownMenuItem(value: n, child: Text(tr('$n')))],
@@ -239,7 +240,7 @@ class _BackupsScreenState extends State<BackupsScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: YDropdown<int>(
                     initialValue: (s['keep_remote'] as num?)?.toInt() ?? 30,
                     decoration: InputDecoration(labelText: tr('Copies gardées dans le cloud')),
                     items: [for (final n in const [7, 14, 30, 60, 90]) DropdownMenuItem(value: n, child: Text(tr('$n')))],

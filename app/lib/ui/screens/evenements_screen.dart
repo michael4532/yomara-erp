@@ -1,4 +1,5 @@
 import 'package:yomara_erp/ui/widgets/adaptive_sheet.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,10 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+
+import '../widgets/y_dropdown.dart';
+import '../widgets/form_section.dart';
+
 const _palette = ['#1F6FEB', '#12A150', '#8E44AD', '#E8A317', '#D93025', '#0FA3B1', '#FF7A00', '#5B6B85'];
 
 Color evColor(dynamic hex, [Color fallback = YColors.blue]) {
@@ -42,12 +47,12 @@ String _n(dynamic v) {
 }
 
 Color _statusColor(String s) => switch (s) {
-      'confirmed' => YColors.success,
-      'option' => YColors.warning,
-      'cancelled' => YColors.danger,
-      'expired' => YColors.muted,
-      _ => YColors.blue,
-    };
+  'confirmed' => YColors.success,
+  'option' => YColors.warning,
+  'cancelled' => YColors.danger,
+  'expired' => YColors.muted,
+  _ => YColors.blue,
+};
 
 bool _canManage(Session s) => s.can('evenements.manage');
 
@@ -84,66 +89,77 @@ class _EvenementsScreenState extends State<EvenementsScreen> {
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     final narrow = MediaQuery.of(context).size.width < 700;
-    return Column(children: [
-      PageHeader(
-        title: tr('Événements & salons'),
-        subtitle: tr('Plan des stands, réservations des exposants, sponsors et facturation'),
-        actions: [if (_canManage(session) || session.can('evenements.lead')) FilledButton.icon(onPressed: () => editEvent(context), icon: const Icon(Icons.add), label: Text(tr('Nouvel événement')))],
-      ),
-      Expanded(
-        child: ValueListenableBuilder(
-          valueListenable: LocalDb.listen('ev_events'),
-          builder: (context, _, _) => ValueListenableBuilder(
-            valueListenable: LocalDb.listen('ev_bookings'),
-            builder: (context, _, _) {
-              final events = LocalDb.all('ev_events')..sort((a, b) => '${b['start_date']}'.compareTo('${a['start_date']}'));
-              if (events.isEmpty) {
-                return EmptyState(icon: Icons.storefront_outlined, title: tr('Aucun événement'), message: tr('Créez votre salon, dessinez le plan des stands et vendez les emplacements aux exposants.'));
-              }
-              final q = _q.toLowerCase();
-              final base = events
-                  .where((e) => q.isEmpty || '${e['name'] ?? ''} ${e['venue'] ?? ''} ${e['city'] ?? ''}'.toLowerCase().contains(q))
-                  .where((e) => _f['city'] == null || '${e['city'] ?? ''}' == _f['city'])
-                  .where((e) => _f['venue'] == null || '${e['venue'] ?? ''}' == _f['venue'])
-                  .where((e) => _period == null || _period!.contains(e['start_date']) || _period!.contains(e['end_date']))
-                  .toList();
-              final shown = base.where((e) => _status.isEmpty || '${e['status']}' == _status).toList();
-              return Column(children: [
-                FilterBar(
-                  key: ValueKey(_rk),
-                  onSearch: (v) => setState(() => _q = v),
-                  search: _q,
-                  searchHint: 'Nom, lieu, ville…',
-                  statuses: {'': 'Tous', ...evEventLabels},
-                  status: _status,
-                  onStatus: (v) => setState(() => _status = v),
-                  statusCounts: {'': base.length, for (final k in evEventLabels.keys) k: base.where((e) => '${e['status']}' == k).length},
-                  filters: [
-                    FilterSpec('city', 'Ville', filterOptions(events, 'city'), icon: Icons.location_city_outlined),
-                    FilterSpec('venue', 'Lieu', filterOptions(events, 'venue'), icon: Icons.place_outlined),
+    return Column(
+      children: [
+        PageHeader(
+          title: tr('Événements & salons'),
+          subtitle: tr('Plan des stands, réservations des exposants, sponsors et facturation'),
+          actions: [
+            if (_canManage(session) || session.can('evenements.lead')) FilledButton.icon(onPressed: () => editEvent(context), icon: const Icon(Icons.add), label: Text(tr('Nouvel événement'))),
+          ],
+        ),
+        Expanded(
+          child: ValueListenableBuilder(
+            valueListenable: LocalDb.listen('ev_events'),
+            builder: (context, _, _) => ValueListenableBuilder(
+              valueListenable: LocalDb.listen('ev_bookings'),
+              builder: (context, _, _) {
+                final events = LocalDb.all('ev_events')..sort((a, b) => '${b['start_date']}'.compareTo('${a['start_date']}'));
+                if (events.isEmpty) {
+                  return EmptyState(
+                    icon: Icons.storefront_outlined,
+                    title: tr('Aucun événement'),
+                    message: tr('Créez votre salon, dessinez le plan des stands et vendez les emplacements aux exposants.'),
+                  );
+                }
+                final q = _q.toLowerCase();
+                final base = events
+                    .where((e) => q.isEmpty || '${e['name'] ?? ''} ${e['venue'] ?? ''} ${e['city'] ?? ''}'.toLowerCase().contains(q))
+                    .where((e) => _f['city'] == null || '${e['city'] ?? ''}' == _f['city'])
+                    .where((e) => _f['venue'] == null || '${e['venue'] ?? ''}' == _f['venue'])
+                    .where((e) => _period == null || _period!.contains(e['start_date']) || _period!.contains(e['end_date']))
+                    .toList();
+                final shown = base.where((e) => _status.isEmpty || '${e['status']}' == _status).toList();
+                return Column(
+                  children: [
+                    FilterBar(
+                      key: ValueKey(_rk),
+                      onSearch: (v) => setState(() => _q = v),
+                      search: _q,
+                      searchHint: 'Nom, lieu, ville…',
+                      statuses: {'': 'Tous', ...evEventLabels},
+                      status: _status,
+                      onStatus: (v) => setState(() => _status = v),
+                      statusCounts: {'': base.length, for (final k in evEventLabels.keys) k: base.where((e) => '${e['status']}' == k).length},
+                      filters: [
+                        FilterSpec('city', 'Ville', filterOptions(events, 'city'), icon: Icons.location_city_outlined),
+                        FilterSpec('venue', 'Lieu', filterOptions(events, 'venue'), icon: Icons.place_outlined),
+                      ],
+                      values: _f,
+                      onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
+                      showPeriod: true,
+                      period: _period,
+                      onPeriod: (p) => setState(() => _period = p),
+                      count: shown.length,
+                      countLabel: 'événement',
+                      onReset: () => setState(() => (_rk++, _q = '', _status = '', _f = {}, _period = null)),
+                    ),
+                    Expanded(
+                      child: shown.isEmpty
+                          ? EmptyState(icon: Icons.filter_alt_off_outlined, title: tr('Aucun événement ne correspond aux filtres'))
+                          : ListView(
+                              padding: EdgeInsets.fromLTRB(narrow ? 16 : 24, 0, narrow ? 16 : 24, 24),
+                              children: [for (final e in shown) _EventCard(event: e, currency: '${e['currency'] ?? session.currency}')],
+                            ),
+                    ),
                   ],
-                  values: _f,
-                  onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
-                  showPeriod: true,
-                  period: _period,
-                  onPeriod: (p) => setState(() => _period = p),
-                  count: shown.length,
-                  countLabel: 'événement',
-                  onReset: () => setState(() => (_rk++, _q = '', _status = '', _f = {}, _period = null)),
-                ),
-                Expanded(
-                  child: shown.isEmpty
-                      ? EmptyState(icon: Icons.filter_alt_off_outlined, title: tr('Aucun événement ne correspond aux filtres'))
-                      : ListView(padding: EdgeInsets.fromLTRB(narrow ? 16 : 24, 0, narrow ? 16 : 24, 24), children: [
-                          for (final e in shown) _EventCard(event: e, currency: '${e['currency'] ?? session.currency}'),
-                        ]),
-                ),
-              ]);
-            },
+                );
+              },
+            ),
           ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -164,50 +180,94 @@ class _EventCard extends StatelessWidget {
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EventDetailScreen(eventId: '${event['id']}'))),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(children: [
-            Container(
-              width: 56,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(color: YColors.night, borderRadius: BorderRadius.circular(10)),
-              child: Column(children: [
-                Text(tr(dateFr(event['start_date']).substring(0, 2)), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-                Text(tr(_month(event['start_date'])), style: const TextStyle(color: YColors.yellow, fontSize: 11, fontWeight: FontWeight.w700)),
-              ]),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: Text(tr('${event['name']}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16), overflow: TextOverflow.ellipsis)),
-                  const SizedBox(width: 8),
-                  StatusChip(evEventLabels[status] ?? status, color: status == 'open' ? YColors.success : (status == 'cancelled' ? YColors.danger : YColors.muted)),
-                ]),
-                const SizedBox(height: 2),
-                Text(tr([
-                  '${dateFr(event['start_date'])}${event['end_date'] != event['start_date'] ? ' au ${dateFr(event['end_date'])}' : ''}',
-                  if (event['venue'] != null) '${event['venue']}',
-                  if (event['city'] != null) '${event['city']}',
-                ].join(' · ')), style: TextStyle(color: hint)),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    height: 8,
-                    child: Row(children: [
-                      if (st.confirmed > 0) Expanded(flex: st.confirmed, child: Container(color: YColors.success)),
-                      if (st.option > 0) Expanded(flex: st.option, child: Container(color: YColors.warning)),
-                      if (st.free > 0) Expanded(flex: st.free, child: Container(color: YColors.line)),
-                      if (st.sellable == 0) Expanded(child: Container(color: YColors.line)),
-                    ]),
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 56,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(color: YColors.night, borderRadius: BorderRadius.circular(10)),
+                child: Column(
+                  children: [
+                    Text(
+                      tr(dateFr(event['start_date']).substring(0, 2)),
+                      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      tr(_month(event['start_date'])),
+                      style: const TextStyle(color: YColors.yellow, fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(tr('${st.confirmed} confirmé(s) · ${st.option} en option · ${st.free} libre(s) sur ${st.sellable} — ${st.occupancy.toStringAsFixed(0)} % · ${money(st.revenueConfirmed, currency)} HT confirmés'),
-                    style: TextStyle(fontSize: 12.5, color: hint)),
-              ]),
-            ),
-            const Icon(Icons.chevron_right),
-          ]),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            tr('${event['name']}'),
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        StatusChip(evEventLabels[status] ?? status, color: status == 'open' ? YColors.success : (status == 'cancelled' ? YColors.danger : YColors.muted)),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tr(
+                        [
+                          '${dateFr(event['start_date'])}${event['end_date'] != event['start_date'] ? ' au ${dateFr(event['end_date'])}' : ''}',
+                          if (event['venue'] != null) '${event['venue']}',
+                          if (event['city'] != null) '${event['city']}',
+                        ].join(' · '),
+                      ),
+                      style: TextStyle(color: hint),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        height: 8,
+                        child: Row(
+                          children: [
+                            if (st.confirmed > 0)
+                              Expanded(
+                                flex: st.confirmed,
+                                child: Container(color: YColors.success),
+                              ),
+                            if (st.option > 0)
+                              Expanded(
+                                flex: st.option,
+                                child: Container(color: YColors.warning),
+                              ),
+                            if (st.free > 0)
+                              Expanded(
+                                flex: st.free,
+                                child: Container(color: YColors.line),
+                              ),
+                            if (st.sellable == 0) Expanded(child: Container(color: YColors.line)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      tr(
+                        '${st.confirmed} confirmé(s) · ${st.option} en option · ${st.free} libre(s) sur ${st.sellable} — ${st.occupancy.toStringAsFixed(0)} % · ${money(st.revenueConfirmed, currency)} HT confirmés',
+                      ),
+                      style: TextStyle(fontSize: 12.5, color: hint),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
         ),
       ),
     );
@@ -241,7 +301,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       valueListenable: LocalDb.listen('ev_events'),
       builder: (context, _, _) {
         final event = LocalDb.get('ev_events', widget.eventId);
-        if (event == null) return Scaffold(appBar: AppBar(), body: EmptyState(icon: Icons.storefront_outlined, title: tr('Événement introuvable')));
+        if (event == null)
+          return Scaffold(
+            appBar: AppBar(),
+            body: EmptyState(icon: Icons.storefront_outlined, title: tr('Événement introuvable')),
+          );
         final ticketing = session.hasModule('billetterie');
         return DefaultTabController(
           length: ticketing ? 9 : 6,
@@ -252,36 +316,47 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 if (event['public_url'] != null && event['public_enabled'] == true)
                   IconButton(tooltip: tr('Page publique de réservation'), onPressed: () => _publicLink(context, event), icon: const Icon(Icons.public)),
                 if (event['is_lead'] == true || _canManage(session))
-                  IconButton(tooltip: tr('Équipe et accès aux listes'), onPressed: () => editEventTeam(context, event), icon: Icon(event['restricted'] == true ? Icons.lock_person_outlined : Icons.groups_2_outlined)),
+                  IconButton(
+                    tooltip: tr('Équipe et accès aux listes'),
+                    onPressed: () => editEventTeam(context, event),
+                    icon: Icon(event['restricted'] == true ? Icons.lock_person_outlined : Icons.groups_2_outlined),
+                  ),
                 if (_canManageEvent(session, event)) IconButton(tooltip: tr('Réglages de l\'événement'), onPressed: () => editEvent(context, event), icon: const Icon(Icons.settings_outlined)),
               ],
-              bottom: TabBar(isScrollable: true, padding: const EdgeInsets.symmetric(horizontal: 8), tabAlignment: TabAlignment.start, tabs: [
-                Tab(icon: Icon(Icons.grid_view_rounded, size: 18), text: tr('Plan')),
-                Tab(icon: Icon(Icons.assignment_outlined, size: 18), text: tr('Réservations')),
-                Tab(icon: Icon(Icons.workspace_premium_outlined, size: 18), text: tr('Sponsors & options')),
-                Tab(icon: Icon(Icons.insights_outlined, size: 18), text: tr('Bilan')),
-                Tab(icon: Icon(Icons.event_note_outlined, size: 18), text: tr('Programme')),
-                Tab(icon: Icon(Icons.history, size: 18), text: tr('Activité')),
-                if (ticketing) Tab(icon: Icon(Icons.confirmation_number_outlined, size: 18), text: tr('Billetterie')),
-                if (ticketing) Tab(icon: Icon(Icons.how_to_reg_outlined, size: 18), text: tr('Inscriptions & avis')),
-                if (ticketing) Tab(icon: Icon(Icons.groups_outlined, size: 18), text: tr('Fréquentation')),
-              ]),
+              bottom: TabBar(
+                isScrollable: true,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(icon: Icon(Icons.grid_view_rounded, size: 18), text: tr('Plan')),
+                  Tab(icon: Icon(Icons.assignment_outlined, size: 18), text: tr('Réservations')),
+                  Tab(icon: Icon(Icons.workspace_premium_outlined, size: 18), text: tr('Sponsors & options')),
+                  Tab(icon: Icon(Icons.insights_outlined, size: 18), text: tr('Bilan')),
+                  Tab(icon: Icon(Icons.event_note_outlined, size: 18), text: tr('Programme')),
+                  Tab(icon: Icon(Icons.history, size: 18), text: tr('Activité')),
+                  if (ticketing) Tab(icon: Icon(Icons.confirmation_number_outlined, size: 18), text: tr('Billetterie')),
+                  if (ticketing) Tab(icon: Icon(Icons.how_to_reg_outlined, size: 18), text: tr('Inscriptions & avis')),
+                  if (ticketing) Tab(icon: Icon(Icons.groups_outlined, size: 18), text: tr('Fréquentation')),
+                ],
+              ),
             ),
             body: ValueListenableBuilder(
               valueListenable: LocalDb.listen('ev_spaces'),
               builder: (context, _, _) => ValueListenableBuilder(
                 valueListenable: LocalDb.listen('ev_bookings'),
-                builder: (context, _, _) => TabBarView(children: [
-                  _PlanTab(event: event),
-                  _BookingsTab(event: event),
-                  _PackagesTab(event: event),
-                  _StatsTab(event: event),
-                  EventProgramTab(event: event),
-                  EventActivityTab(event: event),
-                  if (ticketing) TicketingTab(event: event),
-                  if (ticketing) RegistrationsTab(event: event),
-                  if (ticketing) AttendanceView(eventId: '${event['id']}'),
-                ]),
+                builder: (context, _, _) => TabBarView(
+                  children: [
+                    _PlanTab(event: event),
+                    _BookingsTab(event: event),
+                    _PackagesTab(event: event),
+                    _StatsTab(event: event),
+                    EventProgramTab(event: event),
+                    EventActivityTab(event: event),
+                    if (ticketing) TicketingTab(event: event),
+                    if (ticketing) RegistrationsTab(event: event),
+                    if (ticketing) AttendanceView(eventId: '${event['id']}'),
+                  ],
+                ),
               ),
             ),
           ),
@@ -297,16 +372,31 @@ Future<void> _publicLink(BuildContext context, Map<String, dynamic> event) async
     context: context,
     builder: (c) => YAlertDialog(
       title: Text(tr('Page publique de réservation')),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SelectableText(tr(url), style: const TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 10),
-        Text(tr('Les exposants voient le plan et les stands libres, choisissent leurs emplacements et options : une option est posée à leur nom et vous êtes prévenu.'),
-            style: TextStyle(color: Theme.of(c).hintColor)),
-      ]),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(tr(url), style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Text(
+            tr('Les exposants voient le plan et les stands libres, choisissent leurs emplacements et options : une option est posée à leur nom et vous êtes prévenu.'),
+            style: TextStyle(color: Theme.of(c).hintColor),
+          ),
+        ],
+      ),
       actions: [
-        TextButton(onPressed: () => safeLaunchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent('Réservez votre stand pour ${event['name']} : $url')}'), mode: LaunchMode.externalApplication), child: Text(tr('WhatsApp'))),
-        TextButton(onPressed: () => safeLaunchUrl(Uri.parse(url), mode: LaunchMode.externalApplication), child: Text(tr('Ouvrir'))),
-        TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: url)), child: Text(tr('Copier'))),
+        TextButton(
+          onPressed: () => safeLaunchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent('Réservez votre stand pour ${event['name']} : $url')}'), mode: LaunchMode.externalApplication),
+          child: Text(tr('WhatsApp')),
+        ),
+        TextButton(
+          onPressed: () => safeLaunchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+          child: Text(tr('Ouvrir')),
+        ),
+        TextButton(
+          onPressed: () => Clipboard.setData(ClipboardData(text: url)),
+          child: Text(tr('Copier')),
+        ),
         FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Fermer'))),
       ],
     ),
@@ -331,15 +421,25 @@ class _PlanTab extends StatelessWidget {
     return EventPlanTab(
       event: event,
       onTapSpace: (s) => _spaceSheet(context, event, s),
-      legend: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        _Legend(color: Colors.white, border: YColors.muted, label: tr('Libre (${st.free})')),
-        _Legend(color: YColors.warning, label: tr('Option (${st.option})')),
-        _Legend(color: YColors.blue, label: tr('Réservé, à encaisser (${n('confirmed')})')),
-        _Legend(color: const Color(0xFF0FA3B1), label: tr('Acompte payé (${n('partial')})')),
-        _Legend(color: YColors.success, label: tr('Payé (${n('paid')})')),
-        _Legend(color: const Color(0xFFC3CAD6), label: tr('Indisponible (${st.blocked})')),
-        for (final c in cats) _Legend(color: Colors.white, border: evColor(c['color']), label: '${c['name']}${c['price'] != null ? ' · ${money(toDouble(c['price']), '${event['currency'] ?? session.currency}')}' : ''}'),
-      ]),
+      legend: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _Legend(color: Colors.white, border: YColors.muted, label: tr('Libre (${st.free})')),
+          _Legend(color: YColors.warning, label: tr('Option (${st.option})')),
+          _Legend(color: YColors.blue, label: tr('Réservé, à encaisser (${n('confirmed')})')),
+          _Legend(color: const Color(0xFF0FA3B1), label: tr('Acompte payé (${n('partial')})')),
+          _Legend(color: YColors.success, label: tr('Payé (${n('paid')})')),
+          _Legend(color: const Color(0xFFC3CAD6), label: tr('Indisponible (${st.blocked})')),
+          for (final c in cats)
+            _Legend(
+              color: Colors.white,
+              border: evColor(c['color']),
+              label: '${c['name']}${c['price'] != null ? ' · ${money(toDouble(c['price']), '${event['currency'] ?? session.currency}')}' : ''}',
+            ),
+        ],
+      ),
     );
   }
 }
@@ -352,11 +452,22 @@ class _Legend extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 14, height: 14, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3), border: Border.all(color: border ?? color, width: 2))),
-        const SizedBox(width: 6),
-        Text(tr(label), style: const TextStyle(fontSize: 13)),
-      ]);
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: border ?? color, width: 2),
+        ),
+      ),
+      const SizedBox(width: 6),
+      Text(tr(label), style: const TextStyle(fontSize: 13)),
+    ],
+  );
 }
 
 /// Plan des emplacements (grille), coloré selon l'état des réservations.
@@ -374,20 +485,28 @@ class EvPlan extends StatelessWidget {
     final spaces = evSpaces('${event['id']}');
     final occ = evOccupancy('${event['id']}');
     final catColor = {for (final c in (event['categories'] as List? ?? const [])) '${(c as Map)['name']}': evColor(c['color'])};
-    return LayoutBuilder(builder: (context, box) {
-      final cell = (box.maxWidth / cols).clamp(22.0, 56.0);
-      final w = cell * cols, h = cell * rows;
-      final plan = Container(
-        width: w,
-        height: h,
-        decoration: BoxDecoration(color: const Color(0xFFF7F9FC), borderRadius: BorderRadius.circular(12), border: Border.all(color: YColors.line)),
-        child: Stack(children: [
-          Positioned.fill(child: CustomPaint(painter: _GridPainter(cell))),
-          for (final s in spaces) _box(context, s, occ, catColor, cell),
-        ]),
-      );
-      return w > box.maxWidth ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: plan) : plan;
-    });
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cell = (box.maxWidth / cols).clamp(22.0, 56.0);
+        final w = cell * cols, h = cell * rows;
+        final plan = Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF7F9FC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: YColors.line),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(child: CustomPaint(painter: _GridPainter(cell))),
+              for (final s in spaces) _box(context, s, occ, catColor, cell),
+            ],
+          ),
+        );
+        return w > box.maxWidth ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: plan) : plan;
+      },
+    );
   }
 
   Widget _box(BuildContext context, Map<String, dynamic> s, Map<String, Map<String, dynamic>> occ, Map<String, Color> catColor, double cell) {
@@ -415,7 +534,13 @@ class EvPlan extends StatelessWidget {
           if (s['category'] != null) '${s['category']}',
           if (s['width_m'] != null && s['depth_m'] != null) '${_n(s['width_m'])} × ${_n(s['depth_m'])} m',
           if (s['area'] != null) '${_n(s['area'])} m²',
-          if (b != null) '${b['exhibitor_name'] ?? b['partner_name'] ?? ''} (${switch (st) { 'paid' => 'payé', 'partial' => 'acompte payé', 'confirmed' => 'à encaisser', _ => evBookingLabels[b['status']] }})',
+          if (b != null)
+            '${b['exhibitor_name'] ?? b['partner_name'] ?? ''} (${switch (st) {
+              'paid' => 'payé',
+              'partial' => 'acompte payé',
+              'confirmed' => 'à encaisser',
+              _ => evBookingLabels[b['status']],
+            }})',
           if (b != null && _seller(b).isNotEmpty) 'vendu par ${_seller(b)}',
         ].join(' · '),
         child: Material(
@@ -425,15 +550,31 @@ class EvPlan extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
             onTap: onTap == null ? null : () => onTap!(s),
             child: Container(
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: sel ? YColors.yellow : border, width: 2)),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: sel ? YColors.yellow : border, width: 2),
+              ),
               padding: const EdgeInsets.all(2),
               child: Center(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(tr('${s['code']}'), maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(color: sel ? Colors.white : fg, fontWeight: FontWeight.w800, fontSize: (cell * .32).clamp(9, 14))),
-                  if (b != null && bh > 46 && bw > 50)
-                    Text(tr('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'), maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: sel ? Colors.white : fg, fontSize: (cell * .24).clamp(8, 11), height: 1.1)),
-                ]),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tr('${s['code']}'),
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(color: sel ? Colors.white : fg, fontWeight: FontWeight.w800, fontSize: (cell * .32).clamp(9, 14)),
+                    ),
+                    if (b != null && bh > 46 && bw > 50)
+                      Text(
+                        tr('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'),
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: sel ? Colors.white : fg, fontSize: (cell * .24).clamp(8, 11), height: 1.1),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -476,68 +617,90 @@ Future<void> _spaceSheet(BuildContext context, Map<String, dynamic> event, Map<S
     builder: (c) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text(tr('Emplacement ${s['code']}'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            const SizedBox(width: 10),
-            StatusChip(switch (st) { 'free' => 'Libre', 'blocked' => 'Indisponible', _ => evBookingLabels[st] ?? st }, color: st == 'free' ? YColors.blue : (st == 'blocked' ? YColors.muted : _statusColor(st))),
-          ]),
-          const SizedBox(height: 6),
-          Text(tr([
-            if (s['category'] != null) '${s['category']}',
-            if (s['width_m'] != null && s['depth_m'] != null) '${_n(s['width_m'])} m × ${_n(s['depth_m'])} m',
-            if (s['area'] != null) '${_n(s['area'])} m²',
-            if (s['zone'] != null) '${s['zone']}',
-            '${money(toDouble(s['price']), cur)} HT',
-            if (s['features'] != null) '${s['features']}',
-          ].join(' · '))),
-          if (b != null) ...[
-            const Divider(height: 24),
-            Text(tr('${b['exhibitor_name'] ?? b['partner_name']}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            Text(tr('${b['number'] ?? 'En attente de synchronisation'}${b['status'] == 'option' && b['option_until'] != null ? ' · option jusqu\'au ${dateFr(b['option_until'])}' : ''}${b['contact_phone'] != null ? ' · ${b['contact_phone']}' : ''}${_seller(b).isNotEmpty ? ' · vendu par ${_seller(b)}' : ''}'),
-                style: TextStyle(color: Theme.of(c).hintColor)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(tr('Emplacement ${s['code']}'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 10),
+                StatusChip(switch (st) {
+                  'free' => 'Libre',
+                  'blocked' => 'Indisponible',
+                  _ => evBookingLabels[st] ?? st,
+                }, color: st == 'free' ? YColors.blue : (st == 'blocked' ? YColors.muted : _statusColor(st))),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr(
+                [
+                  if (s['category'] != null) '${s['category']}',
+                  if (s['width_m'] != null && s['depth_m'] != null) '${_n(s['width_m'])} m × ${_n(s['depth_m'])} m',
+                  if (s['area'] != null) '${_n(s['area'])} m²',
+                  if (s['zone'] != null) '${s['zone']}',
+                  '${money(toDouble(s['price']), cur)} HT',
+                  if (s['features'] != null) '${s['features']}',
+                ].join(' · '),
+              ),
+            ),
+            if (b != null) ...[
+              const Divider(height: 24),
+              Text(tr('${b['exhibitor_name'] ?? b['partner_name']}'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              Text(
+                tr(
+                  '${b['number'] ?? 'En attente de synchronisation'}${b['status'] == 'option' && b['option_until'] != null ? ' · option jusqu\'au ${dateFr(b['option_until'])}' : ''}${b['contact_phone'] != null ? ' · ${b['contact_phone']}' : ''}${_seller(b).isNotEmpty ? ' · vendu par ${_seller(b)}' : ''}',
+                ),
+                style: TextStyle(color: Theme.of(c).hintColor),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (b != null && b['status'] == 'confirmed' && b['payment_status'] != 'paid' && b['number'] != null && _canSell(session))
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      markBookingPaid(context, b);
+                    },
+                    icon: const Icon(Icons.payments_outlined),
+                    label: Text(tr('Marquer payé')),
+                  ),
+                if (b != null)
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      editBooking(context, event, b);
+                    },
+                    icon: const Icon(Icons.open_in_new),
+                    label: Text(tr('Ouvrir la réservation')),
+                  )
+                else if (st == 'free' && _canSell(session) && event['status'] != 'closed' && event['status'] != 'done' && event['status'] != 'cancelled')
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      editBooking(context, event, null, preselect: '${s['id']}');
+                    },
+                    icon: const Icon(Icons.add_shopping_cart),
+                    label: Text(tr('Réserver cet emplacement')),
+                  ),
+                if (_canManageEvent(session, event))
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      final halls = evHalls(event);
+                      openPlanEditor(context, event, hall: math.max(0, halls.indexWhere((h) => h.id == s['hall_id'])));
+                    },
+                    icon: const Icon(Icons.edit_location_alt_outlined),
+                    label: Text(tr('Modifier sur le plan')),
+                  ),
+              ],
+            ),
           ],
-          const SizedBox(height: 16),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            if (b != null && b['status'] == 'confirmed' && b['payment_status'] != 'paid' && b['number'] != null && _canSell(session))
-              FilledButton.tonalIcon(
-                onPressed: () {
-                  Navigator.pop(c);
-                  markBookingPaid(context, b);
-                },
-                icon: const Icon(Icons.payments_outlined),
-                label: Text(tr('Marquer payé')),
-              ),
-            if (b != null)
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(c);
-                  editBooking(context, event, b);
-                },
-                icon: const Icon(Icons.open_in_new),
-                label: Text(tr('Ouvrir la réservation')),
-              )
-            else if (st == 'free' && _canSell(session) && event['status'] != 'closed' && event['status'] != 'done' && event['status'] != 'cancelled')
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(c);
-                  editBooking(context, event, null, preselect: '${s['id']}');
-                },
-                icon: const Icon(Icons.add_shopping_cart),
-                label: Text(tr('Réserver cet emplacement')),
-              ),
-            if (_canManageEvent(session, event))
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(c);
-                  final halls = evHalls(event);
-                  openPlanEditor(context, event, hall: math.max(0, halls.indexWhere((h) => h.id == s['hall_id'])));
-                },
-                icon: const Icon(Icons.edit_location_alt_outlined),
-                label: Text(tr('Modifier sur le plan')),
-              ),
-          ]),
-        ]),
+        ),
       ),
     ),
   );
@@ -575,84 +738,111 @@ class _BookingsTabState extends State<_BookingsTab> {
         .where((b) => _f['checkin'] == null || (b['checked_in_at'] != null) == (_f['checkin'] == 'yes'))
         .where((b) => _f['partner'] == null || '${b['partner_id'] ?? ''}' == _f['partner'])
         .where((b) => _f['list'] == null || '${b['category'] ?? 'exposant'}' == _f['list'])
-        .where((b) => _f['space'] == null || (_f['space'] == 'on' ? b['space_enabled'] == true : _f['space'] == 'msg' ? toDouble(b['unread_messages']) > 0 : b['space_enabled'] != true))
+        .where(
+          (b) =>
+              _f['space'] == null ||
+              (_f['space'] == 'on'
+                  ? b['space_enabled'] == true
+                  : _f['space'] == 'msg'
+                  ? toDouble(b['unread_messages']) > 0
+                  : b['space_enabled'] != true),
+        )
         .where((b) => _period == null || _period!.contains(b['created_at']))
         .toList();
     final rows = base.where((b) => _st(b, _status)).toList();
     const stLabels = {'': 'En cours', 'option': 'Options', 'confirmed': 'Confirmées', 'expired': 'Expirées', 'cancelled': 'Annulées', 'all': 'Toutes'};
     final narrow = MediaQuery.of(context).size.width < 700;
     String codes(Map<String, dynamic> b) => [for (final id in (b['space_ids'] as List? ?? const [])) LocalDb.get('ev_spaces', '$id')?['code'] ?? '?'].join(', ');
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: FilterBar(
-          key: ValueKey(_rk),
-          padding: EdgeInsets.fromLTRB(narrow ? 12 : 20, 0, narrow ? 12 : 20, 8),
-          onSearch: (v) => setState(() => _q = v.toLowerCase()),
-          search: _q,
-          searchHint: 'Exposant, n° de réservation…',
-          statuses: stLabels,
-          status: _status,
-          onStatus: (v) => setState(() => _status = v),
-          statusCounts: {for (final k in stLabels.keys) k: base.where((b) => _st(b, k)).length},
-          filters: [
-            const FilterSpec('pay', 'Paiement', {'paid': 'Payée', 'partial': 'Acompte payé', 'unpaid': 'À encaisser', 'none': 'Sans facture'}, icon: Icons.payments_outlined),
-            const FilterSpec('checkin', 'Accueil', {'yes': 'Accueilli', 'no': 'Non accueilli'}, icon: Icons.how_to_reg_outlined),
-            FilterSpec('partner', 'Client', filterOptions(all, 'partner_id', label: (b) => '${b['partner_name'] ?? b['exhibitor_name'] ?? ''}'), icon: Icons.person_outline),
-            FilterSpec('list', 'Liste', evLists, icon: Icons.category_outlined),
-            const FilterSpec('space', 'Espace exposant', {'on': 'Actif', 'off': 'Fermé', 'msg': 'Messages non lus'}, icon: Icons.storefront_outlined),
-          ],
-          values: _f,
-          onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
-          showPeriod: true,
-          period: _period,
-          onPeriod: (p) => setState(() => _period = p),
-          count: rows.length,
-          countLabel: 'réservation',
-          onReset: () => setState(() => (_rk++, _q = '', _status = '', _f = {}, _period = null)),
-          trailing: [
-            if (_canSell(session)) FilledButton.icon(onPressed: () => editBooking(context, widget.event, null), icon: const Icon(Icons.add), label: Text(tr('Réservation'))),
-          ],
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: FilterBar(
+            key: ValueKey(_rk),
+            padding: EdgeInsets.fromLTRB(narrow ? 12 : 20, 0, narrow ? 12 : 20, 8),
+            onSearch: (v) => setState(() => _q = v.toLowerCase()),
+            search: _q,
+            searchHint: 'Exposant, n° de réservation…',
+            statuses: stLabels,
+            status: _status,
+            onStatus: (v) => setState(() => _status = v),
+            statusCounts: {for (final k in stLabels.keys) k: base.where((b) => _st(b, k)).length},
+            filters: [
+              const FilterSpec('pay', 'Paiement', {'paid': 'Payée', 'partial': 'Acompte payé', 'unpaid': 'À encaisser', 'none': 'Sans facture'}, icon: Icons.payments_outlined),
+              const FilterSpec('checkin', 'Accueil', {'yes': 'Accueilli', 'no': 'Non accueilli'}, icon: Icons.how_to_reg_outlined),
+              FilterSpec('partner', 'Client', filterOptions(all, 'partner_id', label: (b) => '${b['partner_name'] ?? b['exhibitor_name'] ?? ''}'), icon: Icons.person_outline),
+              FilterSpec('list', 'Liste', evLists, icon: Icons.category_outlined),
+              const FilterSpec('space', 'Espace exposant', {'on': 'Actif', 'off': 'Fermé', 'msg': 'Messages non lus'}, icon: Icons.storefront_outlined),
+            ],
+            values: _f,
+            onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
+            showPeriod: true,
+            period: _period,
+            onPeriod: (p) => setState(() => _period = p),
+            count: rows.length,
+            countLabel: 'réservation',
+            onReset: () => setState(() => (_rk++, _q = '', _status = '', _f = {}, _period = null)),
+            trailing: [if (_canSell(session)) FilledButton.icon(onPressed: () => editBooking(context, widget.event, null), icon: const Icon(Icons.add), label: Text(tr('Réservation')))],
+          ),
         ),
-      ),
-      Expanded(
-        child: rows.isEmpty
-            ? EmptyState(icon: Icons.assignment_outlined, title: tr('Aucune réservation'))
-            : ResponsiveList<Map<String, dynamic>>(
-                items: rows,
-                columns: const ['Réservation', 'Exposant', 'Emplacements', 'Total TTC', 'Paiement', 'Espace', 'Statut'],
-                onTap: (b) => editBooking(context, widget.event, b),
-                cells: (b) => [
-                  Text(tr('${b['number'] ?? '…'}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Row(children: [
-                    InitialsAvatar('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text(tr('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'), overflow: TextOverflow.ellipsis),
-                        Text(tr('${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''}${_seller(b).isNotEmpty ? ' · ${_seller(b)}' : ''}'), style: TextStyle(fontSize: 11.5, color: evListColor('${b['category'] ?? 'exposant'}'), fontWeight: FontWeight.w700)),
-                      ]),
+        Expanded(
+          child: rows.isEmpty
+              ? EmptyState(icon: Icons.assignment_outlined, title: tr('Aucune réservation'))
+              : ResponsiveList<Map<String, dynamic>>(
+                  items: rows,
+                  columns: const ['Réservation', 'Exposant', 'Emplacements', 'Total TTC', 'Paiement', 'Espace', 'Statut'],
+                  onTap: (b) => editBooking(context, widget.event, b),
+                  cells: (b) => [
+                    Text(tr('${b['number'] ?? '…'}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Row(
+                      children: [
+                        InitialsAvatar('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(tr('${b['exhibitor_name'] ?? b['partner_name'] ?? ''}'), overflow: TextOverflow.ellipsis),
+                              Text(
+                                tr('${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''}${_seller(b).isNotEmpty ? ' · ${_seller(b)}' : ''}'),
+                                style: TextStyle(fontSize: 11.5, color: evListColor('${b['category'] ?? 'exposant'}'), fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ]),
-                  Text(tr(codes(b).isEmpty ? '—' : codes(b)), overflow: TextOverflow.ellipsis),
-                  Text(tr(money(evAmounts(b, widget.event).total, cur))),
-                  _payChip(b),
-                  _spaceChip(b),
-                  _statusChipFor(b),
-                ],
-                mobileTile: (b) => Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(tr('${b['exhibitor_name'] ?? b['partner_name']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(tr('${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''} · ${b['number'] ?? '…'} · ${codes(b)} · ${money(evAmounts(b, widget.event).total, cur)}${_seller(b).isNotEmpty ? ' · ${_seller(b)}' : ''}'), style: TextStyle(color: Theme.of(context).hintColor)),
-                    ]),
+                    Text(tr(codes(b).isEmpty ? '—' : codes(b)), overflow: TextOverflow.ellipsis),
+                    Text(tr(money(evAmounts(b, widget.event).total, cur))),
+                    _payChip(b),
+                    _spaceChip(b),
+                    _statusChipFor(b),
+                  ],
+                  mobileTile: (b) => Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(tr('${b['exhibitor_name'] ?? b['partner_name']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              tr(
+                                '${evListSingular['${b['category'] ?? 'exposant'}'] ?? ''} · ${b['number'] ?? '…'} · ${codes(b)} · ${money(evAmounts(b, widget.event).total, cur)}${_seller(b).isNotEmpty ? ' · ${_seller(b)}' : ''}',
+                              ),
+                              style: TextStyle(color: Theme.of(context).hintColor),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (toDouble(b['unread_messages']) > 0) Padding(padding: const EdgeInsets.only(right: 6), child: _spaceChip(b)),
+                      _statusChipFor(b),
+                    ],
                   ),
-                  if (toDouble(b['unread_messages']) > 0) Padding(padding: const EdgeInsets.only(right: 6), child: _spaceChip(b)),
-                  _statusChipFor(b),
-                ]),
-              ),
-      ),
-    ]);
+                ),
+        ),
+      ],
+    );
   }
 }
 
@@ -669,16 +859,20 @@ Widget _spaceChip(Map<String, dynamic> b) {
   if (b['space_enabled'] != true) return const Text('—');
   return Tooltip(
     message: trn(b['space_last_login_at'] != null ? 'Dernière connexion ${evAgo(b['space_last_login_at'])}' : 'Pas encore connecté'),
-    child: StatusChip(tr(b['space_last_login_at'] != null ? 'Vu ${evAgo(b['space_last_login_at'])}' : 'Actif'), color: b['space_last_login_at'] != null ? YColors.success : YColors.blue, icon: Icons.storefront_outlined),
+    child: StatusChip(
+      tr(b['space_last_login_at'] != null ? 'Vu ${evAgo(b['space_last_login_at'])}' : 'Actif'),
+      color: b['space_last_login_at'] != null ? YColors.success : YColors.blue,
+      icon: Icons.storefront_outlined,
+    ),
   );
 }
 
 Widget _payChip(Map<String, dynamic> b) => switch ('${b['payment_status'] ?? 'none'}') {
-      'paid' => StatusChip(tr('Payée'), color: YColors.success),
-      'partial' => StatusChip(tr('Acompte payé'), color: YColors.blue),
-      'unpaid' => StatusChip(tr('À encaisser'), color: YColors.danger),
-      _ => const Text('—'),
-    };
+  'paid' => StatusChip(tr('Payée'), color: YColors.success),
+  'partial' => StatusChip(tr('Acompte payé'), color: YColors.blue),
+  'unpaid' => StatusChip(tr('À encaisser'), color: YColors.danger),
+  _ => const Text('—'),
+};
 
 // ---------------------------------------------------------------- Offres
 
@@ -715,52 +909,73 @@ class _PackagesTabState extends State<_PackagesTab> {
             .toList();
         bool kindOf(Map<String, dynamic> p, String k) => k.isEmpty || (k == 'option' ? !{'sponsor', 'partner'}.contains(p['kind']) : p['kind'] == k);
         final pkgs = base.where((p) => kindOf(p, _status)).toList();
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          FilterBar(
-            key: ValueKey(_rk),
-            padding: const EdgeInsets.only(bottom: 12),
-            onSearch: (v) => setState(() => _q = v),
-            search: _q,
-            searchHint: 'Nom de l\'offre, avantage…',
-            statuses: const {'': 'Toutes', 'sponsor': 'Packs sponsors', 'partner': 'Partenariats', 'option': 'Options'},
-            status: _status,
-            onStatus: (v) => setState(() => _status = v),
-            statusCounts: {for (final k in ['', 'sponsor', 'partner', 'option']) k: base.where((p) => kindOf(p, k)).length},
-            filters: const [
-              FilterSpec('active', 'État', {'yes': 'Active', 'no': 'Désactivée'}, icon: Icons.toggle_on_outlined),
-              FilterSpec('online', 'En ligne', {'yes': 'Proposée en ligne', 'no': 'Non proposée en ligne'}, icon: Icons.public),
-            ],
-            values: _f,
-            onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
-            count: pkgs.length,
-            countLabel: 'offre',
-            onReset: () => setState(() => (_rk++, _q = '', _status = '', _f = {})),
-          ),
-          Row(children: [
-            Expanded(child: Text(tr('Packs sponsors, partenariats et options vendus avec ou sans stand. La quantité est le nombre de places visées : elle donne le chiffre d\'affaires attendu et les places restantes (onglet Bilan).'), style: TextStyle(color: Theme.of(context).hintColor))),
-            if (_canManageEvent(session, event)) FilledButton.icon(onPressed: () => editPackage(context, event), icon: const Icon(Icons.add), label: Text(tr('Offre'))),
-          ]),
-          const SizedBox(height: 12),
-          if (pkgs.isEmpty) EmptyState(icon: Icons.workspace_premium_outlined, title: tr(allPkgs.isEmpty ? 'Aucune offre' : 'Aucune offre ne correspond aux filtres')),
-          for (final p in pkgs)
-            Card(
-              child: ListTile(
-                onTap: _canManageEvent(session, event) ? () => editPackage(context, event, p) : null,
-                leading: CircleAvatar(
-                  backgroundColor: _pkgColor(p).withValues(alpha: .16),
-                  child: Icon(_pkgIcon(p), color: _pkgColor(p)),
-                ),
-                title: Text(tr('${p['name']}'), style: TextStyle(fontWeight: FontWeight.w700, color: p['active'] == false ? Colors.grey : null)),
-                subtitle: Text(tr([
-                  if ((p['benefits'] as List?)?.isNotEmpty == true) (p['benefits'] as List).join(' · '),
-                  p['quantity'] == null ? '${evPackageSold(p)} vendu(s)' : '${evPackageSold(p)} / ${p['quantity']} vendu(s)',
-                  if (p['online'] == false) 'non proposé en ligne',
-                ].join('\n'))),
-                isThreeLine: (p['benefits'] as List?)?.isNotEmpty == true,
-                trailing: Text(tr(money(toDouble(p['price']), cur)), style: const TextStyle(fontWeight: FontWeight.w700)),
-              ),
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            FilterBar(
+              key: ValueKey(_rk),
+              padding: const EdgeInsets.only(bottom: 12),
+              onSearch: (v) => setState(() => _q = v),
+              search: _q,
+              searchHint: 'Nom de l\'offre, avantage…',
+              statuses: const {'': 'Toutes', 'sponsor': 'Packs sponsors', 'partner': 'Partenariats', 'option': 'Options'},
+              status: _status,
+              onStatus: (v) => setState(() => _status = v),
+              statusCounts: {
+                for (final k in ['', 'sponsor', 'partner', 'option']) k: base.where((p) => kindOf(p, k)).length,
+              },
+              filters: const [
+                FilterSpec('active', 'État', {'yes': 'Active', 'no': 'Désactivée'}, icon: Icons.toggle_on_outlined),
+                FilterSpec('online', 'En ligne', {'yes': 'Proposée en ligne', 'no': 'Non proposée en ligne'}, icon: Icons.public),
+              ],
+              values: _f,
+              onFilter: (k, v) => setState(() => _f = {..._f, k: v}),
+              count: pkgs.length,
+              countLabel: 'offre',
+              onReset: () => setState(() => (_rk++, _q = '', _status = '', _f = {})),
             ),
-        ]);
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr(
+                      'Packs sponsors, partenariats et options vendus avec ou sans stand. La quantité est le nombre de places visées : elle donne le chiffre d\'affaires attendu et les places restantes (onglet Bilan).',
+                    ),
+                    style: TextStyle(color: Theme.of(context).hintColor),
+                  ),
+                ),
+                if (_canManageEvent(session, event)) FilledButton.icon(onPressed: () => editPackage(context, event), icon: const Icon(Icons.add), label: Text(tr('Offre'))),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (pkgs.isEmpty) EmptyState(icon: Icons.workspace_premium_outlined, title: tr(allPkgs.isEmpty ? 'Aucune offre' : 'Aucune offre ne correspond aux filtres')),
+            for (final p in pkgs)
+              Card(
+                child: ListTile(
+                  onTap: _canManageEvent(session, event) ? () => editPackage(context, event, p) : null,
+                  leading: CircleAvatar(
+                    backgroundColor: _pkgColor(p).withValues(alpha: .16),
+                    child: Icon(_pkgIcon(p), color: _pkgColor(p)),
+                  ),
+                  title: Text(
+                    tr('${p['name']}'),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: p['active'] == false ? Colors.grey : null),
+                  ),
+                  subtitle: Text(
+                    tr(
+                      [
+                        if ((p['benefits'] as List?)?.isNotEmpty == true) (p['benefits'] as List).join(' · '),
+                        p['quantity'] == null ? '${evPackageSold(p)} vendu(s)' : '${evPackageSold(p)} / ${p['quantity']} vendu(s)',
+                        if (p['online'] == false) 'non proposé en ligne',
+                      ].join('\n'),
+                    ),
+                  ),
+                  isThreeLine: (p['benefits'] as List?)?.isNotEmpty == true,
+                  trailing: Text(tr(money(toDouble(p['price']), cur)), style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+          ],
+        );
       },
     );
   }
@@ -783,9 +998,14 @@ class _StatsTabState extends State<_StatsTab> {
   @override
   void initState() {
     super.initState();
-    context.read<Session>().api.get('evenements/events/${widget.event['id']}/stats').then((r) {
-      if (mounted) setState(() => _remote = asMap(r['data']));
-    }).catchError((_) {});
+    context
+        .read<Session>()
+        .api
+        .get('evenements/events/${widget.event['id']}/stats')
+        .then((r) {
+          if (mounted) setState(() => _remote = asMap(r['data']));
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -794,40 +1014,58 @@ class _StatsTabState extends State<_StatsTab> {
     final cur = '${widget.event['currency'] ?? session.currency}';
     final st = evStats(widget.event);
     final r = _remote;
-    Widget kpi(String label, String value, IconData icon, Color color) => KpiBox(width: 230, child: StatTile(label: label, value: value, icon: icon, color: color));
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      EventGoalsCard(goals: evGoals([widget.event]), currency: cur),
-      const SizedBox(height: 16),
-      KpiWrap(children: [
-        kpi('Remplissage', '${st.occupancy.toStringAsFixed(1)} %', Icons.grid_view_rounded, YColors.blue),
-        kpi('Surface réservée', '${_n(st.areaTaken.round())} / ${_n(st.area.round())} m²', Icons.square_foot, YColors.night),
-        kpi('Confirmé (HT)', money(st.revenueConfirmed, cur), Icons.verified_outlined, YColors.success),
-        kpi('En option (HT)', money(st.revenueOptions, cur), Icons.hourglass_top, YColors.warning),
-        if (r != null) ...[
-          kpi('Facturé (TTC)', money(toDouble(r['invoiced']), cur), Icons.receipt_long_outlined, YColors.blue),
-          kpi('Encaissé', money(toDouble(r['paid']), cur), Icons.payments_outlined, YColors.success),
-          kpi('Exposants accueillis', '${r['checked_in']} / ${r['exhibitors']}', Icons.how_to_reg, YColors.night),
-        ],
-      ]),
-      if (r != null) ...[
+    Widget kpi(String label, String value, IconData icon, Color color) => KpiBox(
+      width: 230,
+      child: StatTile(label: label, value: value, icon: icon, color: color),
+    );
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        EventGoalsCard(goals: evGoals([widget.event]), currency: cur),
         const SizedBox(height: 16),
-        SectionCard(
-          title: tr('Par catégorie d\'emplacement'),
-          child: Column(children: [
-            for (final c in (r['by_category'] as List? ?? const []))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(children: [
-                  Expanded(flex: 3, child: Text(tr('${c['category']}'), style: const TextStyle(fontWeight: FontWeight.w600))),
-                  Expanded(flex: 4, child: Text(tr('${c['confirmed']} confirmé(s) · ${c['option']} option(s) · ${c['free']} libre(s) / ${c['total']}'))),
-                  Text(tr(money(toDouble(c['revenue']), cur))),
-                ]),
-              ),
-          ]),
+        KpiWrap(
+          children: [
+            kpi('Remplissage', '${st.occupancy.toStringAsFixed(1)} %', Icons.grid_view_rounded, YColors.blue),
+            kpi('Surface réservée', '${_n(st.areaTaken.round())} / ${_n(st.area.round())} m²', Icons.square_foot, YColors.night),
+            kpi('Confirmé (HT)', money(st.revenueConfirmed, cur), Icons.verified_outlined, YColors.success),
+            kpi('En option (HT)', money(st.revenueOptions, cur), Icons.hourglass_top, YColors.warning),
+            if (r != null) ...[
+              kpi('Facturé (TTC)', money(toDouble(r['invoiced']), cur), Icons.receipt_long_outlined, YColors.blue),
+              kpi('Encaissé', money(toDouble(r['paid']), cur), Icons.payments_outlined, YColors.success),
+              kpi('Exposants accueillis', '${r['checked_in']} / ${r['exhibitors']}', Icons.how_to_reg, YColors.night),
+            ],
+          ],
         ),
-      ] else
-        Padding(padding: const EdgeInsets.only(top: 12), child: Text(tr('Facturation et encaissements : disponibles en ligne.'), style: TextStyle(color: Theme.of(context).hintColor))),
-    ]);
+        if (r != null) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: tr('Par catégorie d\'emplacement'),
+            child: Column(
+              children: [
+                for (final c in (r['by_category'] as List? ?? const []))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Text(tr('${c['category']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ),
+                        Expanded(flex: 4, child: Text(tr('${c['confirmed']} confirmé(s) · ${c['option']} option(s) · ${c['free']} libre(s) / ${c['total']}'))),
+                        Text(tr(money(toDouble(c['revenue']), cur))),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(tr('Facturation et encaissements : disponibles en ligne.'), style: TextStyle(color: Theme.of(context).hintColor)),
+          ),
+      ],
+    );
   }
 }
 
@@ -835,8 +1073,12 @@ class _StatsTabState extends State<_StatsTab> {
 // Formulaires
 // ======================================================================
 
-Future<void> editEvent(BuildContext context, [Map<String, dynamic>? event]) =>
-    showFormDialog(context, title: event == null ? 'Nouvel événement' : 'Réglages de l\'événement', maxWidth: 720, builder: (_) => _EventForm(event: event));
+Future<void> editEvent(BuildContext context, [Map<String, dynamic>? event]) => showFormDialog(
+  context,
+  title: event == null ? 'Nouvel événement' : 'Réglages de l\'événement',
+  maxWidth: 720,
+  builder: (_) => _EventForm(event: event),
+);
 
 class _EventForm extends StatefulWidget {
   const _EventForm({this.event});
@@ -865,7 +1107,12 @@ class _EventFormState extends State<_EventForm> {
   late final List<Map<String, dynamic>> _cats = [for (final c in (e['categories'] as List? ?? const [])) asMap(c)];
 
   Future<void> _date(bool start) async {
-    final d = await pickDate(context, initialDate: DateTime.tryParse((start ? _start : _end) ?? _start ?? '') ?? DateTime.now().add(const Duration(days: 30)), firstDate: DateTime(2020), lastDate: DateTime(2100));
+    final d = await pickDate(
+      context,
+      initialDate: DateTime.tryParse((start ? _start : _end) ?? _start ?? '') ?? DateTime.now().add(const Duration(days: 30)),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
     if (d != null) setState(() => start ? (_start = isoDate(d), _end ??= isoDate(d)) : _end = isoDate(d));
   }
 
@@ -890,7 +1137,10 @@ class _EventFormState extends State<_EventForm> {
       'public_enabled': _public,
       if (context.read<Session>().hasModule('billetterie')) ...{'ticketing_enabled': _ticketing, 'capacity': _capacity.text.trim().isEmpty ? null : toDouble(_capacity.text).toInt()},
       'online_deposit': _onlineDeposit,
-      'categories': [for (final c in _cats) if ('${c['name'] ?? ''}'.trim().isNotEmpty) c],
+      'categories': [
+        for (final c in _cats)
+          if ('${c['name'] ?? ''}'.trim().isNotEmpty) c,
+      ],
     });
     if (!mounted) return;
     Navigator.pop(context);
@@ -900,139 +1150,319 @@ class _EventFormState extends State<_EventForm> {
   @override
   Widget build(BuildContext context) {
     final numFmt = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
-    Widget num(String k, String label, {String? suffix}) => Expanded(child: Field(label: label, child: TextField(controller: _c[k], inputFormatters: numFmt, keyboardType: TextInputType.number, decoration: InputDecoration(suffixText: trn(suffix)))));
-    return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
-      Field(label: tr('Nom'), child: TextField(controller: _c['name'], autofocus: widget.event == null, decoration: InputDecoration(hintText: tr('Salon de l\'élevage 2027, Foire de Bouaké…')))),
-      if (contactProjects().isNotEmpty || context.read<Session>().can('core.contacts.projects') || !context.read<Session>().can('evenements.manage'))
-        Field(
-          label: tr('Projet'),
-          child: DropdownButtonFormField<String?>(
-            initialValue: _project,
-            isExpanded: true,
-            items: [
-              DropdownMenuItem(value: null, child: Text(tr('Aucun'))),
-              for (final p in contactProjects(activeOnly: false))
-                // Chef de projet sans le droit général : seulement ses projets en cours
-                if (context.read<Session>().can('evenements.manage') || p['id'] == _project || (p['active'] != false && canManageProject(context, '${p['id']}')))
-                  DropdownMenuItem(value: '${p['id']}', child: Row(children: [CircleAvatar(radius: 5, backgroundColor: projectColor(p)), const SizedBox(width: 8), Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))])),
-              if (context.read<Session>().can('core.contacts.projects')) DropdownMenuItem(value: '_new', child: Text(tr('Nouveau projet du nom de l\'événement'))),
-            ],
-            onChanged: (v) => setState(() => _project = v),
-            decoration: InputDecoration(helperText: tr('Exposants, sponsors et ventes de l\'événement sont rangés dans ce projet : son équipe suit ses contacts et son chiffre d\'affaires.'), helperMaxLines: 2),
-          ),
+    Widget num(String k, String label, {String? suffix}) => Expanded(
+      child: Field(
+        label: label,
+        child: TextField(
+          controller: _c[k],
+          inputFormatters: numFmt,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(suffixText: trn(suffix)),
         ),
-      Row(children: [
-        Expanded(child: Field(label: tr('Lieu'), child: TextField(controller: _c['venue']))),
-        const SizedBox(width: 12),
-        Expanded(child: Field(label: tr('Ville'), child: TextField(controller: _c['city']))),
-      ]),
-      Row(children: [
-        Expanded(child: Field(label: tr('Début'), child: OutlinedButton(onPressed: () => _date(true), child: Text(tr(_start == null ? 'Choisir' : dateFr(_start)))))),
-        const SizedBox(width: 12),
-        Expanded(child: Field(label: tr('Fin'), child: OutlinedButton(onPressed: () => _date(false), child: Text(tr(_end == null ? 'Choisir' : dateFr(_end)))))),
-        const SizedBox(width: 12),
+      ),
+    );
+    return Column(
+      children: [
         Expanded(
-          child: Field(
-            label: tr('État'),
-            child: DropdownButtonFormField<String>(
-              initialValue: _status,
-              isExpanded: true,
-              items: [for (final s in evEventLabels.entries) DropdownMenuItem(value: s.key, child: Text(tr(s.value)))],
-              onChanged: (v) => setState(() => _status = v!),
-            ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+            children: [
+              FormSection(
+                icon: Icons.event_outlined,
+                title: 'L\'événement',
+                subtitle: 'Nom, projet, lieu et dates',
+                children: [
+                  Field(
+                    label: tr('Nom'),
+                    child: TextField(
+                      controller: _c['name'],
+                      autofocus: widget.event == null,
+                      decoration: InputDecoration(prefixIcon: const Icon(Icons.celebration_outlined, size: 19), hintText: tr('Salon de l\'élevage 2027, Parlons Élevage – Saison 2027…')),
+                    ),
+                  ),
+                  if (contactProjects().isNotEmpty || context.read<Session>().can('core.contacts.projects') || !context.read<Session>().can('evenements.manage'))
+                    Field(
+                      label: tr('Projet'),
+                      child: YDropdown<String?>(
+                        initialValue: _project,
+                        isExpanded: true,
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(tr('Aucun'))),
+                          for (final p in contactProjects(activeOnly: false))
+                            // Chef de projet sans le droit général : seulement ses projets en cours
+                            if (context.read<Session>().can('evenements.manage') || p['id'] == _project || (p['active'] != false && canManageProject(context, '${p['id']}')))
+                              DropdownMenuItem(
+                                value: '${p['id']}',
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(radius: 5, backgroundColor: projectColor(p)),
+                                    const SizedBox(width: 8),
+                                    Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis)),
+                                  ],
+                                ),
+                              ),
+                          if (context.read<Session>().can('core.contacts.projects')) DropdownMenuItem(value: '_new', child: Text(tr('Nouveau projet du nom de l\'événement'))),
+                        ],
+                        onChanged: (v) => setState(() => _project = v),
+                        decoration: InputDecoration(
+                          helperText: tr('Exposants, sponsors et ventes de l\'événement sont rangés dans ce projet : son équipe suit ses contacts et son chiffre d\'affaires.'),
+                          helperMaxLines: 2,
+                        ),
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Field(
+                          label: tr('Lieu'),
+                          child: TextField(
+                            controller: _c['venue'],
+                            decoration: const InputDecoration(prefixIcon: Icon(Icons.place_outlined, size: 19)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Field(
+                          label: tr('Ville'),
+                          child: TextField(
+                            controller: _c['city'],
+                            decoration: const InputDecoration(prefixIcon: Icon(Icons.location_city_outlined, size: 19)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Field(
+                          label: tr('Début'),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _date(true),
+                            icon: const Icon(Icons.calendar_today_outlined, size: 17),
+                            label: Text(tr(_start == null ? 'Choisir' : dateFr(_start))),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Field(
+                          label: tr('Fin'),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _date(false),
+                            icon: const Icon(Icons.event_available_outlined, size: 17),
+                            label: Text(tr(_end == null ? 'Choisir' : dateFr(_end))),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Field(
+                          label: tr('État'),
+                          child: YDropdown<String>(
+                            initialValue: _status,
+                            isExpanded: true,
+                            items: [for (final s in evEventLabels.entries) DropdownMenuItem(value: s.key, child: Text(tr(s.value)))],
+                            onChanged: (v) => setState(() => _status = v!),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              FormSection(
+                icon: Icons.request_quote_outlined,
+                title: 'Plan et facturation',
+                subtitle: 'Taille du plan, TVA, acompte et options',
+                color: const Color(0xFFB45309),
+                children: [
+                  Row(
+                    children: [
+                      num('plan_cols', 'Plan : largeur (m)'),
+                      const SizedBox(width: 12),
+                      num('plan_rows', 'Plan : hauteur (m)'),
+                      const SizedBox(width: 12),
+                      num('tax_rate', 'TVA', suffix: '%'),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      num('deposit_percent', 'Acompte à la confirmation', suffix: '%'),
+                      const SizedBox(width: 12),
+                      num('balance_days', 'Solde facturé (jours avant)'),
+                      const SizedBox(width: 12),
+                      num('option_days', 'Durée d\'une option (jours)'),
+                    ],
+                  ),
+                ],
+              ),
+              FormSection(
+                icon: Icons.grid_view_rounded,
+                title: 'Catégories de stands',
+                subtitle: 'Prix et surface par défaut, couleur sur le plan',
+                color: const Color(0xFF0E7490),
+                children: [
+                  for (var i = 0; i < _cats.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          PopupMenuButton<String>(
+                            tooltip: tr('Couleur'),
+                            onSelected: (v) => setState(() => _cats[i]['color'] = v),
+                            itemBuilder: (_) => [
+                              for (final c in _palette)
+                                PopupMenuItem(
+                                  value: c,
+                                  child: Container(width: 60, height: 18, color: evColor(c)),
+                                ),
+                            ],
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(color: evColor(_cats[i]['color']), borderRadius: BorderRadius.circular(6)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 3,
+                            child: TextFormField(
+                              initialValue: '${_cats[i]['name'] ?? ''}',
+                              decoration: InputDecoration(isDense: true, labelText: tr('Nom (ex. Standard 9 m²)')),
+                              onChanged: (v) => _cats[i]['name'] = v.trim(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: TextFormField(
+                              initialValue: _n(_cats[i]['price']),
+                              inputFormatters: numFmt,
+                              decoration: InputDecoration(isDense: true, labelText: tr('Prix HT')),
+                              onChanged: (v) => _cats[i]['price'] = toDouble(v),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 80,
+                            child: TextFormField(
+                              initialValue: _n(_cats[i]['area']),
+                              inputFormatters: numFmt,
+                              decoration: const InputDecoration(isDense: true, labelText: 'm²'),
+                              onChanged: (v) => _cats[i]['area'] = toDouble(v),
+                            ),
+                          ),
+                          IconButton(onPressed: () => setState(() => _cats.removeAt(i)), icon: const Icon(Icons.close, size: 18)),
+                        ],
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _cats.add({'name': '', 'color': _palette[_cats.length % _palette.length]})),
+                      icon: const Icon(Icons.add),
+                      label: Text(tr('Ajouter une catégorie')),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+              FormSection(
+                icon: Icons.public_rounded,
+                title: 'En ligne',
+                subtitle: 'Réservation et billetterie sur la page publique',
+                color: const Color(0xFF7C3AED),
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Page publique de réservation')),
+                    subtitle: Text(tr('Les exposants choisissent leurs stands en ligne (ventes ouvertes) : une option est posée à leur nom.')),
+                    value: _public,
+                    onChanged: (v) => setState(() => _public = v),
+                  ),
+                  if (_public)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(tr('Acompte payable en ligne')),
+                      subtitle: Text(tr('La demande en ligne émet la facture d\'acompte ; payée par Mobile Money ou carte, la réservation est confirmée automatiquement.')),
+                      value: _onlineDeposit,
+                      onChanged: (v) => setState(() => _onlineDeposit = v),
+                    ),
+                  if (context.read<Session>().hasModule('billetterie')) ...[
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(tr('Billetterie en ligne')),
+                      subtitle: Text(tr('Page d\'achat des billets visiteurs (paiement en ligne, billets avec QR code envoyés à l\'acheteur).')),
+                      value: _ticketing,
+                      onChanged: (v) => setState(() => _ticketing = v),
+                    ),
+                    Field(
+                      label: tr('Jauge (visiteurs, facultatif)'),
+                      child: TextField(
+                        controller: _capacity,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(hintText: tr('Illimitée')),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              FormSection(
+                icon: Icons.notes_rounded,
+                title: 'Textes',
+                subtitle: 'Présentation et conditions',
+                color: const Color(0xFF475569),
+                children: [
+                  Field(
+                    label: tr('Présentation (page publique)'),
+                    child: TextField(controller: _c['description'], maxLines: 3),
+                  ),
+                  Field(
+                    label: tr('Conditions (factures et page publique)'),
+                    child: TextField(
+                      controller: _c['terms'],
+                      maxLines: 2,
+                      decoration: InputDecoration(hintText: tr('Annulation, montage, démontage…')),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-      ]),
-      Row(children: [
-        num('plan_cols', 'Plan : largeur (m)'),
-        const SizedBox(width: 12),
-        num('plan_rows', 'Plan : hauteur (m)'),
-        const SizedBox(width: 12),
-        num('tax_rate', 'TVA', suffix: '%'),
-      ]),
-      Row(children: [
-        num('deposit_percent', 'Acompte à la confirmation', suffix: '%'),
-        const SizedBox(width: 12),
-        num('balance_days', 'Solde facturé (jours avant)'),
-        const SizedBox(width: 12),
-        num('option_days', 'Durée d\'une option (jours)'),
-      ]),
-      const SizedBox(height: 4),
-      Text(tr('Catégories d\'emplacements'), style: Theme.of(context).textTheme.titleSmall),
-      Text(tr('Prix et surface par défaut des stands, couleur sur le plan.'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
-      const SizedBox(height: 8),
-      for (var i = 0; i < _cats.length; i++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(children: [
-            PopupMenuButton<String>(
-              tooltip: tr('Couleur'),
-              onSelected: (v) => setState(() => _cats[i]['color'] = v),
-              itemBuilder: (_) => [for (final c in _palette) PopupMenuItem(value: c, child: Container(width: 60, height: 18, color: evColor(c)))],
-              child: Container(width: 28, height: 28, decoration: BoxDecoration(color: evColor(_cats[i]['color']), borderRadius: BorderRadius.circular(6))),
-            ),
-            const SizedBox(width: 8),
-            Expanded(flex: 3, child: TextFormField(initialValue: '${_cats[i]['name'] ?? ''}', decoration: InputDecoration(isDense: true, labelText: tr('Nom (ex. Standard 9 m²)')), onChanged: (v) => _cats[i]['name'] = v.trim())),
-            const SizedBox(width: 8),
-            Expanded(flex: 2, child: TextFormField(initialValue: _n(_cats[i]['price']), inputFormatters: numFmt, decoration: InputDecoration(isDense: true, labelText: tr('Prix HT')), onChanged: (v) => _cats[i]['price'] = toDouble(v))),
-            const SizedBox(width: 8),
-            SizedBox(width: 80, child: TextFormField(initialValue: _n(_cats[i]['area']), inputFormatters: numFmt, decoration: const InputDecoration(isDense: true, labelText: 'm²'), onChanged: (v) => _cats[i]['area'] = toDouble(v))),
-            IconButton(onPressed: () => setState(() => _cats.removeAt(i)), icon: const Icon(Icons.close, size: 18)),
-          ]),
+        FormActionBar(
+          children: [
+            if (widget.event != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: YColors.danger),
+                onPressed: () async {
+                  if (!await confirm(context, tr('Supprimer l\'événement ?'), tr('Possible seulement sans réservation. Le plan et les offres sont supprimés.'), ok: tr('Supprimer'), danger: true))
+                    return;
+                  if (!context.mounted) return;
+                  await context.read<SyncEngine>().remove('ev_events', '${widget.event!['id']}');
+                  if (context.mounted)
+                    Navigator.of(context)
+                      ..pop()
+                      ..pop();
+                },
+                child: Text(tr('Supprimer')),
+              ),
+            const Spacer(),
+            SaveButton(onPressed: _save, child: Text(tr(widget.event == null ? 'Créer l\'événement' : 'Enregistrer'))),
+          ],
         ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(onPressed: () => setState(() => _cats.add({'name': '', 'color': _palette[_cats.length % _palette.length]})), icon: const Icon(Icons.add), label: Text(tr('Ajouter une catégorie'))),
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(tr('Page publique de réservation')),
-        subtitle: Text(tr('Les exposants choisissent leurs stands en ligne (ventes ouvertes) : une option est posée à leur nom.')),
-        value: _public,
-        onChanged: (v) => setState(() => _public = v),
-      ),
-      if (_public)
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('Acompte payable en ligne')),
-          subtitle: Text(tr('La demande en ligne émet la facture d\'acompte ; payée par Mobile Money ou carte, la réservation est confirmée automatiquement.')),
-          value: _onlineDeposit,
-          onChanged: (v) => setState(() => _onlineDeposit = v),
-        ),
-      if (context.read<Session>().hasModule('billetterie')) ...[
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('Billetterie en ligne')),
-          subtitle: Text(tr('Page d\'achat des billets visiteurs (paiement en ligne, billets avec QR code envoyés à l\'acheteur).')),
-          value: _ticketing,
-          onChanged: (v) => setState(() => _ticketing = v),
-        ),
-        Field(label: tr('Jauge (visiteurs, facultatif)'), child: TextField(controller: _capacity, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('Illimitée')))),
       ],
-      Field(label: tr('Présentation (page publique)'), child: TextField(controller: _c['description'], maxLines: 3)),
-      Field(label: tr('Conditions (factures et page publique)'), child: TextField(controller: _c['terms'], maxLines: 2, decoration: InputDecoration(hintText: tr('Annulation, montage, démontage…')))),
-      const SizedBox(height: 8),
-      Row(children: [
-        if (widget.event != null)
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: YColors.danger),
-            onPressed: () async {
-              if (!await confirm(context, tr('Supprimer l\'événement ?'), tr('Possible seulement sans réservation. Le plan et les offres sont supprimés.'), ok: tr('Supprimer'), danger: true)) return;
-              if (!context.mounted) return;
-              await context.read<SyncEngine>().remove('ev_events', '${widget.event!['id']}');
-              if (context.mounted) Navigator.of(context)..pop()..pop();
-            },
-            child: Text(tr('Supprimer')),
-          ),
-        const Spacer(),
-        SaveButton(onPressed: _save, child: Text(tr('Enregistrer'))),
-      ]),
-    ]);
+    );
   }
 }
 
-Future<void> editSpace(BuildContext context, Map<String, dynamic> event, [Map<String, dynamic>? space]) =>
-    showFormDialog(context, title: space == null ? 'Nouvel emplacement' : 'Emplacement ${space['code']}', builder: (_) => _SpaceForm(event: event, space: space));
+Future<void> editSpace(BuildContext context, Map<String, dynamic> event, [Map<String, dynamic>? space]) => showFormDialog(
+  context,
+  title: space == null ? 'Nouvel emplacement' : 'Emplacement ${space['code']}',
+  builder: (_) => _SpaceForm(event: event, space: space),
+);
 
 class _SpaceForm extends StatefulWidget {
   const _SpaceForm({required this.event, this.space});
@@ -1088,7 +1518,10 @@ class _SpaceFormState extends State<_SpaceForm> {
       'width_m': _c['width_m']!.text.trim().isEmpty ? null : toDouble(_c['width_m']!.text.replaceAll(',', '.')),
       'depth_m': _c['depth_m']!.text.trim().isEmpty ? null : toDouble(_c['depth_m']!.text.replaceAll(',', '.')),
       'price': toDouble(_c['price']!.text),
-      'x': x, 'y': y, 'w': w, 'h': h,
+      'x': x,
+      'y': y,
+      'w': w,
+      'h': h,
       'blocked': _blocked,
     });
     if (mounted) Navigator.pop(context);
@@ -1097,63 +1530,126 @@ class _SpaceFormState extends State<_SpaceForm> {
   @override
   Widget build(BuildContext context) {
     final numFmt = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
-    Widget f(String k, String label) => Expanded(child: Field(label: label, child: TextField(controller: _c[k], inputFormatters: numFmt, keyboardType: TextInputType.number)));
-    return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
-      Row(children: [
-        Expanded(child: Field(label: tr('Code'), child: TextField(controller: _c['code'], autofocus: widget.space == null, textCapitalization: TextCapitalization.characters))),
-        const SizedBox(width: 12),
-        Expanded(
-          flex: 2,
-          child: Field(
-            label: tr('Catégorie'),
-            child: DropdownButtonFormField<String?>(
-              initialValue: _cats.any((c) => c['name'] == _cat) ? _cat : null,
-              isExpanded: true,
-              items: [const DropdownMenuItem(value: null, child: Text('—')), for (final c in _cats) DropdownMenuItem(value: '${c['name']}', child: Text(tr('${c['name']}')))],
-              onChanged: (v) => setState(() {
-                _cat = v;
-                final c = _cats.where((c) => c['name'] == v).firstOrNull;
-                if (c != null && _c['price']!.text.isEmpty) _c['price']!.text = _n(c['price']);
-                if (c != null && _c['area']!.text.isEmpty) _c['area']!.text = _n(c['area']);
-              }),
+    Widget f(String k, String label) => Expanded(
+      child: Field(
+        label: label,
+        child: TextField(controller: _c[k], inputFormatters: numFmt, keyboardType: TextInputType.number),
+      ),
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      shrinkWrap: true,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Field(
+                label: tr('Code'),
+                child: TextField(controller: _c['code'], autofocus: widget.space == null, textCapitalization: TextCapitalization.characters),
+              ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: Field(
+                label: tr('Catégorie'),
+                child: YDropdown<String?>(
+                  initialValue: _cats.any((c) => c['name'] == _cat) ? _cat : null,
+                  isExpanded: true,
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('—')),
+                    for (final c in _cats) DropdownMenuItem(value: '${c['name']}', child: Text(tr('${c['name']}'))),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _cat = v;
+                    final c = _cats.where((c) => c['name'] == v).firstOrNull;
+                    if (c != null && _c['price']!.text.isEmpty) _c['price']!.text = _n(c['price']);
+                    if (c != null && _c['area']!.text.isEmpty) _c['area']!.text = _n(c['area']);
+                  }),
+                ),
+              ),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            f('price', 'Prix HT'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Field(
+                label: tr('Zone / hall'),
+                child: TextField(controller: _c['zone']),
+              ),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Field(
+                label: tr('Largeur (m)'),
+                child: TextField(controller: _c['width_m'], inputFormatters: numFmt, keyboardType: TextInputType.number, onChanged: (_) => _dims()),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Field(
+                label: tr('Profondeur (m)'),
+                child: TextField(controller: _c['depth_m'], inputFormatters: numFmt, keyboardType: TextInputType.number, onChanged: (_) => _dims()),
+              ),
+            ),
+            const SizedBox(width: 12),
+            f('area', 'Surface (m²)'),
+          ],
+        ),
+        Text(tr('Position sur le plan (${_n(widget.event['plan_cols'])} × ${_n(widget.event['plan_rows'])} cases)'), style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        Row(children: [f('x', 'Colonne'), const SizedBox(width: 8), f('y', 'Rangée'), const SizedBox(width: 8), f('w', 'Largeur'), const SizedBox(width: 8), f('h', 'Profondeur')]),
+        Field(
+          label: tr('Équipements'),
+          child: TextField(
+            controller: _c['features'],
+            decoration: InputDecoration(hintText: tr('Angle, électricité, point d\'eau…')),
           ),
         ),
-      ]),
-      Row(children: [f('price', 'Prix HT'), const SizedBox(width: 12), Expanded(child: Field(label: tr('Zone / hall'), child: TextField(controller: _c['zone'])))]),
-      Row(children: [
-        Expanded(child: Field(label: tr('Largeur (m)'), child: TextField(controller: _c['width_m'], inputFormatters: numFmt, keyboardType: TextInputType.number, onChanged: (_) => _dims()))),
-        const SizedBox(width: 12),
-        Expanded(child: Field(label: tr('Profondeur (m)'), child: TextField(controller: _c['depth_m'], inputFormatters: numFmt, keyboardType: TextInputType.number, onChanged: (_) => _dims()))),
-        const SizedBox(width: 12),
-        f('area', 'Surface (m²)'),
-      ]),
-      Text(tr('Position sur le plan (${_n(widget.event['plan_cols'])} × ${_n(widget.event['plan_rows'])} cases)'), style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 6),
-      Row(children: [f('x', 'Colonne'), const SizedBox(width: 8), f('y', 'Rangée'), const SizedBox(width: 8), f('w', 'Largeur'), const SizedBox(width: 8), f('h', 'Profondeur')]),
-      Field(label: tr('Équipements'), child: TextField(controller: _c['features'], decoration: InputDecoration(hintText: tr('Angle, électricité, point d\'eau…')))),
-      SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Indisponible à la vente')), subtitle: Text(tr('Scène, allée, organisateur…')), value: _blocked, onChanged: (v) => setState(() => _blocked = v)),
-      Row(children: [
-        if (widget.space != null)
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: YColors.danger),
-            onPressed: () async {
-              await context.read<SyncEngine>().remove('ev_spaces', '${widget.space!['id']}');
-              if (context.mounted) Navigator.pop(context);
-            },
-            child: Text(tr('Supprimer')),
-          ),
-        const Spacer(),
-        SaveButton(onPressed: _save, child: Text(tr('Enregistrer'))),
-      ]),
-    ]);
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Indisponible à la vente')),
+          subtitle: Text(tr('Scène, allée, organisateur…')),
+          value: _blocked,
+          onChanged: (v) => setState(() => _blocked = v),
+        ),
+        Row(
+          children: [
+            if (widget.space != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: YColors.danger),
+                onPressed: () async {
+                  await context.read<SyncEngine>().remove('ev_spaces', '${widget.space!['id']}');
+                  if (context.mounted) Navigator.pop(context);
+                },
+                child: Text(tr('Supprimer')),
+              ),
+            const Spacer(),
+            SaveButton(onPressed: _save, child: Text(tr('Enregistrer'))),
+          ],
+        ),
+      ],
+    );
   }
 }
 
 /// Génère une rangée d'emplacements A01…A10 (en ligne).
 Future<void> generateRow(BuildContext context, Map<String, dynamic> event, {String? hallId, (double, double)? at}) async {
   final cats = [for (final c in (event['categories'] as List? ?? const [])) asMap(c)];
-  final free = at ?? (hallId == null ? (() { final f = evFreeCell(event, 2, 2); return (f.$1.toDouble(), f.$2.toDouble()); })() : (0.0, 0.0));
+  final free =
+      at ??
+      (hallId == null
+          ? (() {
+              final f = evFreeCell(event, 2, 2);
+              return (f.$1.toDouble(), f.$2.toDouble());
+            })()
+          : (0.0, 0.0));
   final c = {
     'prefix': TextEditingController(text: 'A'),
     'start': TextEditingController(text: '1'),
@@ -1172,27 +1668,36 @@ Future<void> generateRow(BuildContext context, Map<String, dynamic> event, {Stri
     context: context,
     builder: (dc) => StatefulBuilder(
       builder: (dc, set) {
-        Widget f(String k, String label) => Expanded(child: TextField(controller: c[k], keyboardType: TextInputType.number, decoration: InputDecoration(isDense: true, labelText: trn(label))));
+        Widget f(String k, String label) => Expanded(
+          child: TextField(
+            controller: c[k],
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(isDense: true, labelText: trn(label)),
+          ),
+        );
         return YAlertDialog(
           title: Text(tr('Générer une rangée d\'emplacements')),
           content: SizedBox(
             width: 460,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [f('prefix', 'Préfixe'), const SizedBox(width: 8), f('start', 'Premier n°'), const SizedBox(width: 8), f('count', 'Nombre')]),
-              const SizedBox(height: 10),
-              Row(children: [f('x', 'Départ : x (m depuis la gauche)'), const SizedBox(width: 8), f('y', 'y (m depuis le haut)')]),
-              const SizedBox(height: 10),
-              Row(children: [f('w', 'Largeur (m)'), const SizedBox(width: 8), f('h', 'Profondeur (m)'), const SizedBox(width: 8), f('gap', 'Écart (m)')]),
-              const SizedBox(height: 10),
-              if (cats.isNotEmpty)
-                DropdownButtonFormField<String?>(
-                  initialValue: cat,
-                  decoration: InputDecoration(isDense: true, labelText: tr('Catégorie (prix et surface)')),
-                  items: [for (final x in cats) DropdownMenuItem(value: '${x['name']}', child: Text(tr('${x['name']}')))],
-                  onChanged: (v) => set(() => cat = v),
-                ),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Rangée verticale')), value: vertical, onChanged: (v) => set(() => vertical = v)),
-            ]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(children: [f('prefix', 'Préfixe'), const SizedBox(width: 8), f('start', 'Premier n°'), const SizedBox(width: 8), f('count', 'Nombre')]),
+                const SizedBox(height: 10),
+                Row(children: [f('x', 'Départ : x (m depuis la gauche)'), const SizedBox(width: 8), f('y', 'y (m depuis le haut)')]),
+                const SizedBox(height: 10),
+                Row(children: [f('w', 'Largeur (m)'), const SizedBox(width: 8), f('h', 'Profondeur (m)'), const SizedBox(width: 8), f('gap', 'Écart (m)')]),
+                const SizedBox(height: 10),
+                if (cats.isNotEmpty)
+                  YDropdown<String?>(
+                    initialValue: cat,
+                    decoration: InputDecoration(isDense: true, labelText: tr('Catégorie (prix et surface)')),
+                    items: [for (final x in cats) DropdownMenuItem(value: '${x['name']}', child: Text(tr('${x['name']}')))],
+                    onChanged: (v) => set(() => cat = v),
+                  ),
+                SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Rangée verticale')), value: vertical, onChanged: (v) => set(() => vertical = v)),
+              ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dc), child: Text(tr('Annuler'))),
@@ -1223,8 +1728,11 @@ Future<void> generateRow(BuildContext context, Map<String, dynamic> event, {Stri
   );
 }
 
-Future<void> editPackage(BuildContext context, Map<String, dynamic> event, [Map<String, dynamic>? pkg]) =>
-    showFormDialog(context, title: pkg == null ? 'Nouvelle offre' : '${pkg['name']}', builder: (_) => _PackageForm(event: event, pkg: pkg));
+Future<void> editPackage(BuildContext context, Map<String, dynamic> event, [Map<String, dynamic>? pkg]) => showFormDialog(
+  context,
+  title: pkg == null ? 'Nouvelle offre' : '${pkg['name']}',
+  builder: (_) => _PackageForm(event: event, pkg: pkg),
+);
 
 class _PackageForm extends StatefulWidget {
   const _PackageForm({required this.event, this.pkg});
@@ -1265,30 +1773,75 @@ class _PackageFormState extends State<_PackageForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
-        Field(
-          label: tr('Type'),
-          child: SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'sponsor', label: Text(tr('Pack sponsor')), icon: const Icon(Icons.workspace_premium)),
-              ButtonSegment(value: 'partner', label: Text(tr('Partenariat')), icon: const Icon(Icons.handshake_outlined)),
-              ButtonSegment(value: 'option', label: Text(tr('Option / service')), icon: const Icon(Icons.add_task)),
-            ],
-            selected: {_kind},
-            onSelectionChanged: (s) => setState(() => _kind = s.first),
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+    shrinkWrap: true,
+    children: [
+      Field(
+        label: tr('Type'),
+        child: SegmentedButton<String>(
+          segments: [
+            ButtonSegment(value: 'sponsor', label: Text(tr('Pack sponsor')), icon: const Icon(Icons.workspace_premium)),
+            ButtonSegment(value: 'partner', label: Text(tr('Partenariat')), icon: const Icon(Icons.handshake_outlined)),
+            ButtonSegment(value: 'option', label: Text(tr('Option / service')), icon: const Icon(Icons.add_task)),
+          ],
+          selected: {_kind},
+          onSelectionChanged: (s) => setState(() => _kind = s.first),
+        ),
+      ),
+      Field(
+        label: tr('Nom'),
+        child: TextField(
+          controller: _name,
+          decoration: InputDecoration(
+            hintText: trn(
+              _kind == 'sponsor'
+                  ? 'Sponsor Or, Sponsor officiel…'
+                  : _kind == 'partner'
+                  ? 'Partenaire média, Partenaire institutionnel…'
+                  : 'Électricité 3 kW, Table et 2 chaises, Badge supplémentaire…',
+            ),
           ),
         ),
-        Field(label: tr('Nom'), child: TextField(controller: _name, decoration: InputDecoration(hintText: trn(_kind == 'sponsor' ? 'Sponsor Or, Sponsor officiel…' : _kind == 'partner' ? 'Partenaire média, Partenaire institutionnel…' : 'Électricité 3 kW, Table et 2 chaises, Badge supplémentaire…')))),
-        Row(children: [
-          Expanded(child: Field(label: tr('Prix HT'), child: TextField(controller: _price, keyboardType: TextInputType.number))),
+      ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Field(
+              label: tr('Prix HT'),
+              child: TextField(controller: _price, keyboardType: TextInputType.number),
+            ),
+          ),
           const SizedBox(width: 12),
-          Expanded(child: Field(label: tr('Places visées'), child: TextField(controller: _qty, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('Illimitée'), helperText: tr('Nombre que vous voulez vendre'))))),
-        ]),
-        Field(label: tr('Contreparties (une par ligne)'), child: TextField(controller: _benefits, maxLines: 4, decoration: InputDecoration(hintText: tr('Logo sur l\'affiche\n4 badges exposant\nStand de 18 m² en entrée')))),
-        Field(label: tr('Description'), child: TextField(controller: _desc, maxLines: 2)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Proposée sur la page publique')), value: _online, onChanged: (v) => setState(() => _online = v)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Active')), value: _active, onChanged: (v) => setState(() => _active = v)),
-        Row(children: [
+          Expanded(
+            child: Field(
+              label: tr('Places visées'),
+              child: TextField(
+                controller: _qty,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(hintText: tr('Illimitée'), helperText: tr('Nombre que vous voulez vendre')),
+              ),
+            ),
+          ),
+        ],
+      ),
+      Field(
+        label: tr('Contreparties (une par ligne)'),
+        child: TextField(
+          controller: _benefits,
+          maxLines: 4,
+          decoration: InputDecoration(hintText: tr('Logo sur l\'affiche\n4 badges exposant\nStand de 18 m² en entrée')),
+        ),
+      ),
+      Field(
+        label: tr('Description'),
+        child: TextField(controller: _desc, maxLines: 2),
+      ),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Proposée sur la page publique')), value: _online, onChanged: (v) => setState(() => _online = v)),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Active')), value: _active, onChanged: (v) => setState(() => _active = v)),
+      Row(
+        children: [
           if (widget.pkg != null)
             TextButton(
               style: TextButton.styleFrom(foregroundColor: YColors.danger),
@@ -1300,14 +1853,20 @@ class _PackageFormState extends State<_PackageForm> {
             ),
           const Spacer(),
           SaveButton(onPressed: _save, child: Text(tr('Enregistrer'))),
-        ]),
-      ]);
+        ],
+      ),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------- Réservation
 
-Future<void> editBooking(BuildContext context, Map<String, dynamic> event, Map<String, dynamic>? booking, {String? preselect}) =>
-    showFormDialog(context, title: booking == null ? 'Nouvelle réservation' : 'Réservation ${booking['number'] ?? ''}', maxWidth: 780, builder: (_) => _BookingForm(event: event, booking: booking, preselect: preselect));
+Future<void> editBooking(BuildContext context, Map<String, dynamic> event, Map<String, dynamic>? booking, {String? preselect}) => showFormDialog(
+  context,
+  title: booking == null ? 'Nouvelle réservation' : 'Réservation ${booking['number'] ?? ''}',
+  maxWidth: 780,
+  builder: (_) => _BookingForm(event: event, booking: booking, preselect: preselect),
+);
 
 class _BookingForm extends StatefulWidget {
   const _BookingForm({required this.event, this.booking, this.preselect});
@@ -1339,27 +1898,41 @@ class _BookingFormState extends State<_BookingForm> {
   bool get _editable => (_status == 'option' || _status == 'confirmed' || _status == 'expired' || widget.booking == null) && _canSell(context.read<Session>());
 
   Map<String, dynamic> _payload({String? status}) => {
-        if (widget.booking != null) 'id': widget.booking!['id'],
-        'event_id': widget.event['id'],
-        'partner_id': _partner,
-        'category': _category,
-        for (final k in ['exhibitor_name', 'contact_name', 'contact_phone', 'contact_email', 'notes']) k: _c[k]!.text.trim().isEmpty ? null : _c[k]!.text.trim(),
-        if (!_locked) ...{
-          'space_ids': _spaces.toList(),
-          'items': [for (final e in _items.entries) if (e.value > 0) {'package_id': e.key, 'quantity': e.value, if (_prices[e.key] != null) 'unit_price': _prices[e.key]}],
-          'discount_percent': toDouble(_c['discount_percent']!.text),
-        },
-        if (_status == 'option' || status == 'option') 'option_until': _until,
-        'status': ?status,
-      };
+    if (widget.booking != null) 'id': widget.booking!['id'],
+    'event_id': widget.event['id'],
+    'partner_id': _partner,
+    'category': _category,
+    for (final k in ['exhibitor_name', 'contact_name', 'contact_phone', 'contact_email', 'notes']) k: _c[k]!.text.trim().isEmpty ? null : _c[k]!.text.trim(),
+    if (!_locked) ...{
+      'space_ids': _spaces.toList(),
+      'items': [
+        for (final e in _items.entries)
+          if (e.value > 0) {'package_id': e.key, 'quantity': e.value, if (_prices[e.key] != null) 'unit_price': _prices[e.key]},
+      ],
+      'discount_percent': toDouble(_c['discount_percent']!.text),
+    },
+    if (_status == 'option' || status == 'option') 'option_until': _until,
+    'status': ?status,
+  };
 
   Future<void> _save({String? status}) async {
     if (_partner == null) return toast(context, tr('Choisissez l\'exposant (client).'), error: true);
     if (_spaces.isEmpty && !_items.values.any((q) => q > 0)) return toast(context, tr('Choisissez au moins un emplacement ou une offre.'), error: true);
     final sync = context.read<SyncEngine>();
-    if (status == 'cancelled' && !await confirm(context, tr('Annuler la réservation ?'), tr('Les emplacements sont libérés et les factures non payées annulées.'), ok: tr('Annuler la réservation'), danger: true)) return;
+    if (status == 'cancelled' &&
+        !await confirm(context, tr('Annuler la réservation ?'), tr('Les emplacements sont libérés et les factures non payées annulées.'), ok: tr('Annuler la réservation'), danger: true))
+      return;
     if (!mounted) return;
-    if (status == 'confirmed' && !await confirm(context, tr('Confirmer la réservation ?'), toDouble(widget.event['deposit_percent']) > 0 && toDouble(widget.event['deposit_percent']) < 100 ? 'Une facture d\'acompte de ${_n(widget.event['deposit_percent'])} % est émise à la synchronisation.' : 'La facture est émise à la synchronisation.', ok: tr('Confirmer'))) return;
+    if (status == 'confirmed' &&
+        !await confirm(
+          context,
+          tr('Confirmer la réservation ?'),
+          toDouble(widget.event['deposit_percent']) > 0 && toDouble(widget.event['deposit_percent']) < 100
+              ? 'Une facture d\'acompte de ${_n(widget.event['deposit_percent'])} % est émise à la synchronisation.'
+              : 'La facture est émise à la synchronisation.',
+          ok: tr('Confirmer'),
+        ))
+      return;
     if (!mounted) return;
     await sync.save('ev_bookings', _payload(status: status));
     if (mounted) {
@@ -1401,182 +1974,340 @@ class _BookingFormState extends State<_BookingForm> {
     final customers = LocalDb.all('partners').where((p) => p['type'] != 'supplier' && p['active'] != false).toList()..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
     final preview = evAmounts({
       'space_ids': _spaces.toList(),
-      'items': [for (final e in _items.entries) {'package_id': e.key, 'quantity': e.value, 'unit_price': _prices[e.key]}],
+      'items': [
+        for (final e in _items.entries) {'package_id': e.key, 'quantity': e.value, 'unit_price': _prices[e.key]},
+      ],
       'discount_percent': toDouble(_c['discount_percent']!.text),
     }, widget.event);
     final editable = _editable;
     final hint = Theme.of(context).hintColor;
     final invoices = [for (final i in (b['invoices'] as List? ?? const [])) asMap(i)];
 
-    return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
-      if (widget.booking != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            _statusChipFor(b),
-            if (b['payment_status'] != null && b['payment_status'] != 'none') _payChip(b),
-            if (b['source'] == 'online') StatusChip(tr('Demande en ligne'), color: YColors.blue, icon: Icons.public),
-            if (_status == 'option' && b['option_until'] != null) Text(tr('Option jusqu\'au ${dateFr(b['option_until'])}'), style: TextStyle(color: hint)),
-            if (b['last_error'] != null) Text(tr('${b['last_error']}'), style: const TextStyle(color: YColors.danger)),
-          ]),
-        ),
-      Row(children: [
-        Expanded(
-          flex: 3,
-          child: Field(
-            label: tr('Exposant (client)'),
-            child: DropdownButtonFormField<String?>(
-              initialValue: customers.any((c) => c['id'] == _partner) ? _partner : null,
-              isExpanded: true,
-              items: [for (final c in customers) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))],
-              onChanged: !editable || b['deposit_invoice_id'] != null || b['balance_invoice_id'] != null
-                  ? null
-                  : (v) => setState(() {
-                        _partner = v;
-                        final p = LocalDb.get('partners', v);
-                        if (_c['exhibitor_name']!.text.isEmpty) _c['exhibitor_name']!.text = '${p?['name'] ?? ''}';
-                        if (_c['contact_phone']!.text.isEmpty) _c['contact_phone']!.text = '${p?['phone'] ?? ''}';
-                        if (_c['contact_email']!.text.isEmpty) _c['contact_email']!.text = '${p?['email'] ?? ''}';
-                      }),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      shrinkWrap: true,
+      children: [
+        if (widget.booking != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _statusChipFor(b),
+                if (b['payment_status'] != null && b['payment_status'] != 'none') _payChip(b),
+                if (b['source'] == 'online') StatusChip(tr('Demande en ligne'), color: YColors.blue, icon: Icons.public),
+                if (_status == 'option' && b['option_until'] != null) Text(tr('Option jusqu\'au ${dateFr(b['option_until'])}'), style: TextStyle(color: hint)),
+                if (b['last_error'] != null) Text(tr('${b['last_error']}'), style: const TextStyle(color: YColors.danger)),
+              ],
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(flex: 2, child: Field(label: tr('Enseigne (catalogue)'), child: TextField(controller: _c['exhibitor_name'], enabled: editable))),
-      ]),
-      Field(
-        label: tr('Liste'),
-        child: Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final e in evListSingular.entries)
-            ChoiceChip(
-              label: Text(tr(e.value)),
-              selected: _category == e.key,
-              selectedColor: evListColor(e.key).withValues(alpha: .15),
-              onSelected: !editable ? null : (_) => setState(() => _category = e.key),
-            ),
-        ]),
-      ),
-      Row(children: [
-        Expanded(child: Field(label: tr('Contact'), child: TextField(controller: _c['contact_name'], enabled: editable))),
-        const SizedBox(width: 12),
-        Expanded(child: Field(label: tr('Téléphone'), child: TextField(controller: _c['contact_phone'], enabled: editable))),
-        const SizedBox(width: 12),
-        Expanded(child: Field(label: tr('E-mail'), child: TextField(controller: _c['contact_email'], enabled: editable))),
-      ]),
-      Text(tr('Emplacements'), style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 6),
-      if (selectable.isEmpty) Text(tr('Aucun emplacement libre.'), style: TextStyle(color: hint)),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final s in selectable)
-          FilterChip(
-            label: Text(tr('${s['code']} · ${money(toDouble(s['price']), cur)}')),
-            tooltip: trn([if (s['category'] != null) '${s['category']}', if (s['area'] != null) '${_n(s['area'])} m²'].join(' · ')),
-            selected: _spaces.contains('${s['id']}'),
-            onSelected: !editable || _locked ? null : (v) => setState(() => v ? _spaces.add('${s['id']}') : _spaces.remove('${s['id']}')),
-          ),
-      ]),
-      if (pkgs.isNotEmpty) ...[
-        const SizedBox(height: 14),
-        Text(tr('Sponsors & options'), style: Theme.of(context).textTheme.titleSmall),
-        for (final p in pkgs)
-          Builder(builder: (_) {
-            final q = _items['${p['id']}'] ?? 0;
-            final left = p['quantity'] == null ? null : toDouble(p['quantity']).toInt() - evPackageSold(p, except: b['id'] as String?);
-            return ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(_pkgIcon(p), color: _pkgColor(p)),
-              title: Text(tr('${p['name']}')),
-              subtitle: Text(tr('${money(_prices['${p['id']}'] ?? toDouble(p['price']), cur)}${left != null ? ' · reste $left' : ''}')),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(onPressed: !editable || _locked || q == 0 ? null : () => setState(() => _items['${p['id']}'] = q - 1), icon: const Icon(Icons.remove_circle_outline)),
-                SizedBox(width: 24, child: Text(tr('$q'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
-                IconButton(onPressed: !editable || _locked || (left != null && q >= left) ? null : () => setState(() => _items['${p['id']}'] = q + 1), icon: const Icon(Icons.add_circle_outline)),
-              ]),
-            );
-          }),
-      ],
-      const SizedBox(height: 8),
-      Row(children: [
-        SizedBox(width: 120, child: Field(label: tr('Remise'), child: TextField(controller: _c['discount_percent'], enabled: editable && !_locked, keyboardType: TextInputType.number, decoration: const InputDecoration(suffixText: '%'), onChanged: (_) => setState(() {})))),
-        const SizedBox(width: 12),
-        if (_status == 'option' || widget.booking == null)
-          SizedBox(
-            width: 200,
-            child: Field(
-              label: tr('Option valable jusqu\'au'),
-              child: OutlinedButton(
-                onPressed: !editable
-                    ? null
-                    : () async {
-                        final d = await pickDate(context, initialDate: DateTime.tryParse(_until ?? '') ?? DateTime.now().add(Duration(days: toDouble(widget.event['option_days'] ?? 7).toInt())), firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime(2100));
-                        if (d != null) setState(() => _until = isoDate(d));
-                      },
-                child: Text(tr(_until == null ? 'Automatique (${_n(widget.event['option_days'] ?? 7)} j)' : dateFr(_until))),
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Field(
+                label: tr('Exposant (client)'),
+                child: YDropdown<String?>(
+                  initialValue: customers.any((c) => c['id'] == _partner) ? _partner : null,
+                  isExpanded: true,
+                  items: [
+                    for (final c in customers)
+                      DropdownMenuItem(
+                        value: '${c['id']}',
+                        child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: !editable || b['deposit_invoice_id'] != null || b['balance_invoice_id'] != null
+                      ? null
+                      : (v) => setState(() {
+                          _partner = v;
+                          final p = LocalDb.get('partners', v);
+                          if (_c['exhibitor_name']!.text.isEmpty) _c['exhibitor_name']!.text = '${p?['name'] ?? ''}';
+                          if (_c['contact_phone']!.text.isEmpty) _c['contact_phone']!.text = '${p?['phone'] ?? ''}';
+                          if (_c['contact_email']!.text.isEmpty) _c['contact_email']!.text = '${p?['email'] ?? ''}';
+                        }),
+                ),
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: Field(
+                label: tr('Enseigne (catalogue)'),
+                child: TextField(controller: _c['exhibitor_name'], enabled: editable),
+              ),
+            ),
+          ],
+        ),
+        Field(
+          label: tr('Liste'),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final e in evListSingular.entries)
+                ChoiceChip(
+                  label: Text(tr(e.value)),
+                  selected: _category == e.key,
+                  selectedColor: evListColor(e.key).withValues(alpha: .15),
+                  onSelected: !editable ? null : (_) => setState(() => _category = e.key),
+                ),
+            ],
           ),
-        const Spacer(),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(tr('${money(preview.totalHt, cur)} HT'), style: TextStyle(color: hint)),
-          Text(tr('${money(preview.total, cur)} TTC'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          if (preview.area > 0) Text(tr('${_n(preview.area)} m²'), style: TextStyle(color: hint, fontSize: 12)),
-        ]),
-      ]),
-      Field(label: tr('Notes'), child: TextField(controller: _c['notes'], enabled: editable, maxLines: 2)),
-      if (invoices.isNotEmpty) ...[
-        Text(tr('Factures'), style: Theme.of(context).textTheme.titleSmall),
-        for (final i in invoices)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.receipt_long_outlined, color: i['status'] == 'cancelled' ? Colors.grey : YColors.blue),
-            title: Text(tr('${i['kind'] == 'deposit' ? 'Acompte' : 'Facture'} ${i['number'] ?? ''}${i['status'] == 'cancelled' ? ' (annulée)' : ''}')),
-            subtitle: Text(tr('${money(toDouble(i['total']), cur)} · payé ${money(toDouble(i['amount_paid']), cur)}')),
-            trailing: const Icon(Icons.open_in_new, size: 18),
-            onTap: () {
-              final doc = LocalDb.hasEntity('sales_documents') ? LocalDb.get('sales_documents', '${i['id']}') : null;
-              if (doc == null) return toast(context, tr('Facture pas encore synchronisée sur cet appareil.'), error: true);
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => DocumentEditor(config: DocConfig.sale, document: doc, initialType: '${doc['type']}')));
-            },
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Field(
+                label: tr('Contact'),
+                child: TextField(controller: _c['contact_name'], enabled: editable),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Field(
+                label: tr('Téléphone'),
+                child: TextField(controller: _c['contact_phone'], enabled: editable),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Field(
+                label: tr('E-mail'),
+                child: TextField(controller: _c['contact_email'], enabled: editable),
+              ),
+            ),
+          ],
+        ),
+        Text(tr('Emplacements'), style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        if (selectable.isEmpty) Text(tr('Aucun emplacement libre.'), style: TextStyle(color: hint)),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final s in selectable)
+              FilterChip(
+                label: Text(tr('${s['code']} · ${money(toDouble(s['price']), cur)}')),
+                tooltip: trn([if (s['category'] != null) '${s['category']}', if (s['area'] != null) '${_n(s['area'])} m²'].join(' · ')),
+                selected: _spaces.contains('${s['id']}'),
+                onSelected: !editable || _locked ? null : (v) => setState(() => v ? _spaces.add('${s['id']}') : _spaces.remove('${s['id']}')),
+              ),
+          ],
+        ),
+        if (pkgs.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(tr('Sponsors & options'), style: Theme.of(context).textTheme.titleSmall),
+          for (final p in pkgs)
+            Builder(
+              builder: (_) {
+                final q = _items['${p['id']}'] ?? 0;
+                final left = p['quantity'] == null ? null : toDouble(p['quantity']).toInt() - evPackageSold(p, except: b['id'] as String?);
+                return ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(_pkgIcon(p), color: _pkgColor(p)),
+                  title: Text(tr('${p['name']}')),
+                  subtitle: Text(
+                    tr(
+                      '${money(_prices['${p['id']}'] ?? toDouble(p['price']), cur)}${left == null
+                          ? ''
+                          : left <= 0
+                          ? ' · complet'
+                          : left == 1
+                          ? ' · dernière place'
+                          : ' · reste $left'}',
+                    ),
+                    style: left != null && left <= 1 ? TextStyle(color: left <= 0 ? YColors.danger : YColors.warning, fontWeight: FontWeight.w600) : null,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(onPressed: !editable || _locked || q == 0 ? null : () => setState(() => _items['${p['id']}'] = q - 1), icon: const Icon(Icons.remove_circle_outline)),
+                      SizedBox(
+                        width: 24,
+                        child: Text(
+                          tr('$q'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: !editable || _locked || (left != null && q >= left) ? null : () => setState(() => _items['${p['id']}'] = q + 1),
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            SizedBox(
+              width: 120,
+              child: Field(
+                label: tr('Remise'),
+                child: TextField(
+                  controller: _c['discount_percent'],
+                  enabled: editable && !_locked,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(suffixText: '%'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (_status == 'option' || widget.booking == null)
+              SizedBox(
+                width: 200,
+                child: Field(
+                  label: tr('Option valable jusqu\'au'),
+                  child: OutlinedButton(
+                    onPressed: !editable
+                        ? null
+                        : () async {
+                            final d = await pickDate(
+                              context,
+                              initialDate: DateTime.tryParse(_until ?? '') ?? DateTime.now().add(Duration(days: toDouble(widget.event['option_days'] ?? 7).toInt())),
+                              firstDate: DateTime.now().subtract(const Duration(days: 1)),
+                              lastDate: DateTime(2100),
+                            );
+                            if (d != null) setState(() => _until = isoDate(d));
+                          },
+                    child: Text(tr(_until == null ? 'Automatique (${_n(widget.event['option_days'] ?? 7)} j)' : dateFr(_until))),
+                  ),
+                ),
+              ),
+            const Spacer(),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(tr('${money(preview.totalHt, cur)} HT'), style: TextStyle(color: hint)),
+                Text(tr('${money(preview.total, cur)} TTC'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                if (preview.area > 0) Text(tr('${_n(preview.area)} m²'), style: TextStyle(color: hint, fontSize: 12)),
+              ],
+            ),
+          ],
+        ),
+        Field(
+          label: tr('Notes'),
+          child: TextField(controller: _c['notes'], enabled: editable, maxLines: 2),
+        ),
+        if (invoices.isNotEmpty) ...[
+          Text(tr('Factures'), style: Theme.of(context).textTheme.titleSmall),
+          for (final i in invoices)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.receipt_long_outlined, color: i['status'] == 'cancelled' ? Colors.grey : YColors.blue),
+              title: Text(tr('${i['kind'] == 'deposit' ? 'Acompte' : 'Facture'} ${i['number'] ?? ''}${i['status'] == 'cancelled' ? ' (annulée)' : ''}')),
+              subtitle: Text(tr('${money(toDouble(i['total']), cur)} · payé ${money(toDouble(i['amount_paid']), cur)}')),
+              trailing: const Icon(Icons.open_in_new, size: 18),
+              onTap: () {
+                final doc = LocalDb.hasEntity('sales_documents') ? LocalDb.get('sales_documents', '${i['id']}') : null;
+                if (doc == null) return toast(context, tr('Facture pas encore synchronisée sur cet appareil.'), error: true);
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => DocumentEditor(config: DocConfig.sale, document: doc, initialType: '${doc['type']}'),
+                  ),
+                );
+              },
+            ),
+        ],
+        if (_locked)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(tr('Réservation entièrement facturée : emplacements, offres et remise ne changent plus.'), style: TextStyle(color: hint, fontSize: 12.5)),
           ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.end,
+          children: [
+            if (widget.booking != null && evActive.contains(_status) && _canSell(session))
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: YColors.danger),
+                onPressed: () => _save(status: 'cancelled'),
+                child: Text(tr('Annuler la réservation')),
+              ),
+            if (_status == 'confirmed' && _canSell(session) && b['number'] != null)
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => context
+                          .read<Session>()
+                          .api
+                          .post('evenements/bookings/${b['id']}/checkin', b['checked_in_at'] != null ? {'undo': true} : null)
+                          .then((r) async {
+                            await LocalDb.put('ev_bookings', asMap(r['data']));
+                            if (context.mounted) Navigator.pop(context);
+                          })
+                          .catchError((e) {
+                            if (context.mounted) toast(context, errorText(e), error: true);
+                          }),
+                icon: Icon(b['checked_in_at'] != null ? Icons.undo : Icons.how_to_reg),
+                label: Text(tr(b['checked_in_at'] != null ? 'Annuler l\'accueil' : 'Exposant arrivé')),
+              ),
+            if (_status == 'confirmed' && b['number'] != null && session.hasModule('billetterie') && session.can('billetterie.manage'))
+              OutlinedButton.icon(onPressed: () => exhibitorBadges(context, widget.event, b), icon: const Icon(Icons.badge_outlined), label: Text(tr('Badges'))),
+            if (b['number'] != null && evActive.contains(_status) && _canSell(session))
+              FilledButton.tonalIcon(
+                onPressed: () => openExhibitorSpace(context, widget.event, b),
+                icon: Badge(isLabelVisible: toDouble(b['unread_messages']) > 0, label: Text('${toDouble(b['unread_messages']).toInt()}'), child: const Icon(Icons.storefront_outlined)),
+                label: Text(tr(b['space_enabled'] == true ? 'Espace exposant' : 'Ouvrir l\'espace exposant')),
+              ),
+            if (b['number'] != null && evActive.contains(_status) && _canSell(session))
+              OutlinedButton.icon(
+                onPressed: () => editExhibitorProfile(context, b),
+                icon: const Icon(Icons.storefront_outlined),
+                label: Text(tr(b['profile_published'] == true ? 'Fiche exposant (publiée)' : 'Fiche exposant')),
+              ),
+            if (_status == 'confirmed' && b['number'] != null && b['payment_status'] != 'paid' && _canSell(session))
+              FilledButton.tonalIcon(
+                onPressed: _busy
+                    ? null
+                    : () => markBookingPaid(context, b).then((_) {
+                        if (context.mounted) Navigator.pop(context);
+                      }),
+                icon: const Icon(Icons.payments_outlined),
+                label: Text(tr('Marquer payé')),
+              ),
+            if (_status == 'confirmed' && b['balance_invoice_id'] == null && b['number'] != null && _canManageEvent(session, widget.event))
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _api('evenements/bookings/${b['id']}/invoice-balance', 'Facture de solde émise.'),
+                icon: const Icon(Icons.request_quote_outlined),
+                label: Text(tr('Facturer le solde')),
+              ),
+            if (editable)
+              OutlinedButton(
+                onPressed: () => _save(status: _status == 'expired' ? 'option' : null),
+                child: Text(tr(_status == 'expired' ? 'Reprendre l\'option' : 'Enregistrer')),
+              ),
+            if (editable && _status != 'confirmed')
+              FilledButton.icon(
+                onPressed: () => _save(status: 'confirmed'),
+                icon: const Icon(Icons.check),
+                label: Text(tr('Confirmer')),
+              ),
+          ],
+        ),
       ],
-      if (_locked) Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr('Réservation entièrement facturée : emplacements, offres et remise ne changent plus.'), style: TextStyle(color: hint, fontSize: 12.5))),
-      const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
-        if (widget.booking != null && evActive.contains(_status) && _canSell(session))
-          TextButton(style: TextButton.styleFrom(foregroundColor: YColors.danger), onPressed: () => _save(status: 'cancelled'), child: Text(tr('Annuler la réservation'))),
-        if (_status == 'confirmed' && _canSell(session) && b['number'] != null)
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => context.read<Session>().api.post('evenements/bookings/${b['id']}/checkin', b['checked_in_at'] != null ? {'undo': true} : null).then((r) async {
-                  await LocalDb.put('ev_bookings', asMap(r['data']));
-                  if (context.mounted) Navigator.pop(context);
-                }).catchError((e) {
-                  if (context.mounted) toast(context, errorText(e), error: true);
-                }),
-            icon: Icon(b['checked_in_at'] != null ? Icons.undo : Icons.how_to_reg),
-            label: Text(tr(b['checked_in_at'] != null ? 'Annuler l\'accueil' : 'Exposant arrivé')),
-          ),
-        if (_status == 'confirmed' && b['number'] != null && session.hasModule('billetterie') && session.can('billetterie.manage'))
-          OutlinedButton.icon(onPressed: () => exhibitorBadges(context, widget.event, b), icon: const Icon(Icons.badge_outlined), label: Text(tr('Badges'))),
-        if (b['number'] != null && evActive.contains(_status) && _canSell(session))
-          FilledButton.tonalIcon(
-            onPressed: () => openExhibitorSpace(context, widget.event, b),
-            icon: Badge(isLabelVisible: toDouble(b['unread_messages']) > 0, label: Text('${toDouble(b['unread_messages']).toInt()}'), child: const Icon(Icons.storefront_outlined)),
-            label: Text(tr(b['space_enabled'] == true ? 'Espace exposant' : 'Ouvrir l\'espace exposant')),
-          ),
-        if (b['number'] != null && evActive.contains(_status) && _canSell(session))
-          OutlinedButton.icon(onPressed: () => editExhibitorProfile(context, b), icon: const Icon(Icons.storefront_outlined), label: Text(tr(b['profile_published'] == true ? 'Fiche exposant (publiée)' : 'Fiche exposant'))),
-        if (_status == 'confirmed' && b['number'] != null && b['payment_status'] != 'paid' && _canSell(session))
-          FilledButton.tonalIcon(onPressed: _busy ? null : () => markBookingPaid(context, b).then((_) { if (context.mounted) Navigator.pop(context); }), icon: const Icon(Icons.payments_outlined), label: Text(tr('Marquer payé'))),
-        if (_status == 'confirmed' && b['balance_invoice_id'] == null && b['number'] != null && _canManageEvent(session, widget.event))
-          OutlinedButton.icon(onPressed: _busy ? null : () => _api('evenements/bookings/${b['id']}/invoice-balance', 'Facture de solde émise.'), icon: const Icon(Icons.request_quote_outlined), label: Text(tr('Facturer le solde'))),
-        if (editable) OutlinedButton(onPressed: () => _save(status: _status == 'expired' ? 'option' : null), child: Text(tr(_status == 'expired' ? 'Reprendre l\'option' : 'Enregistrer'))),
-        if (editable && _status != 'confirmed') FilledButton.icon(onPressed: () => _save(status: 'confirmed'), icon: const Icon(Icons.check), label: Text(tr('Confirmer'))),
-      ]),
-    ]);
+    );
   }
 }
 
-IconData _pkgIcon(Map<String, dynamic> p) => switch ('${p['kind']}') { 'sponsor' => Icons.workspace_premium, 'partner' => Icons.handshake_outlined, _ => Icons.add_task };
-Color _pkgColor(Map<String, dynamic> p) => switch ('${p['kind']}') { 'sponsor' => const Color(0xFF9A6B00), 'partner' => const Color(0xFF7C3AED), _ => YColors.blue };
+IconData _pkgIcon(Map<String, dynamic> p) => switch ('${p['kind']}') {
+  'sponsor' => Icons.workspace_premium,
+  'partner' => Icons.handshake_outlined,
+  _ => Icons.add_task,
+};
+Color _pkgColor(Map<String, dynamic> p) => switch ('${p['kind']}') {
+  'sponsor' => const Color(0xFF9A6B00),
+  'partner' => const Color(0xFF7C3AED),
+  _ => YColors.blue,
+};

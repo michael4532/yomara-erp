@@ -15,6 +15,7 @@ import 'paie_profile_editor.dart';
 import 'rh_screen.dart' show maritalStatuses, salaryPaymentMethods;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const runStatuses = {'draft': 'Brouillon', 'validated': 'Validée', 'paid': 'Payée'};
 
@@ -428,7 +429,7 @@ class _RunDetailState extends State<_RunDetail> {
             children: [
               Text(tr('Net à payer : ${_m(context, _run!['totals']['net'])}'), style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: method,
                 decoration: InputDecoration(labelText: tr('Moyen de paiement')),
                 items: [for (final e in salaryPaymentMethods.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -812,7 +813,7 @@ class _PayslipViewState extends State<_PayslipView> {
                 children: [
                   SizedBox(
                     width: 110,
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       isExpanded: true,
                       initialValue: _items[i]['kind'] ?? 'gain',
                       isDense: true,
@@ -1081,7 +1082,7 @@ class _SimulatorTabState extends State<_SimulatorTab> {
               Expanded(
                 child: Field(
                   label: tr('Situation'),
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     isExpanded: true,
                     initialValue: _marital,
                     items: [for (final e in maritalStatuses.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],

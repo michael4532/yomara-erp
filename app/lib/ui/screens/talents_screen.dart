@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import 'rh_screen.dart' show empName, myEmployee, rhEmployees;
+import '../widgets/y_dropdown.dart';
 
 // ===========================================================================
 // Talents : entretiens d'évaluation, plan de formation, parcours d'arrivée et de départ.
@@ -260,7 +261,7 @@ class _NewReviewFormState extends State<_NewReviewForm> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Field(
           label: 'Salarié',
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: _employee,
             isExpanded: true,
             items: [for (final e in staff) DropdownMenuItem(value: '${e['id']}', child: Text(tr(empName(e)), overflow: TextOverflow.ellipsis))],
@@ -487,7 +488,7 @@ class _ReviewViewState extends State<_ReviewView> {
             ],
             _area('training_needs', 'Besoins de formation', _canSelf || _canManager),
             if (!_isEmployee || _done)
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: _outcome,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Suite donnée')),
@@ -966,7 +967,7 @@ class _NewChecklistFormState extends State<_NewChecklistForm> {
         ),
         Field(
           label: 'Salarié',
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: _employee,
             isExpanded: true,
             items: [for (final e in rhEmployees()) DropdownMenuItem(value: '${e['id']}', child: Text(tr(empName(e)), overflow: TextOverflow.ellipsis))],

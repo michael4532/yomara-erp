@@ -22,6 +22,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'event_team.dart' show EvTip, evShareLink;
 import 'evenements_screen.dart' show generateRow;
+import '../widgets/y_dropdown.dart';
 
 /// Plans de masse : plusieurs espaces par événement (le plan principal + des halls), plan réel en fond,
 /// stands et éléments en mètres, déplacés, redimensionnés et pivotés à la souris ou au doigt.
@@ -1185,7 +1186,7 @@ class _SpacePanelState extends State<_SpacePanel> {
       Row(children: [f('code', 'Numéro'), const SizedBox(width: 8), f('zone', 'Zone')]),
       Field(
         label: tr('Catégorie'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           isExpanded: true,
           initialValue: cats.any((c) => c['name'] == _cat) ? _cat : null,
           items: [DropdownMenuItem(value: null, child: Text(tr('Aucune'))), for (final c in cats) DropdownMenuItem(value: '${c['name']}', child: Row(children: [Container(width: 12, height: 12, color: _hex(c['color'], YColors.blue)), const SizedBox(width: 8), Flexible(child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))]))],
@@ -1249,7 +1250,7 @@ class _ItemPanelState extends State<_ItemPanel> {
       const SizedBox(height: 8),
       Field(
         label: tr('Type'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           isExpanded: true,
           initialValue: evPlanKinds.containsKey(_kind) ? _kind : 'zone',
           items: [for (final e in evPlanKinds.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],

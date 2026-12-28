@@ -23,6 +23,7 @@ import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/pdf_viewer.dart';
 import 'kiosk_screen.dart' show kioskAllowed, startKiosk;
 import '../../files/save_file.dart';
+import '../widgets/y_dropdown.dart';
 bool tkCanManage(Session s) => s.can('billetterie.manage');
 bool tkCanSell(Session s) => s.can('billetterie.sell') || s.can('billetterie.manage');
 bool tkCanScan(Session s) => s.can('billetterie.scan') || s.can('billetterie.manage');
@@ -604,7 +605,7 @@ Future<void> issueBadges(BuildContext context, Map<String, dynamic> event, {Stri
         content: SizedBox(
           width: 440,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: typeId,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Tarif / type de badge')),

@@ -20,6 +20,7 @@ import 'store_screen.dart';
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../../core/json.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 // ---------------------------------------------------------------------------
 // Réseaux : pictogramme, couleur, comptage des caractères (mêmes règles que le serveur)
 // ---------------------------------------------------------------------------
@@ -2199,7 +2200,7 @@ class _SocialComposerState extends State<SocialComposer> {
                 const SizedBox(height: 12),
               ],
               if (_selectedNetworks.contains('tiktok')) ...[
-                DropdownButtonFormField<String>(
+                YDropdown<String>(
                   initialValue: _tiktok,
                   decoration: InputDecoration(labelText: tr('Visibilité TikTok'), prefixIcon: const Icon(Icons.lock_open_outlined)),
                   items: [
@@ -2213,7 +2214,7 @@ class _SocialComposerState extends State<SocialComposer> {
                 const SizedBox(height: 12),
               ],
               if (_selectedNetworks.contains('youtube')) ...[
-                DropdownButtonFormField<String>(
+                YDropdown<String>(
                   initialValue: _youtube,
                   decoration: InputDecoration(labelText: tr('Visibilité YouTube'), prefixIcon: const Icon(Icons.public)),
                   items: [
@@ -3063,7 +3064,7 @@ class _AccountRow extends StatelessWidget {
             if (manage && boards.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: a['board_id'] == null ? null : '${a['board_id']}',
                   isDense: true,
                   decoration: InputDecoration(labelText: tr('Tableau Pinterest par défaut'), isDense: true),

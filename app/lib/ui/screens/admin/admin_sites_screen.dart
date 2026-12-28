@@ -9,6 +9,7 @@ import '../../widgets/common.dart';
 import '../sites_screen.dart' show siteRequestLabels, siteRequestColor, siteDomainLabels, openUrl;
 import '../../../i18n/i18n.dart';
 import '../../../core/json.dart';
+import '../../widgets/y_dropdown.dart';
 
 /// Super admin : demandes de sites (modèle ou sur mesure), devis, création, sites en ligne, réglages DNS.
 class AdminSitesScreen extends StatefulWidget {
@@ -167,7 +168,7 @@ class _AdminSitesScreenState extends State<AdminSitesScreen> {
           content: SizedBox(
             width: 420,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: tpl,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Modèle de départ')),

@@ -24,6 +24,7 @@ import 'team/user_editor.dart';
 import '../../i18n/i18n.dart';
 import 'two_factor_screen.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -275,7 +276,7 @@ class SettingsScreen extends StatelessWidget {
                 Expanded(
                   child: Field(
                     label: tr('Forme juridique'),
-                    child: DropdownButtonFormField<String?>(
+                    child: YDropdown<String?>(
                       initialValue: legalForm,
                       isExpanded: true,
                       items: [
@@ -297,7 +298,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             Field(
               label: tr('Pays'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: vatCountryNames.containsKey(country) ? country : null,
                 isExpanded: true,
                 items: [
@@ -347,7 +348,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             Field(
               label: tr('Mode de règlement par défaut des factures'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: paymentMethods.containsKey(defaultMode) ? defaultMode : null,
                 isExpanded: true,
                 items: [

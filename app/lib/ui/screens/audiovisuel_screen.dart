@@ -9,6 +9,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Production audiovisuelle : productions du brief à la livraison, tournages, post-production et validation du client.
 class AudiovisuelScreen extends StatefulWidget {
@@ -661,7 +662,7 @@ class _ProductionPageState extends State<_ProductionPage> {
                         SizedBox(
                           width: 190,
                           child: _manage
-                              ? DropdownButtonFormField<int?>(
+                              ? YDropdown<int?>(
                                   isDense: true,
                                   isExpanded: true,
                                   initialValue: t['assignee_id'] as int?,
@@ -1041,7 +1042,7 @@ class _ProductionFormState extends State<_ProductionForm> {
         pair(
           Field(
             label: 'Type',
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: kinds.containsKey(_kind) ? _kind : null,
               isExpanded: true,
               items: [for (final e in kinds.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -1068,7 +1069,7 @@ class _ProductionFormState extends State<_ProductionForm> {
         if (partners.isNotEmpty)
           Field(
             label: 'Client (fiche)',
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: partners.any((x) => x['id'] == _partner) ? _partner : null,
               isExpanded: true,
               items: [
@@ -1113,7 +1114,7 @@ class _ProductionFormState extends State<_ProductionForm> {
           ),
           Field(
             label: 'Responsable',
-            child: DropdownButtonFormField<int?>(
+            child: YDropdown<int?>(
               initialValue: users.any((u) => u['id'] == _manager) ? _manager : null,
               isExpanded: true,
               items: [
@@ -1362,7 +1363,7 @@ class _ShootFormState extends State<_ShootForm> {
                     ),
                     SizedBox(
                       width: 170,
-                      child: DropdownButtonFormField<String?>(
+                      child: YDropdown<String?>(
                         isDense: true,
                         isExpanded: true,
                         initialValue: roles.contains(c['role']) ? c['role'] as String? : null,

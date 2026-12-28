@@ -15,6 +15,7 @@ import '../widgets/common.dart';
 import '../widgets/report_charts.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 // ============================================================================
 // Outils communs
@@ -371,7 +372,7 @@ class _BoardsTabState extends State<_BoardsTab> {
             child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
               SizedBox(
                 width: 280,
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: b['id'] as String,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: tr('Tableau de bord'), isDense: true),
@@ -381,7 +382,7 @@ class _BoardsTabState extends State<_BoardsTab> {
               ),
               SizedBox(
                 width: 230,
-                child: DropdownButtonFormField<String?>(
+                child: YDropdown<String?>(
                   initialValue: _period,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: tr('Période'), isDense: true),
@@ -625,7 +626,7 @@ class _BoardFormState extends State<_BoardForm> {
       Field(label: tr('Description'), child: TextField(controller: _desc, maxLines: 2)),
       Field(
         label: tr('Période imposée à tous les rapports'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           initialValue: _period,
           items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Aucune : période de chaque rapport'))), for (final e in periods.entries) DropdownMenuItem<String?>(value: e.key, child: Text(tr(e.value)))],
           onChanged: (v) => setState(() => _period = v),
@@ -1022,7 +1023,7 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           SizedBox(
             width: 240,
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: _period,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Période'), isDense: true),
@@ -1315,7 +1316,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
       Field(label: tr('Nom du rapport'), child: TextField(controller: _name, decoration: InputDecoration(hintText: tr('Ex. : CA par commercial')))),
       Field(
         label: tr('Données'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           initialValue: _source,
           isExpanded: true,
           items: [
@@ -1337,7 +1338,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
             if (i == 0 || _dims.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: DropdownButtonFormField<String?>(
+                child: YDropdown<String?>(
                   initialValue: i < _dims.length ? _dims[i] : null,
                   isExpanded: true,
                   decoration: InputDecoration(isDense: true, labelText: trn(i == 0 ? 'Lignes' : 'Puis par (colonnes / séries)')),
@@ -1393,7 +1394,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
       Field(
         label: tr('Période'),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          DropdownButtonFormField<String>(
+          YDropdown<String>(
             initialValue: '${_c['period']}',
             isExpanded: true,
             items: [for (final e in periods.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -1430,7 +1431,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
               ]),
             ),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String?>(
+          YDropdown<String?>(
             initialValue: _c['compare'] as String?,
             isExpanded: true,
             decoration: InputDecoration(isDense: true, labelText: tr('Comparer avec')),
@@ -1465,7 +1466,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
           child: Column(children: [
             Row(children: [
               Expanded(
-                child: DropdownButtonFormField<String?>(
+                child: YDropdown<String?>(
                   initialValue: asMap(_c['sort'])['by'] as String?,
                   isExpanded: true,
                   decoration: InputDecoration(isDense: true, labelText: tr('Trier par')),
@@ -1494,7 +1495,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
               const SizedBox(width: 8),
               SizedBox(
                 width: 130,
-                child: DropdownButtonFormField<int?>(
+                child: YDropdown<int?>(
                   initialValue: _c['limit'] == null ? null : toDouble(_c['limit']).toInt(),
                   decoration: InputDecoration(isDense: true, labelText: tr('Limite')),
                   items: [
@@ -1663,7 +1664,7 @@ class _FilterDialogState extends State<_FilterDialog> {
       content: SizedBox(
         width: 460,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          DropdownButtonFormField<String>(
+          YDropdown<String>(
             initialValue: _field,
             isExpanded: true,
             decoration: InputDecoration(labelText: tr('Champ')),
@@ -1679,7 +1680,7 @@ class _FilterDialogState extends State<_FilterDialog> {
             },
           ),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
+          YDropdown<String>(
             initialValue: _op,
             isExpanded: true,
             decoration: InputDecoration(labelText: tr('Condition')),
@@ -1909,7 +1910,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
     return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
       Field(
         label: tr('Quoi'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           initialValue: _target.isEmpty ? null : _target,
           isExpanded: true,
           hint: Text(tr('Choisir un rapport ou un tableau de bord')),
@@ -1935,7 +1936,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
           Row(children: [
             if (_freq == 'weekly')
               Expanded(
-                child: DropdownButtonFormField<int>(
+                child: YDropdown<int>(
                   initialValue: _weekday,
                   decoration: InputDecoration(isDense: true, labelText: tr('Jour')),
                   items: [for (var i = 1; i <= 7; i++) DropdownMenuItem(value: i, child: Text(tr(_weekdays[i - 1])))],
@@ -1944,7 +1945,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
               ),
             if (_freq == 'monthly')
               Expanded(
-                child: DropdownButtonFormField<int>(
+                child: YDropdown<int>(
                   initialValue: _monthday,
                   decoration: InputDecoration(isDense: true, labelText: tr('Jour du mois')),
                   items: [for (var i = 1; i <= 28; i++) DropdownMenuItem(value: i, child: Text(tr('Le $i')))],
@@ -1953,7 +1954,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
               ),
             if (_freq != 'daily') const SizedBox(width: 8),
             Expanded(
-              child: DropdownButtonFormField<int>(
+              child: YDropdown<int>(
                 initialValue: _hour,
                 decoration: InputDecoration(isDense: true, labelText: tr('Heure')),
                 items: [for (var i = 0; i < 24; i++) DropdownMenuItem(value: i, child: Text(tr('$i h')))],
@@ -1965,7 +1966,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
       ),
       Field(
         label: tr('Période des chiffres'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           initialValue: _period,
           isExpanded: true,
           items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Celle du rapport'))), for (final e in periods.entries) DropdownMenuItem<String?>(value: e.key, child: Text(tr(e.value)))],

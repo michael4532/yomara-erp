@@ -10,6 +10,7 @@ import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Planning des ressources : qui travaille sur quoi, capacité, occupation, surcharges.
 ///
@@ -495,7 +496,7 @@ Future<void> editAssignment(BuildContext context, {Map<String, dynamic>? assignm
       builder: (ctx, set) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
         Field(
           label: tr('Personne'),
-          child: DropdownButtonFormField<int>(
+          child: YDropdown<int>(
             initialValue: users.any((u) => u.id == user) ? user : null,
             isExpanded: true,
             items: [for (final u in users) DropdownMenuItem(value: u.id, child: Text(tr(u.name)))],
@@ -505,7 +506,7 @@ Future<void> editAssignment(BuildContext context, {Map<String, dynamic>? assignm
         if (projects.isNotEmpty)
           Field(
             label: tr('Projet'),
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: projects.any((p) => p['id'] == project) ? project : null,
               isExpanded: true,
               items: [
@@ -524,7 +525,7 @@ Future<void> editAssignment(BuildContext context, {Map<String, dynamic>? assignm
           ),
         Field(
           label: tr('Client'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: partners.any((p) => p['id'] == partner) ? partner : null,
             isExpanded: true,
             items: [

@@ -17,6 +17,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 const sgStatuses = {'draft': 'Brouillon', 'pending': 'En cours', 'completed': 'Signé', 'declined': 'Refusé', 'cancelled': 'Annulé', 'expired': 'Expiré'};
 const sgSignerStatuses = {'waiting': 'Attend son tour', 'pending': 'À signer', 'viewed': 'Document ouvert', 'signed': 'Signé', 'declined': 'Refusé'};
 const sgVerif = {'sms': 'code SMS', 'whatsapp': 'code WhatsApp', 'email': 'code e-mail', 'account': 'compte utilisateur', 'link': 'lien personnel'};
@@ -843,7 +844,7 @@ class _NewRequestDialogState extends State<_NewRequestDialog> {
             if (_sequential) Padding(padding: const EdgeInsets.only(right: 8), child: CircleAvatar(radius: 12, child: Text(tr('${i + 1}'), style: const TextStyle(fontSize: 12)))),
             Expanded(
               child: internal
-                  ? DropdownButtonFormField<int>(
+                  ? YDropdown<int>(
                       initialValue: r.userId,
                       isExpanded: true,
                       decoration: InputDecoration(labelText: tr('Utilisateur (signe dans l\'application)')),

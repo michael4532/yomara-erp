@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const lcTypes = {'earn': 'Achat', 'redeem': 'Utilisation', 'bonus': 'Bonus', 'adjust': 'Ajustement', 'expire': 'Expiration', 'reverse': 'Annulation'};
 const giftStatuses = {'active': 'Active', 'used': 'Épuisée', 'expired': 'Expirée', 'cancelled': 'Annulée'};
@@ -576,7 +577,7 @@ Future<void> issueGiftCard(BuildContext context) async {
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(labelText: tr('Montant')),
               ),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: partner,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Acheteur / client (facultatif)')),
@@ -762,7 +763,7 @@ class _RewardsTabState extends State<_RewardsTab> {
                     decoration: InputDecoration(labelText: tr('Montant de la réduction')),
                   ),
                 if (kind == 'product')
-                  DropdownButtonFormField<String?>(
+                  YDropdown<String?>(
                     initialValue: products.any((p) => p['id'] == product) ? product : null,
                     isExpanded: true,
                     decoration: InputDecoration(labelText: tr('Article')),

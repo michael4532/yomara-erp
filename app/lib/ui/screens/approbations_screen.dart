@@ -12,6 +12,7 @@ import 'document_editor.dart';
 import 'documents_screen.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const _status = {'pending': 'En attente', 'approved': 'Approuvée', 'rejected': 'Refusée', 'cancelled': 'Annulée'};
 const _statusColor = {'pending': YColors.warning, 'approved': YColors.success, 'rejected': YColors.danger, 'cancelled': YColors.muted};
@@ -641,7 +642,7 @@ class _RuleFormState extends State<_RuleForm> {
               Row(children: [
                 SizedBox(
                   width: 170,
-                  child: DropdownButtonFormField<int?>(
+                  child: YDropdown<int?>(
                     initialValue: _steps[i]['escalate_after_hours'] == null ? null : toDouble(_steps[i]['escalate_after_hours']).toInt(),
                     isExpanded: true,
                     decoration: InputDecoration(isDense: true, labelText: tr('Escalade')),
@@ -659,7 +660,7 @@ class _RuleFormState extends State<_RuleForm> {
                 const SizedBox(width: 8),
                 if (_steps[i]['escalate_after_hours'] != null)
                   Expanded(
-                    child: DropdownButtonFormField<int?>(
+                    child: YDropdown<int?>(
                       initialValue: _ids(_steps[i]['escalate_roles']).isEmpty ? null : _ids(_steps[i]['escalate_roles']).first,
                       isExpanded: true,
                       decoration: InputDecoration(isDense: true, labelText: tr('vers le rôle')),
@@ -684,7 +685,7 @@ class _RuleFormState extends State<_RuleForm> {
       SwitchListTile(contentPadding: EdgeInsets.zero, value: _auto, onChanged: (v) => setState(() => _auto = v), title: Text(tr('Valider le document automatiquement après le dernier accord'))),
       Row(children: [
         Expanded(
-          child: DropdownButtonFormField<int>(
+          child: YDropdown<int>(
             initialValue: [0, 4, 8, 24, 48, 72].contains(_remind) ? _remind : 24,
             decoration: InputDecoration(labelText: tr('Relance des approbateurs')),
             items: [
@@ -787,14 +788,14 @@ class _DelegationsTabState extends State<_DelegationsTab> {
             width: 420,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (s.can('approbations.manage'))
-                DropdownButtonFormField<int?>(
+                YDropdown<int?>(
                   initialValue: from,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: tr('Approbations de')),
                   items: [DropdownMenuItem<int?>(value: null, child: Text(tr('Moi'))), for (final u in ApprovalMeta.list('users')) DropdownMenuItem<int?>(value: toDouble(u['id']).toInt(), child: Text(tr('${u['name']}')))],
                   onChanged: (v) => set(() => from = v),
                 ),
-              DropdownButtonFormField<int>(
+              YDropdown<int>(
                 initialValue: delegate,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Confiées à')),

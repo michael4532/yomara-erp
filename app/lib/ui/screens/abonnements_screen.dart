@@ -10,6 +10,7 @@ import '../widgets/filter_bar.dart';
 import 'analytique_screen.dart' show AnalyticField, analyticEnabled, anDist;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 String abRhythm(Map<String, dynamic> s) {
   final n = (s['interval_count'] as num?)?.toInt() ?? 1;
@@ -288,7 +289,7 @@ class _SubFormState extends State<_SubForm> {
         child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 8), children: [
           Field(
             label: tr('Client'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: customers.any((c) => c['id'] == _partner) ? _partner : null,
               isExpanded: true,
               items: [for (final c in customers) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))],
@@ -304,7 +305,7 @@ class _SubFormState extends State<_SubForm> {
             Expanded(
               child: Field(
                 label: tr('Rythme'),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _rhythms.containsKey(_rhythm) ? _rhythm : 'month:1',
                   items: [for (final e in _rhythms.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                   onChanged: (v) => setState(() => _rhythm = v ?? 'month:1'),
@@ -348,7 +349,7 @@ class _SubFormState extends State<_SubForm> {
           if (s.hasModule('devises'))
             Field(
               label: tr('Devise'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: _currency,
                 items: [
                   DropdownMenuItem(value: null, child: Text(tr(s.currency))),

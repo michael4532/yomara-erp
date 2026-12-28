@@ -16,6 +16,7 @@ import '../navigation.dart' show UiPrefs;
 import '../widgets/how_it_works.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const ticketStatuses = {
   'submitted': 'Soumis',
@@ -477,7 +478,7 @@ class _NewTicketState extends State<_NewTicket> {
     return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
       Field(
         label: tr('Service destinataire'),
-        child: DropdownButtonFormField<int>(
+        child: YDropdown<int>(
           isExpanded: true,
           initialValue: _dep,
           items: [for (final d in _deps) DropdownMenuItem(value: d['id'] as int, child: Text(tr('${d['name']}')))],
@@ -510,7 +511,7 @@ class _NewTicketState extends State<_NewTicket> {
       if (members.isNotEmpty)
         Field(
           label: tr('Confier à (facultatif)'),
-          child: DropdownButtonFormField<int?>(
+          child: YDropdown<int?>(
             isExpanded: true,
             initialValue: _assignee,
             items: [
@@ -1057,7 +1058,7 @@ class _StatsTabState extends State<_StatsTab> {
           if (deps.length > 1)
             SizedBox(
               width: 240,
-              child: DropdownButtonFormField<int?>(
+              child: YDropdown<int?>(
                 isExpanded: true,
                 isDense: true,
                 initialValue: _department,
@@ -1423,7 +1424,7 @@ class _DepartmentFormState extends State<_DepartmentForm> {
       ]),
       Field(
         label: tr('Dépend de'),
-        child: DropdownButtonFormField<int?>(
+        child: YDropdown<int?>(
           isExpanded: true,
           initialValue: _parent,
           items: [DropdownMenuItem(value: null, child: Text(tr('— (sommet de l\'organisation)'))), for (final x in others) DropdownMenuItem(value: x['id'] as int, child: Text(tr('${x['name']}')))],
@@ -1432,7 +1433,7 @@ class _DepartmentFormState extends State<_DepartmentForm> {
       ),
       Field(
         label: tr('Chef de service'),
-        child: DropdownButtonFormField<int?>(
+        child: YDropdown<int?>(
           isExpanded: true,
           initialValue: _head,
           items: [const DropdownMenuItem(value: null, child: Text('—')), for (final u in widget.users) DropdownMenuItem(value: u['id'] as int, child: Text(tr('${u['name']}')))],
@@ -1499,7 +1500,7 @@ class _MembersFormState extends State<_MembersForm> {
           Expanded(child: Text(tr('${m['name']}'), style: const TextStyle(fontWeight: FontWeight.w600))),
           SizedBox(
             width: 190,
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               isExpanded: true,
               isDense: true,
               initialValue: '${m['role']}',
@@ -1512,7 +1513,7 @@ class _MembersFormState extends State<_MembersForm> {
       const SizedBox(height: 12),
       Row(children: [
         Expanded(
-          child: DropdownButtonFormField<int>(
+          child: YDropdown<int>(
             isExpanded: true,
             initialValue: _add,
             hint: Text(tr('Ajouter une personne')),

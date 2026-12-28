@@ -11,6 +11,7 @@ import '../widgets/report_charts.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 Color recoveryColor(String s) => switch (s) {
       'open' => YColors.warning,
@@ -213,7 +214,7 @@ class _RecoveryCasesTabState extends State<RecoveryCasesTab> {
               Text(tr('${cand['invoices']} facture(s) impayée(s), ${money(toDouble(cand['amount']), context.read<Session>().currency)}, la plus ancienne en retard de ${cand['oldest_days']} jours.')),
               const SizedBox(height: 8),
               Text(tr('Les relances automatiques s\'arrêtent pour ce client : le dossier prend le relais.'), style: TextStyle(fontSize: 12.5, color: YColors.muted)),
-              DropdownButtonFormField<int>(
+              YDropdown<int>(
                 initialValue: users.any((u) => u['id'] == assignee) ? assignee : null,
                 decoration: InputDecoration(labelText: tr('Chargé du dossier')),
                 items: [for (final u in users) DropdownMenuItem(value: u['id'] as int, child: Text(tr('${u['name']}')))],
@@ -462,7 +463,7 @@ class _CaseDetailState extends State<_CaseDetail> {
                 TextField(controller: amount, inputFormatters: fmt, decoration: InputDecoration(labelText: trn(type == 'bailiff' ? 'Frais d\'huissier (facultatif)' : type == 'promise' ? 'Montant promis' : 'Montant'), suffixText: trn(cur == 'XOF' ? 'F CFA' : cur))),
               if (type == 'promise') OutlinedButton(onPressed: () => chooseDate((v) => date = v, date), child: Text(tr('Payé au plus tard le ${dateFr(date)}'))),
               if (type == 'payment') ...[
-                DropdownButtonFormField<String>(
+                YDropdown<String>(
                   initialValue: method,
                   decoration: InputDecoration(labelText: tr('Moyen de paiement')),
                   items: [
@@ -475,7 +476,7 @@ class _CaseDetailState extends State<_CaseDetail> {
                   onChanged: (v) => set(() => method = v ?? 'cash'),
                 ),
                 if (treasuryList.isNotEmpty)
-                  DropdownButtonFormField<String>(
+                  YDropdown<String>(
                     initialValue: treasury,
                     decoration: InputDecoration(labelText: tr('Encaissé sur le compte')),
                     items: [for (final a in treasuryList) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))],
@@ -490,7 +491,7 @@ class _CaseDetailState extends State<_CaseDetail> {
                   Expanded(child: TextField(controller: count, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Nombre d\'échéances')))),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       initialValue: every,
                       decoration: InputDecoration(labelText: tr('Fréquence')),
                       items: [DropdownMenuItem(value: 'month', child: Text(tr('Mensuelle'))), DropdownMenuItem(value: 'week', child: Text(tr('Hebdomadaire')))],

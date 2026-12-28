@@ -13,6 +13,7 @@ import 'sites_screen.dart' show openUrl;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 const _months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const _monthsLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -323,7 +324,7 @@ class _PropertiesState extends State<_Properties> with _Loader {
             Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: name, decoration: InputDecoration(labelText: tr('Nom du bien *'), hintText: tr('Résidence Les Palmiers, Villa Riviera 3…'))),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: kind,
                 decoration: InputDecoration(labelText: tr('Type')),
                 items: [for (final e in kinds.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -406,7 +407,7 @@ class _PropertiesState extends State<_Properties> with _Loader {
                 Expanded(child: TextField(controller: ref, decoration: InputDecoration(labelText: tr('Référence *'), hintText: tr('A1, Porte 3, Magasin 2…')))),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: kind,
                     decoration: InputDecoration(labelText: tr('Type')),
                     items: [for (final e in kinds.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -703,7 +704,7 @@ class _LeaseDialogState extends State<_LeaseDialog> {
           const SizedBox(height: 8),
           Row(children: [
             Expanded(
-              child: DropdownButtonFormField<int>(
+              child: YDropdown<int>(
                 initialValue: _months,
                 decoration: InputDecoration(labelText: tr('Appel du loyer')),
                 items: [DropdownMenuItem(value: 1, child: Text(tr('Chaque mois'))), DropdownMenuItem(value: 3, child: Text(tr('Chaque trimestre'))), DropdownMenuItem(value: 6, child: Text(tr('Chaque semestre'))), DropdownMenuItem(value: 12, child: Text(tr('Chaque année')))],
@@ -712,7 +713,7 @@ class _LeaseDialogState extends State<_LeaseDialog> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: DropdownButtonFormField<int>(
+              child: YDropdown<int>(
                 initialValue: _dueDay,
                 decoration: InputDecoration(labelText: tr('À payer avant le')),
                 items: [for (final d in [1, 5, 10, 15]) DropdownMenuItem(value: d, child: Text(tr('$d du mois')))],
@@ -721,7 +722,7 @@ class _LeaseDialogState extends State<_LeaseDialog> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: _usage,
                 decoration: InputDecoration(labelText: tr('Usage')),
                 items: [DropdownMenuItem(value: 'habitation', child: Text(tr('Habitation'))), DropdownMenuItem(value: 'professionnel', child: Text(tr('Professionnel')))],
@@ -734,7 +735,7 @@ class _LeaseDialogState extends State<_LeaseDialog> {
             Expanded(child: TextField(controller: _deposit, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: tr('Caution')))),
             const SizedBox(width: 10),
             Expanded(
-              child: DropdownButtonFormField<int>(
+              child: YDropdown<int>(
                 initialValue: _advance,
                 decoration: InputDecoration(labelText: tr('Avance (mois payés d\'avance)')),
                 items: [for (final m in [0, 1, 2, 3, 6, 12]) DropdownMenuItem(value: m, child: Text(tr(m == 0 ? 'Aucune' : '$m mois')))],
@@ -757,7 +758,7 @@ class _LeaseDialogState extends State<_LeaseDialog> {
             subtitle: Text(tr('${money(toDouble(_deposit.text), cur)} de caution + ${_advance == 0 ? 'pas d\'avance' : '$_advance mois de loyer (le 1er au prorata)'}')),
           ),
           if (_paidAtSigning)
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: _method,
               decoration: InputDecoration(labelText: tr('Moyen de paiement')),
               items: [DropdownMenuItem(value: 'cash', child: Text(tr('Espèces'))), DropdownMenuItem(value: 'mobile_money', child: Text(tr('Mobile Money'))), DropdownMenuItem(value: 'bank_transfer', child: Text(tr('Virement'))), DropdownMenuItem(value: 'cheque', child: Text(tr('Chèque')))],
@@ -936,7 +937,7 @@ class _RentTile extends StatelessWidget {
               const SizedBox(height: 8),
               TextField(controller: amount, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Montant reçu'))),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: method,
                 decoration: InputDecoration(labelText: tr('Moyen de paiement')),
                 items: [DropdownMenuItem(value: 'cash', child: Text(tr('Espèces'))), DropdownMenuItem(value: 'mobile_money', child: Text(tr('Mobile Money'))), DropdownMenuItem(value: 'bank_transfer', child: Text(tr('Virement'))), DropdownMenuItem(value: 'cheque', child: Text(tr('Chèque')))],
@@ -1266,19 +1267,19 @@ class _ExpensesState extends State<_Expenses> with _Loader {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<int>(
+              YDropdown<int>(
                 initialValue: prop,
                 decoration: InputDecoration(labelText: tr('Bien')),
                 items: [for (final p in _props) DropdownMenuItem(value: p['id'] as int, child: Text(tr('${p['name']}')))],
                 onChanged: (v) => set(() => (prop = v ?? prop, unit = null)),
               ),
-              DropdownButtonFormField<int?>(
+              YDropdown<int?>(
                 initialValue: unit,
                 decoration: InputDecoration(labelText: tr('Lot (facultatif)')),
                 items: [DropdownMenuItem(value: null, child: Text(tr('Tout le bien'))), for (final u in units) DropdownMenuItem(value: u['id'] as int, child: Text(tr('${u['reference']}')))],
                 onChanged: (v) => set(() => unit = v),
               ),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: cat,
                 decoration: InputDecoration(labelText: tr('Catégorie')),
                 items: [for (final e in _cats.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -1466,7 +1467,7 @@ class _OwnersState extends State<_Owners> with _Loader {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(tr('Net de ${_monthLabel(_month)} : ${money(toDouble(asMap(s['totals'])['net']), cur)}')),
               TextField(controller: amount, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Montant reversé'))),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: method,
                 decoration: InputDecoration(labelText: tr('Moyen')),
                 items: [DropdownMenuItem(value: 'bank_transfer', child: Text(tr('Virement'))), DropdownMenuItem(value: 'mobile_money', child: Text(tr('Mobile Money'))), DropdownMenuItem(value: 'cheque', child: Text(tr('Chèque'))), DropdownMenuItem(value: 'cash', child: Text(tr('Espèces')))],
@@ -1506,7 +1507,7 @@ class _OwnersState extends State<_Owners> with _Loader {
       Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
         SizedBox(
           width: 320,
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: _owner,
             decoration: InputDecoration(labelText: tr('Propriétaire')),
             items: [for (final o in owners) DropdownMenuItem(value: o['id'] as String?, child: Text(tr('${o['name']} (${o['units']} lot(s))')))],

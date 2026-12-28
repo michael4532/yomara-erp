@@ -12,6 +12,7 @@ import 'common.dart';
 import 'filter_bar.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import 'y_dropdown.dart';
 
 /// Fiches déclaratives : le serveur décrit les champs (`{module}/schema`), l'application affiche
 /// la liste filtrable et le formulaire. Utilisé par les espaces de service (marketing, juridique, parc auto).
@@ -600,7 +601,7 @@ class _RecordFormState extends State<RecordForm> {
       case 'bool':
         w = SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('${f['label']}')), value: _v[k] == true, onChanged: (v) => setState(() => _v[k] = v));
       case 'select':
-        w = DropdownButtonFormField<String>(
+        w = YDropdown<String>(
           initialValue: recordOption(f, _v[k]) == null ? null : '${_v[k]}',
           isExpanded: true,
           decoration: _dec(f),
@@ -626,7 +627,7 @@ class _RecordFormState extends State<RecordForm> {
         );
       case 'user':
         final ids = widget.schema.users.map((u) => '${u['id']}').toList();
-        w = DropdownButtonFormField<String>(
+        w = YDropdown<String>(
           initialValue: ids.contains('${_v[k]}') ? '${_v[k]}' : null,
           isExpanded: true,
           decoration: _dec(f),

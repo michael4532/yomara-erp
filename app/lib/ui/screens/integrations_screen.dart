@@ -12,6 +12,7 @@ import '../../core/api_client.dart' show ApiException;
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Intégrations & API : webhooks sortants (Zapier, Make, n8n…), clés d'API, flux de données (Google Sheets, Power BI).
 class IntegrationsScreen extends StatefulWidget {
@@ -649,14 +650,14 @@ class _FeedsTab extends StatelessWidget {
                       content: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          DropdownButtonFormField<String>(
+                          YDropdown<String>(
                             initialValue: ds,
                             decoration: InputDecoration(labelText: tr('Données')),
                             items: [for (final d in datasets) DropdownMenuItem(value: '${d['key']}', child: Text(tr('${d['label']}')))],
                             onChanged: (v) => set(() => ds = v ?? ds),
                           ),
                           const SizedBox(height: 10),
-                          DropdownButtonFormField<int>(
+                          YDropdown<int>(
                             initialValue: days,
                             decoration: InputDecoration(labelText: tr('Période')),
                             items: [

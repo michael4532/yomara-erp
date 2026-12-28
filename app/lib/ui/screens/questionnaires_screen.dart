@@ -14,6 +14,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 /// Sondages & formulaires : questionnaires (questions, lien, QR code, résultats) et réponses.
 class QuestionnairesScreen extends StatelessWidget {
   const QuestionnairesScreen({super.key});
@@ -197,7 +198,7 @@ class _QuestionsEditorState extends State<_QuestionsEditor> {
                               const SizedBox(width: 8),
                               SizedBox(
                                 width: 190,
-                                child: DropdownButtonFormField<String>(
+                                child: YDropdown<String>(
                                   initialValue: '${x['type']}',
                                   isExpanded: true,
                                   decoration: const InputDecoration(isDense: true),

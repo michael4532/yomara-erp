@@ -18,6 +18,7 @@ import '../../core/json.dart';
 
 import '../widgets/yo_chat_kit.dart';
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 // Identité Yomara (et non les couleurs de WhatsApp) : nuit, bleu, jaune
 const _waGreen = YoChatColors.mine2;
 const _waOut = Color(0xFFDCE7FF);
@@ -858,7 +859,7 @@ Future<(String, List<String>)?> showTemplateDialog(BuildContext context, Map<Str
               ? Text(tr('Aucun modèle approuvé. Un responsable peut synchroniser ou proposer des modèles dans Paramètres › Modèles.'))
               : SingleChildScrollView(
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    DropdownButtonFormField<int>(
+                    YDropdown<int>(
                       initialValue: sel?['id'] as int?,
                       decoration: InputDecoration(labelText: tr('Modèle')),
                       items: [for (final t in templates) DropdownMenuItem(value: t['id'] as int, child: Text(tr('${t['name']} · ${t['category'] == 'MARKETING' ? 'marketing' : 'service'}')))],
@@ -1151,7 +1152,7 @@ class _WaSettingsState extends State<_WaSettings> {
             width: 480,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: name, decoration: InputDecoration(labelText: tr('Nom (minuscules, ex. relance_devis)'))),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: cat,
                 decoration: InputDecoration(labelText: tr('Catégorie')),
                 items: [DropdownMenuItem(value: 'UTILITY', child: Text(tr('Service (facture, commande, rendez-vous)'))), DropdownMenuItem(value: 'MARKETING', child: Text(tr('Marketing (offres, promotions)')))],

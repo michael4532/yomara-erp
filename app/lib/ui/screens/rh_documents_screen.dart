@@ -14,6 +14,7 @@ import 'rh_screen.dart' show empName, rhEmployees, leaveBalance;
 import 'signature_screen.dart' show newSignatureRequest;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const docTypes = {'attestation': 'Attestation de travail', 'certificate': 'Certificat de travail', 'contract': 'Contrat de travail', 'warning': 'Avertissement', 'stc': 'Reçu pour solde de tout compte', 'other': 'Autre document'};
 const docStatuses = {'requested': 'Demandé', 'draft': 'Brouillon', 'issued': 'Émis', 'cancelled': 'Annulé'};
@@ -451,7 +452,7 @@ class _DocFormState extends State<_DocForm> {
         Expanded(
           child: Field(
             label: tr('Salarié'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: employees.any((e) => e['id'] == _emp) ? _emp : null,
               isExpanded: true,
               items: [for (final e in employees) DropdownMenuItem(value: '${e['id']}', child: Text(tr('${empName(e)}${e['active'] == false ? ' (sorti)' : ''}')))],
@@ -469,7 +470,7 @@ class _DocFormState extends State<_DocForm> {
         Expanded(
           child: Field(
             label: tr('Modèle'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _tpl,
               isExpanded: true,
               hint: Text(tr('Choisir un modèle')),
@@ -643,7 +644,7 @@ class _TemplatesDialogState extends State<_TemplatesDialog> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: name, decoration: InputDecoration(labelText: tr('Nom'))),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: type,
                 decoration: InputDecoration(labelText: tr('Type')),
                 items: [for (final e in docTypes.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],

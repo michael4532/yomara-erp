@@ -19,6 +19,7 @@ import 'rh_screen.dart' show empName;
 import 'tresorerie_screen.dart' show trActive, trAccounts;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const nfStatuses = {'draft': 'Brouillon', 'submitted': 'À valider', 'approved': 'Approuvée', 'rejected': 'Refusée', 'paid': 'Remboursée'};
 
@@ -236,7 +237,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       if (over) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(tr('Au-delà du plafond de cette catégorie (${money(cat['max_amount'], context.read<Session>().currency)}) : votre responsable peut refuser l\'excédent.'), style: const TextStyle(color: YColors.warning, fontSize: 12))),
       Field(
         label: tr('Catégorie'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           initialValue: cats.any((c) => c['id'] == _category) ? _category : null,
           isExpanded: true,
           items: [for (final c in cats) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}')))],
@@ -649,14 +650,14 @@ class _ToPayTabState extends State<_ToPayTab> {
                 ),
                 const SizedBox(height: 8),
                 if (via == 'treasury')
-                  DropdownButtonFormField<String>(
+                  YDropdown<String>(
                     initialValue: account,
                     decoration: InputDecoration(labelText: tr('Payé depuis')),
                     items: [for (final a in accounts) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))],
                     onChanged: (v) => set(() => account = v),
                   ),
                 if (via == 'cash')
-                  DropdownButtonFormField<String>(
+                  YDropdown<String>(
                     initialValue: method,
                     decoration: InputDecoration(labelText: tr('Mode')),
                     items: [DropdownMenuItem(value: 'cash', child: Text(tr('Espèces'))), DropdownMenuItem(value: 'mobile_money', child: Text(tr('Mobile Money'))), DropdownMenuItem(value: 'bank_transfer', child: Text(tr('Virement')))],
@@ -672,7 +673,7 @@ class _ToPayTabState extends State<_ToPayTab> {
                     label: Text(tr('Le ${dateFr(isoDate(date))}')),
                   ),
                 if (via == 'payroll') ...[
-                  DropdownButtonFormField<int>(
+                  YDropdown<int>(
                     initialValue: runId,
                     decoration: InputDecoration(labelText: tr('Paie (brouillon)')),
                     items: [for (final r in runs) DropdownMenuItem(value: r['id'] as int, child: Text(tr('${r['label'] ?? r['period']}')))],

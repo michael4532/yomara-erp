@@ -16,6 +16,7 @@ import 'documents_screen.dart';
 import 'appro_screen.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const requestStatuses = {'draft': 'Brouillon', 'submitted': 'À approuver', 'approved': 'Approuvée', 'rejected': 'Refusée', 'ordered': 'Commandée', 'cancelled': 'Annulée'};
 const requestColors = {
@@ -272,7 +273,7 @@ Future<void> receiveOrder(BuildContext context, Map<String, dynamic> order) asyn
                 ),
               TextField(controller: ref, decoration: InputDecoration(labelText: tr('N° du bon de livraison du fournisseur'))),
               if (warehouses.length > 1)
-                DropdownButtonFormField<String?>(
+                YDropdown<String?>(
                   initialValue: wh,
                   decoration: InputDecoration(labelText: tr('Entrepôt')),
                   items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Par défaut'))), for (final w in warehouses) DropdownMenuItem<String?>(value: '${w['id']}', child: Text(tr('${w['name']}')))],
@@ -898,7 +899,7 @@ class _ReplenishmentScreenState extends State<ReplenishmentScreen> {
                               Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                                 SizedBox(
                                   width: 240,
-                                  child: DropdownButtonFormField<String?>(
+                                  child: YDropdown<String?>(
                                     initialValue: suppliers.any((p) => p['id'] == r['partner_id']) ? r['partner_id'] as String? : null,
                                     isExpanded: true,
                                     decoration: InputDecoration(labelText: tr('Fournisseur'), isDense: true),
@@ -1166,14 +1167,14 @@ class _SupplierPricesScreenState extends State<SupplierPricesScreen> {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: product,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Article')),
                 items: [for (final p in products) DropdownMenuItem<String?>(value: '${p['id']}', child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))],
                 onChanged: sp == null ? (v) => set(() => product = v) : null,
               ),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: partner,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Fournisseur')),

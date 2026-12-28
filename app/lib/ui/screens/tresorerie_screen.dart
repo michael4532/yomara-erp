@@ -13,6 +13,7 @@ import 'bank_sync_tab.dart';
 import 'momo_tab.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const trKinds = {'bank': 'Banque', 'cash': 'Caisse', 'mobile_money': 'Mobile Money'};
 const trKindIcons = {'bank': Icons.account_balance, 'cash': Icons.point_of_sale, 'mobile_money': Icons.phone_android};
@@ -398,14 +399,14 @@ Future<void> editOperation(BuildContext context, {int sign = -1, Map<String, dyn
             ),
             const SizedBox(height: 8),
             TextField(controller: amount, autofocus: true, keyboardType: TextInputType.number, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700), decoration: InputDecoration(labelText: tr('Montant'))),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: account,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Compte')),
               items: [for (final a in accounts) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))],
               onChanged: (v) => set(() => account = v!),
             ),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: category,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Catégorie')),
@@ -475,13 +476,13 @@ Future<void> newTransfer(BuildContext context) async {
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: from,
               decoration: InputDecoration(labelText: tr('Depuis')),
               items: [for (final a in accounts) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))],
               onChanged: (v) => set(() => from = v!),
             ),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: to,
               decoration: InputDecoration(labelText: tr('Vers')),
               items: [for (final a in accounts) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))],
@@ -776,7 +777,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
               Text(tr('Opération sans facture (frais, loyer, salaires…)'), style: TextStyle(fontWeight: FontWeight.w700)),
               Row(children: [
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: category,
                     isExpanded: true,
                     items: [for (final e in trCategories.entries) if (e.key != 'transfer' && e.key != 'expense_report') DropdownMenuItem(value: e.key, child: Text(tr(e.value.$1)))],
@@ -1023,7 +1024,7 @@ class _StatementMappingDialogState extends State<_StatementMappingDialog> {
                 child: Row(children: [
                   SizedBox(width: 220, child: Text(tr(_labels[f]!))),
                   Expanded(
-                    child: DropdownButtonFormField<int?>(
+                    child: YDropdown<int?>(
                       initialValue: _m[f],
                       isExpanded: true,
                       decoration: const InputDecoration(isDense: true),

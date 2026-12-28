@@ -74,14 +74,23 @@ EvAmounts evAmounts(Map<String, dynamic> booking, Map<String, dynamic>? event) {
 double _round(double v) => (v * 100).roundToDouble() / 100;
 
 /// Quantité réservée d'une offre (options et confirmées), hors réservation [except].
+/// Le serveur envoie aussi le total vendu (champ `sold`), qui compte les réservations des collègues
+/// qu'un commercial ne voit pas : on garde le plus grand des deux.
 int evPackageSold(Map<String, dynamic> pkg, {String? except}) {
-  var n = 0;
-  for (final b in evBookings('${pkg['event_id']}').where((b) => evActive.contains(b['status']) && b['id'] != except)) {
+  var n = 0, mineExcepted = 0;
+  for (final b in evBookings('${pkg['event_id']}').where((b) => evActive.contains(b['status']))) {
     for (final it in (b['items'] as List? ?? const [])) {
-      if ((it as Map)['package_id'] == pkg['id']) n += _d(it['quantity']).toInt();
+      if ((it as Map)['package_id'] != pkg['id']) continue;
+      if (b['id'] == except) {
+        mineExcepted += _d(it['quantity']).toInt();
+      } else {
+        n += _d(it['quantity']).toInt();
+      }
     }
   }
-  return n;
+  if (pkg['sold'] == null) return n;
+  final server = _d(pkg['sold']).toInt() - mineExcepted;
+  return server > n ? server : n;
 }
 
 class EvStats {

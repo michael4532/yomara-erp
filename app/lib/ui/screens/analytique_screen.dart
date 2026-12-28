@@ -9,6 +9,7 @@ import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 // ---------------------------------------------------------------------------
 // Ventilation analytique : outils partagés (documents, notes de frais)
@@ -87,7 +88,7 @@ Future<Map<String, double>?> editDistribution(BuildContext context, dynamic curr
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Row(children: [
                             Expanded(
-                              child: DropdownButtonFormField<String>(
+                              child: YDropdown<String>(
                                 initialValue: rows['${a['id']}']![i].$1,
                                 isExpanded: true,
                                 decoration: InputDecoration(isDense: true, hintText: tr('Section')),
@@ -734,7 +735,7 @@ class _BudgetsTabState extends State<_BudgetsTab> {
                 onChanged: (v) => set(() => copy = v),
               ),
               if (copy) ...[
-                DropdownButtonFormField<String?>(
+                YDropdown<String?>(
                   initialValue: axis,
                   decoration: InputDecoration(labelText: tr('Axe')),
                   items: [for (final a in anAxes()) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))],
@@ -964,7 +965,7 @@ class _BudgetDetailState extends State<BudgetDetail> {
                 onSelectionChanged: (v) => set(() => kind = v.first),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: section,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Section')),
@@ -1196,7 +1197,7 @@ class _AxesTab extends StatelessWidget {
             Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: name, decoration: InputDecoration(labelText: tr('Nom'), hintText: tr('Boutique Plateau, Négoce, Marketing…'))),
               TextField(controller: code, decoration: InputDecoration(labelText: tr('Code (facultatif)'))),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: parent,
                 decoration: InputDecoration(labelText: tr('Section parente')),
                 items: [
@@ -1420,15 +1421,15 @@ class _RulesTabState extends State<_RulesTab> {
             child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 8), children: [
               Text(tr('Quand une ligne n\'est pas ventilée à la main, la règle la plus précise qui correspond s\'applique.'), style: TextStyle(color: Theme.of(dc).hintColor, fontSize: 13)),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String>(initialValue: applies, decoration: InputDecoration(labelText: tr('S\'applique à')), items: [for (final e in _applies.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => set(() => applies = v ?? 'any')),
+              YDropdown<String>(initialValue: applies, decoration: InputDecoration(labelText: tr('S\'applique à')), items: [for (final e in _applies.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => set(() => applies = v ?? 'any')),
               const SizedBox(height: 10),
               if (['any', 'sale', 'purchase'].contains(applies)) ...[
-                DropdownButtonFormField<String?>(initialValue: product, isExpanded: true, decoration: InputDecoration(labelText: tr('Produit')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final p in products) DropdownMenuItem(value: '${p['id']}', child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))], onChanged: (v) => set(() => product = v)),
-                if (cats.isNotEmpty) DropdownButtonFormField<String?>(initialValue: category, decoration: InputDecoration(labelText: tr('Catégorie de produit')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final c in cats) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}')))], onChanged: (v) => set(() => category = v)),
-                DropdownButtonFormField<String?>(initialValue: partner, isExpanded: true, decoration: InputDecoration(labelText: tr('Client ou fournisseur')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final p in partners) DropdownMenuItem(value: '${p['id']}', child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))], onChanged: (v) => set(() => partner = v)),
+                YDropdown<String?>(initialValue: product, isExpanded: true, decoration: InputDecoration(labelText: tr('Produit')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final p in products) DropdownMenuItem(value: '${p['id']}', child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))], onChanged: (v) => set(() => product = v)),
+                if (cats.isNotEmpty) YDropdown<String?>(initialValue: category, decoration: InputDecoration(labelText: tr('Catégorie de produit')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final c in cats) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}')))], onChanged: (v) => set(() => category = v)),
+                YDropdown<String?>(initialValue: partner, isExpanded: true, decoration: InputDecoration(labelText: tr('Client ou fournisseur')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final p in partners) DropdownMenuItem(value: '${p['id']}', child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))], onChanged: (v) => set(() => partner = v)),
               ],
               if (['any', 'expense'].contains(applies) && expCats.isNotEmpty)
-                DropdownButtonFormField<String?>(initialValue: expCat, decoration: InputDecoration(labelText: tr('Catégorie de frais')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final c in expCats) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}')))], onChanged: (v) => set(() => expCat = v)),
+                YDropdown<String?>(initialValue: expCat, decoration: InputDecoration(labelText: tr('Catégorie de frais')), items: [const DropdownMenuItem(value: null, child: Text('—')), for (final c in expCats) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}')))], onChanged: (v) => set(() => expCat = v)),
               if (['any', 'expense', 'payroll'].contains(applies)) TextField(controller: dept, decoration: InputDecoration(labelText: tr('Service du salarié'), hintText: tr('Commercial, Logistique…'))),
               const SizedBox(height: 14),
               OutlinedButton.icon(

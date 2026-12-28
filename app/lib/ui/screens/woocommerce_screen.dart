@@ -16,6 +16,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Plateforme affichée (WooCommerce ou Shopify : mêmes écrans, mêmes données côté serveur).
 class _Pf {
@@ -423,7 +424,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               decoration: InputDecoration(labelText: tr('Nom de la boutique (facultatif)')),
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<int>(
+            YDropdown<int>(
               initialValue: _days,
               decoration: InputDecoration(labelText: tr('Importer les commandes existantes')),
               items: [
@@ -500,7 +501,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
             decoration: InputDecoration(labelText: tr('Nom de la boutique (facultatif)')),
           ),
           const SizedBox(height: 10),
-          DropdownButtonFormField<int>(
+          YDropdown<int>(
             initialValue: _days,
             decoration: InputDecoration(labelText: tr('Importer les commandes existantes')),
             items: [
@@ -1172,7 +1173,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: DropdownButtonFormField<String?>(
+                    child: YDropdown<String?>(
                       initialValue: s['warehouse_id'] as String?,
                       decoration: InputDecoration(labelText: tr('Dépôt du stock publié')),
                       items: [
@@ -1184,7 +1185,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ),
                 ],
               ),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: '${s['publish_new_as']}',
                 decoration: InputDecoration(labelText: tr('Nouveaux produits créés sur le site')),
                 items: [

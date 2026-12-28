@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/filter_bar.dart';
 import 'admin_common.dart';
 import 'admin_comms_screen.dart';
+import '../../widgets/y_dropdown.dart';
 
 const _mono = TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Courier New', 'Courier'], fontWeight: FontWeight.w800, letterSpacing: .8);
 
@@ -1052,7 +1053,7 @@ class _PromoFormState extends State<_PromoForm> {
                 ? const SizedBox(width: double.infinity)
                 : Field(
                     label: tr(_applies == 'plan' ? 'Formule précise (facultatif)' : 'Module ou pack précis (facultatif)'),
-                    child: DropdownButtonFormField<String?>(key: ValueKey(_applies), initialValue: _target, isExpanded: true, items: targetItems, onChanged: (v) => setState(() => _target = v)),
+                    child: YDropdown<String?>(key: ValueKey(_applies), initialValue: _target, isExpanded: true, items: targetItems, onChanged: (v) => setState(() => _target = v)),
                   ),
           ),
           Field(

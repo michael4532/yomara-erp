@@ -15,6 +15,7 @@ import '../widgets/project_picker.dart';
 import 'appro_screen.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Portail fournisseurs : appels d'offres, offres comparées, factures déposées, confirmations de commande, accès.
 
@@ -495,7 +496,7 @@ Future<void> importSupplierInvoice(BuildContext context) async {
         ),
         Field(
           label: tr('Fournisseur'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: partner,
             isExpanded: true,
             items: [for (final p in suppliers) DropdownMenuItem(value: '${p['id']}', child: Text(tr('${p['name']}')))],
@@ -525,7 +526,7 @@ Future<void> importSupplierInvoice(BuildContext context) async {
         ),
         Field(
           label: tr('Bon de commande'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             key: ValueKey('po-$partner'),
             initialValue: order,
             isExpanded: true,

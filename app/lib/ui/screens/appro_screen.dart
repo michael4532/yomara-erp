@@ -16,6 +16,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 // ---------------------------------------------------------------------------------------------- outils
 
 List<Map<String, dynamic>> _suppliers() =>
@@ -62,7 +63,7 @@ Widget _dateButton(BuildContext context, String label, String? value, ValueChang
 Widget _supplierPicker(String? value, ValueChanged<String?> on, {String label = 'Fournisseur', String? name}) {
   final list = _suppliers();
   if (value != null && name != null && !list.any((p) => p['id'] == value)) list.insert(0, {'id': value, 'name': name});
-  return DropdownButtonFormField<String>(
+  return YDropdown<String>(
     isExpanded: true,
     initialValue: list.any((p) => p['id'] == value) ? value : null,
     decoration: InputDecoration(labelText: trn(label)),
@@ -556,7 +557,7 @@ class _ImportPageState extends State<_ImportPage> {
             Row(children: [
               SizedBox(
                 width: 110,
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _currency,
                   decoration: InputDecoration(labelText: tr('Devise')),
                   items: [for (final c in currencies) DropdownMenuItem(value: c, child: Text(tr(c)))],
@@ -573,7 +574,7 @@ class _ImportPageState extends State<_ImportPage> {
               const SizedBox(width: 12),
               SizedBox(
                 width: 110,
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _incoterm,
                   decoration: InputDecoration(labelText: tr('Incoterm')),
                   items: [for (final i in m['incoterms'] as List) DropdownMenuItem(value: '$i', child: Text(tr('$i')))],
@@ -583,7 +584,7 @@ class _ImportPageState extends State<_ImportPage> {
               const SizedBox(width: 12),
               SizedBox(
                 width: 190,
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _transport,
                   decoration: InputDecoration(labelText: tr('Transport')),
                   items: [for (final e in asMap(m['transports']).entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -593,7 +594,7 @@ class _ImportPageState extends State<_ImportPage> {
               const SizedBox(width: 12),
               SizedBox(
                 width: 180,
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _status,
                   decoration: InputDecoration(labelText: tr('Étape')),
                   items: [for (final e in asMap(m['import_statuses']).entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -657,7 +658,7 @@ class _ImportPageState extends State<_ImportPage> {
           trailing: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             SizedBox(
               width: 230,
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 isDense: true,
                 initialValue: _allocation,
                 decoration: InputDecoration(isDense: true, labelText: tr('Répartition')),
@@ -684,7 +685,7 @@ class _ImportPageState extends State<_ImportPage> {
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 170,
-                    child: DropdownButtonFormField<String?>(
+                    child: YDropdown<String?>(
                       isDense: true,
                       initialValue: _costs[i]['allocation'] as String?,
                       decoration: const InputDecoration(isDense: true),
@@ -1337,7 +1338,7 @@ class _ComparisonPageState extends State<_ComparisonPage> {
                         padding: const EdgeInsets.all(4),
                         child: Column(children: [
                           if (open)
-                            DropdownButtonFormField<String>(
+                            YDropdown<String>(
                               isExpanded: true,
                               initialValue: o['partner_id'] as String?,
                               decoration: InputDecoration(isDense: true, labelText: tr('Fournisseur')),
@@ -1356,7 +1357,7 @@ class _ComparisonPageState extends State<_ComparisonPage> {
                             ),
                           Row(children: [
                             Expanded(
-                              child: DropdownButtonFormField<String>(
+                              child: YDropdown<String>(
                                 isDense: true,
                                 initialValue: '${o['currency']}',
                                 items: [for (final x in {cur, 'EUR', 'USD', 'CNY', '${o['currency']}'}) DropdownMenuItem(value: x, child: Text(tr(x)))],
@@ -1878,7 +1879,7 @@ Future<void> _editRental(BuildContext context, Map<String, dynamic> meta, Map? r
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            DropdownButtonFormField<String>(initialValue: kind, decoration: InputDecoration(labelText: tr('Type')), items: [for (final e in kinds.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))], onChanged: (v) => set(() => kind = v ?? 'equipment')),
+            YDropdown<String>(initialValue: kind, decoration: InputDecoration(labelText: tr('Type')), items: [for (final e in kinds.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))], onChanged: (v) => set(() => kind = v ?? 'equipment')),
             TextField(controller: title, decoration: InputDecoration(labelText: tr('Objet (ex. Nacelle ciseaux 12 m, électricien intérimaire)'))),
             _supplierPicker(partner, (v) => set(() => partner = v), label: tr('Loueur / prestataire'), name: r?['partner'] as String?),
             const SizedBox(height: 8),
@@ -1886,7 +1887,7 @@ Future<void> _editRental(BuildContext context, Map<String, dynamic> meta, Map? r
             Row(children: [
               Expanded(child: TextField(controller: rate, inputFormatters: _num, decoration: InputDecoration(labelText: tr('Tarif HT ($cur)')))),
               const SizedBox(width: 8),
-              SizedBox(width: 140, child: DropdownButtonFormField<String>(initialValue: unit, decoration: InputDecoration(labelText: tr('par')), items: [for (final e in units.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))], onChanged: (v) => set(() => unit = v ?? 'day'))),
+              SizedBox(width: 140, child: YDropdown<String>(initialValue: unit, decoration: InputDecoration(labelText: tr('par')), items: [for (final e in units.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))], onChanged: (v) => set(() => unit = v ?? 'day'))),
               const SizedBox(width: 8),
               SizedBox(width: 90, child: TextField(controller: qty, inputFormatters: _num, decoration: InputDecoration(labelText: trn(unit == 'hour' ? 'Heures' : 'Quantité')))),
             ]),

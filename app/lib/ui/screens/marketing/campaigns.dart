@@ -13,6 +13,7 @@ import 'mk_common.dart';
 import '../../../i18n/i18n.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../../widgets/y_dropdown.dart';
 // ======================================================================
 // Liste des campagnes
 // ======================================================================
@@ -150,7 +151,7 @@ Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Fu
             Expanded(
               child: Field(
                 label: tr('Type'),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: kind,
                   isExpanded: true,
                   items: [for (final k in kinds.entries) DropdownMenuItem(value: k.key, child: Text(tr('${k.value}')))],
@@ -754,7 +755,7 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
     return Field(
       label: tr('Envoyer depuis'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        DropdownButtonFormField<int?>(
+        YDropdown<int?>(
           initialValue: known ? _sender : null,
           isExpanded: true,
           items: [
@@ -881,7 +882,7 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
       if (widget.campaign) ...[
         Field(
           label: tr('Type'),
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: widget.kinds.containsKey(_kind) ? _kind : null,
             isExpanded: true,
             items: [for (final k in widget.kinds.entries) DropdownMenuItem(value: k.key, child: Text(tr('${k.value}')))],
@@ -952,7 +953,7 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
           const SizedBox(height: 12),
           Field(
             label: 'Modèle WhatsApp approuvé par Meta',
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: _waTemplates.any((t) => t['name'] == _waTemplate) ? _waTemplate : null,
               isExpanded: true,
               items: [

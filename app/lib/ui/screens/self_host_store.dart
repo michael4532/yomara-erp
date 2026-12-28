@@ -11,6 +11,8 @@ import '../../state/session.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/store_preview.dart';
+import 'store_screen.dart' show storeRenewIntent;
 
 /// Installation chez le client : boutique de modules dans l'ERP. La commande part à la plateforme Yomara au nom de
 /// cette installation (sa licence), sans compte en ligne. Paiement en ligne (activation immédiate) ou manuel
@@ -32,6 +34,9 @@ class _SelfHostStoreState extends State<SelfHostStore> {
   Map<String, dynamic>? _hub;
   bool _loading = false, _busy = false;
   String? _error, _q;
+  String _cat = 'Tous';
+  bool _allOrders = false;
+  final _qc = TextEditingController();
   Timer? _poll;
 
   bool get _linked => widget.info['linked'] == true;
@@ -45,6 +50,7 @@ class _SelfHostStoreState extends State<SelfHostStore> {
   @override
   void dispose() {
     _poll?.cancel();
+    _qc.dispose();
     super.dispose();
   }
 
@@ -55,6 +61,7 @@ class _SelfHostStoreState extends State<SelfHostStore> {
       if (!mounted) return;
       final before = _orders.where((o) => o['status'] == 'paid').length;
       setState(() => (_hub = r, _loading = false, _error = null));
+      _openRenewIntent();
       // Commande en attente : on revient voir toutes les 20 s ; une commande payée recharge les modules
       final waiting = _orders.any((o) => o['status'] == 'awaiting_validation' || (o['status'] == 'pending' && o['gateway_online'] == true));
       _poll?.cancel();
@@ -67,6 +74,18 @@ class _SelfHostStoreState extends State<SelfHostStore> {
     } catch (e) {
       if (mounted && !quiet) setState(() => (_loading = false, _error = errorText(e)));
     }
+  }
+
+  /// Arrivée par le bandeau « Renouveler » : le paiement du module s'ouvre directement.
+  void _openRenewIntent() {
+    final key = storeRenewIntent.value;
+    if (key == null) return;
+    storeRenewIntent.value = null;
+    final m = [for (final x in (_hub?['modules'] as List? ?? const [])) asMap(x)].where((x) => x['key'] == key).firstOrNull;
+    if (m == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _buy(m);
+    });
   }
 
   List<Map<String, dynamic>> get _orders => [for (final o in (_hub?['orders'] as List? ?? const [])) asMap(o)];
@@ -118,12 +137,7 @@ class _SelfHostStoreState extends State<SelfHostStore> {
   Widget _img(String url, Map<String, dynamic> m, {BoxFit fit = BoxFit.cover}) =>
       Image.network(url, fit: fit, alignment: Alignment.topLeft, webHtmlElementStrategy: WebHtmlElementStrategy.fallback, errorBuilder: (_, _, _) => _placeholder(m));
 
-  Widget _placeholder(Map<String, dynamic> m) => Container(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(colors: [YColors.night, YColors.nightSoft], begin: Alignment.topLeft, end: Alignment.bottomRight),
-    ),
-    child: Center(child: Icon(iconFor('${m['icon'] ?? ''}'), size: 56, color: YColors.yellow)),
-  );
+  Widget _placeholder(Map<String, dynamic> m) => StorePreview(module: m);
 
   Widget _cover(Map<String, dynamic> m) {
     final shots = _shots(m);
@@ -473,7 +487,10 @@ class _SelfHostStoreState extends State<SelfHostStore> {
     );
   }
 
-  Widget _orderTile(Map<String, dynamic> o) {
+  static const _statusIcons = {'paid': Icons.check_circle_rounded, 'awaiting_validation': Icons.hourglass_top_rounded, 'failed': Icons.error_outline_rounded, 'cancelled': Icons.block_rounded};
+
+  Widget _orderTile(Map<String, dynamic> o, Map<String, Map<String, dynamic>> byKey) {
+    final t = Theme.of(context);
     final st = '${o['status']}';
     final color = switch (st) {
       'paid' => YColors.success,
@@ -483,53 +500,166 @@ class _SelfHostStoreState extends State<SelfHostStore> {
     };
     final manualPending = st == 'pending' && o['gateway_online'] != true;
     final onlinePending = st == 'pending' && o['gateway_online'] == true;
-    return Card(
+    final amount = toDouble(o['amount']);
+    final m = byKey['${o['module_key']}'];
+    final date = '${o['paid_at'] ?? o['created_at'] ?? ''}';
+    final details = [
+      if (date.length >= 10) dateFr(date),
+      if ('${o['gateway_label'] ?? ''}'.isNotEmpty) '${o['gateway_label']}',
+      if ('${o['payer_reference'] ?? ''}'.isNotEmpty) tr('réf. ${o['payer_reference']}'),
+      if ('${o['rejection_reason'] ?? ''}'.isNotEmpty) tr('refusée : ${o['rejection_reason']}'),
+    ];
+    return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        title: Text('${o['module_name']} · ${o['billing_label'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(
-          [
-            money(toDouble(o['amount']), '${o['currency'] ?? 'XOF'}'),
-            if ('${o['gateway_label'] ?? ''}'.isNotEmpty) '${o['gateway_label']}',
-            if ('${o['payer_reference'] ?? ''}'.isNotEmpty) tr('réf. ${o['payer_reference']}'),
-            if ('${o['rejection_reason'] ?? ''}'.isNotEmpty) tr('refusée : ${o['rejection_reason']}'),
-          ].join(' · '),
-        ),
-        trailing: Wrap(
-          spacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Chip(
-              label: Text(
-                tr('${o['status_label'] ?? st}'),
-                style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-              backgroundColor: color.withValues(alpha: .1),
-              side: BorderSide.none,
+      decoration: BoxDecoration(color: t.cardColor, borderRadius: BorderRadius.circular(14), border: Border.all(color: t.dividerColor.withValues(alpha: .6))),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(width: 4, color: color),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),
+            child: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 72, height: 44, child: m == null ? Container(color: color.withValues(alpha: .1), child: Icon(Icons.extension_outlined, color: color)) : _cover(m))),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('${o['module_name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                const SizedBox(height: 3),
+                Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  StatusChip(tr('${o['billing_label'] ?? ''}'), color: YColors.muted),
+                  if (details.isNotEmpty) Text(details.join(' · '), style: TextStyle(color: t.hintColor, fontSize: 12.5)),
+                ]),
+              ]),
             ),
-            if (manualPending)
-              TextButton(
-                onPressed: () => _declareDialog(o, instructions: '${o['instructions'] ?? ''}'),
-                child: Text(tr('Saisir la référence')),
-              ),
-            if (onlinePending) TextButton(onPressed: _busy ? null : () => _verify(o), child: Text(tr('Vérifier'))),
-            if (st == 'pending' || st == 'awaiting_validation') IconButton(tooltip: tr('Annuler'), onPressed: () => _cancel(o), icon: const Icon(Icons.close, size: 18)),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(amount <= 0 ? tr('Inclus') : money(amount, '${o['currency'] ?? 'XOF'}'), style: TextStyle(fontWeight: FontWeight.w800, color: amount <= 0 ? YColors.success : null)),
+                const SizedBox(height: 4),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(_statusIcons[st] ?? Icons.schedule_rounded, size: 14, color: color),
+                  const SizedBox(width: 4),
+                  Text(tr('${o['status_label'] ?? st}'), style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+                ]),
+              ]),
+              if (manualPending) TextButton(onPressed: () => _declareDialog(o, instructions: '${o['instructions'] ?? ''}'), child: Text(tr('Saisir la référence'))),
+              if (onlinePending) TextButton(onPressed: _busy ? null : () => _verify(o), child: Text(tr('Vérifier'))),
+              if (st == 'pending' || st == 'awaiting_validation') IconButton(tooltip: tr('Annuler'), onPressed: () => _cancel(o), icon: const Icon(Icons.close, size: 18)),
+            ]),
+          ),
+        ]),
       ),
     );
   }
+
+  String _price(Map<String, dynamic> m) {
+    final o = asMap(m['offers']);
+    final b = o['monthly'] != null ? 'monthly' : (o['yearly'] != null ? 'yearly' : 'one_time');
+    return o[b] == null ? tr('Sur devis') : '${money(toDouble(o[b]), '${m['currency'] ?? 'XOF'}')} ${tr(_billingLabels[b] ?? '')}';
+  }
+
+  int? _daysLeft(Map<String, dynamic> m) {
+    final e = DateTime.tryParse('${m['expires_at'] ?? ''}');
+    if (e == null) return null;
+    final now = DateTime.now();
+    return DateTime(e.year, e.month, e.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+  }
+
+  Widget _card(Map<String, dynamic> m, {required bool owned}) {
+    final hint = Theme.of(context).hintColor;
+    final d = owned ? _daysLeft(m) : null;
+    final soon = d != null && d <= 14;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _detail(m),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Stack(children: [
+            AspectRatio(aspectRatio: 16 / 8, child: _cover(m)),
+            if ('${m['category'] ?? ''}'.isNotEmpty)
+              Positioned(
+                left: 10,
+                top: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(20)),
+                  child: Text(tr('${m['category']}'), style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            if (owned)
+              Positioned(
+                right: 10,
+                top: 10,
+                child: StatusChip(tr(d == null ? 'Actif' : (d < 0 ? 'Expiré' : (d == 0 ? 'Expire aujourd\'hui' : 'Expire dans $d j'))), color: soon ? YColors.warning : YColors.success),
+              ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(iconFor('${m['icon'] ?? ''}'), color: YColors.blue, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text(tr('${m['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+              ]),
+              const SizedBox(height: 4),
+              Text(tr('${m['tagline'] ?? m['description'] ?? ''}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: hint, fontSize: 13)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: Text(owned ? tr(m['expires_at'] == null ? 'Licence définitive' : 'Jusqu\'au ${dateFr(m['expires_at'])}') : _price(m), style: TextStyle(fontWeight: FontWeight.w700, color: owned ? hint : YColors.blue))),
+                TextButton(onPressed: () => _detail(m), child: Text(tr('Détails'))),
+                if (!owned) FilledButton(onPressed: _busy ? null : () => _buy(m), child: Text(tr('Acheter'))),
+                if (owned && m['expires_at'] != null && asMap(m['offers']).isNotEmpty)
+                  FilledButton.icon(onPressed: _busy ? null : () => _buy(m), icon: const Icon(Icons.autorenew, size: 18), label: Text(tr('Renouveler'))),
+              ]),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _grid(List<Map<String, dynamic>> list, {required bool owned}) => LayoutBuilder(
+    builder: (context, c) {
+      final cols = c.maxWidth > 1000 ? 3 : (c.maxWidth > 620 ? 2 : 1);
+      final w = (c.maxWidth - (cols - 1) * 12) / cols;
+      return Wrap(spacing: 12, runSpacing: 12, children: [for (final m in list) SizedBox(width: w, child: _card(m, owned: owned))]);
+    },
+  );
+
+  static const _catOrder = ['Pilotage', 'Ventes & clients', 'Caisse & restaurant', 'Achats & stocks', 'Opérations', 'Finance', 'Ressources humaines', 'Marketing & communication', 'Juridique'];
 
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.sizeOf(context).width < 700 ? 16.0 : 24.0;
     final hint = Theme.of(context).hintColor;
     final mods = [for (final m in (_hub?['modules'] as List? ?? widget.store['modules'] as List? ?? const [])) asMap(m)];
-    final q = (_q ?? '').toLowerCase();
-    final shown = mods.where((m) => q.isEmpty || '${m['name']} ${m['category'] ?? ''} ${m['tagline'] ?? ''}'.toLowerCase().contains(q)).toList();
-    final active = shown.where((m) => m['active'] == true).toList();
+    final byKey = {for (final m in mods) '${m['key']}': m};
+    final present = {for (final m in mods) '${m['category'] ?? 'Autres'}'};
+    final cats = ['Tous', ..._catOrder.where(present.contains), ...present.where((c) => !_catOrder.contains(c)).toList()..sort()];
+    if (!cats.contains(_cat)) _cat = 'Tous';
+    final words = (_q ?? '').toLowerCase().trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    bool match(Map<String, dynamic> m) {
+      if (_cat != 'Tous' && '${m['category'] ?? 'Autres'}' != _cat) return false;
+      if (words.isEmpty) return true;
+      final hay = '${m['name']} ${m['category'] ?? ''} ${m['tagline'] ?? ''} ${m['description'] ?? ''} ${(m['features'] as List? ?? const []).join(' ')}'.toLowerCase();
+      return words.every(hay.contains);
+    }
+
+    final shown = mods.where(match).toList();
+    final active = shown.where((m) => m['active'] == true).toList()..sort((a, b) => '${a['expires_at'] ?? '9'}'.compareTo('${b['expires_at'] ?? '9'}'));
     final toBuy = shown.where((m) => m['active'] != true && m['available'] != false).toList();
-    final orders = _orders.where((o) => o['status'] != 'cancelled').take(10).toList();
+    final allOrders = _orders.where((o) => o['status'] != 'cancelled').toList();
+    final paid = allOrders.where((o) => toDouble(o['amount']) > 0 || o['status'] != 'paid').toList();
+    final included = allOrders.length - paid.length;
+    final orders = _allOrders ? allOrders : paid.take(5).toList();
+    final countByCat = <String, int>{};
+    for (final m in mods) {
+      if (m['active'] != true && m['available'] != false) countByCat.update('${m['category'] ?? 'Autres'}', (v) => v + 1, ifAbsent: () => 1);
+    }
+    final sectionTitle = Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
     return RefreshIndicator(
       onRefresh: () async {
         await widget.onRefresh();
@@ -541,120 +671,77 @@ class _SelfHostStoreState extends State<SelfHostStore> {
           PageHeader(title: tr('Boutique de modules'), subtitle: tr('Achetez et activez les modules de votre ERP')),
           _banner(context),
           if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
-          if (_linked && _loading)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+          if (_linked && _loading) const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 16),
-              child: Row(
-                children: [
-                  const Icon(Icons.cloud_off_outlined, color: YColors.danger),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(_error!)),
-                  TextButton(onPressed: _load, child: Text(tr('Réessayer'))),
-                ],
-              ),
+              child: Row(children: [
+                const Icon(Icons.cloud_off_outlined, color: YColors.danger),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_error!)),
+                TextButton(onPressed: _load, child: Text(tr('Réessayer'))),
+              ]),
             ),
-          if (orders.isNotEmpty) ...[
-            const SizedBox(height: 22),
-            Text(tr('Mes commandes'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            for (final o in orders) _orderTile(o),
-          ],
-          const SizedBox(height: 22),
+          // ------------------------------------------------------------ recherche et catégories
+          const SizedBox(height: 20),
           TextField(
-            decoration: InputDecoration(isDense: true, prefixIcon: const Icon(Icons.search, size: 20), hintText: tr('Rechercher un module')),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search, size: 20),
+              hintText: tr('Rechercher un module, un modèle de facture, une fonction…'),
+              suffixIcon: (_q ?? '').isEmpty ? null : IconButton(tooltip: tr('Effacer'), icon: const Icon(Icons.close, size: 18), onPressed: () => setState(() { _q = ''; _qc.clear(); })),
+            ),
+            controller: _qc,
             onChanged: (v) => setState(() => _q = v),
           ),
-          if (_linked && _hub != null && toBuy.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Text(tr('Modules à ajouter (${toBuy.length})'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, c) {
-                final cols = c.maxWidth > 1000 ? 3 : (c.maxWidth > 620 ? 2 : 1);
-                final w = (c.maxWidth - (cols - 1) * 12) / cols;
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (final m in toBuy)
-                      SizedBox(
-                        width: w,
-                        child: Card(
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => _detail(m),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // Aperçu du module (images publiées par Yomara sur la plateforme)
-                                AspectRatio(aspectRatio: 16 / 8, child: _cover(m)),
-                                Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(iconFor('${m['icon'] ?? ''}'), color: YColors.blue, size: 20),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text('${m['name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${m['tagline'] ?? m['description'] ?? ''}',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(color: hint, fontSize: 13),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(() {
-                                              final o = asMap(m['offers']);
-                                              final b = o['monthly'] != null ? 'monthly' : (o['yearly'] != null ? 'yearly' : 'one_time');
-                                              return o[b] == null ? tr('Sur devis') : '${money(toDouble(o[b]), '${m['currency'] ?? 'XOF'}')} ${tr(_billingLabels[b] ?? '')}';
-                                            }(), style: const TextStyle(fontWeight: FontWeight.w700, color: YColors.blue)),
-                                          ),
-                                          TextButton(onPressed: () => _detail(m), child: Text(tr('Détails'))),
-                                          FilledButton(onPressed: _busy ? null : () => _buy(m), child: Text(tr('Acheter'))),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ],
-          const SizedBox(height: 22),
-          Text(tr('Modules actifs sur cette installation (${active.length})'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final m in active)
-                Chip(
-                  avatar: const Icon(Icons.check_circle_rounded, size: 18, color: YColors.success),
-                  label: Text('${m['name']}${m['expires_at'] != null ? ' · ${tr('jusqu\'au')} ${'${m['expires_at']}'.split('T').first}' : ''}'),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 40,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (final c in cats)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    selected: _cat == c,
+                    showCheckmark: false,
+                    label: Text(tr(c == 'Tous' ? 'Tous (${countByCat.values.fold(0, (a, b) => a + b)})' : '$c${countByCat[c] != null ? ' (${countByCat[c]})' : ''}')),
+                    onSelected: (_) => setState(() => _cat = c),
+                  ),
                 ),
-            ],
+            ]),
           ),
+          // ------------------------------------------------------------ à acheter
+          if (_linked && _hub != null) ...[
+            const SizedBox(height: 18),
+            Text(tr(words.isEmpty && _cat == 'Tous' ? 'Modules à ajouter (${toBuy.length})' : 'Résultats (${toBuy.length})'), style: sectionTitle),
+            const SizedBox(height: 10),
+            if (toBuy.isEmpty)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(tr(words.isEmpty ? 'Tout est déjà actif dans cette catégorie.' : 'Aucun module ne correspond à « ${_q ?? ''} ».'), style: TextStyle(color: hint)))
+            else
+              _grid(toBuy, owned: false),
+          ],
+          // ------------------------------------------------------------ actifs
+          if (active.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(tr('Modules actifs sur cette installation (${active.length})'), style: sectionTitle),
+            const SizedBox(height: 10),
+            _grid(active, owned: true),
+          ],
+          // ------------------------------------------------------------ commandes
+          if (allOrders.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Row(children: [
+              Expanded(child: Text(tr('Mes commandes'), style: sectionTitle)),
+              if (allOrders.length > orders.length || _allOrders)
+                TextButton(onPressed: () => setState(() => _allOrders = !_allOrders), child: Text(tr(_allOrders ? 'Réduire' : 'Tout voir (${allOrders.length})'))),
+            ]),
+            if (!_allOrders && included > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(tr('$included module(s) inclus dans votre licence, sans paiement.'), style: TextStyle(color: hint, fontSize: 12.5)),
+              ),
+            const SizedBox(height: 6),
+            for (final o in orders) _orderTile(o, byKey),
+          ],
         ],
       ),
     );

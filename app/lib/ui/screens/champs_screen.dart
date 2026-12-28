@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_fields_editor.dart';
 import '../../i18n/i18n.dart';
+import '../widgets/y_dropdown.dart';
 
 const _typeIcons = {
   'text': Icons.short_text, 'textarea': Icons.notes, 'number': Icons.pin_outlined, 'money': Icons.payments_outlined, 'date': Icons.event,
@@ -164,7 +165,7 @@ class _FieldFormState extends State<_FieldForm> {
     return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
       Field(
         label: tr('Sur'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           initialValue: _entity,
           items: [for (final e in customEntities.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
           onChanged: _isNew ? (v) => setState(() => _entity = v!) : null,
@@ -173,7 +174,7 @@ class _FieldFormState extends State<_FieldForm> {
       Field(label: tr('Libellé'), child: TextField(controller: _label, autofocus: _isNew, decoration: InputDecoration(hintText: tr('Ex. : Secteur d\'activité')))),
       Field(
         label: tr('Type'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           initialValue: _type,
           items: [for (final e in customTypes.entries) DropdownMenuItem(value: e.key, child: Row(children: [Icon(_typeIcons[e.key], size: 18), const SizedBox(width: 8), Text(tr(e.value))]))],
           onChanged: _isNew ? (v) => setState(() => _type = v!) : null,

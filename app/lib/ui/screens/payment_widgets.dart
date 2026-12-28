@@ -10,6 +10,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 /// Liste et configuration des moyens de paiement (plateforme ou société).
 class GatewaysEditor extends StatelessWidget {
   const GatewaysEditor({super.key, required this.drivers, required this.gateways, required this.endpoint, required this.onChanged, this.intro, this.treasuryAccounts = const []});
@@ -146,7 +147,7 @@ class _GatewayFormState extends State<_GatewayForm> {
     return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
       Field(
         label: tr('Prestataire'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           isExpanded: true,
           initialValue: _driver,
           items: [
@@ -217,7 +218,7 @@ class _GatewayFormState extends State<_GatewayForm> {
       if (widget.treasuryAccounts.isNotEmpty && online)
         Field(
           label: tr('Compte de trésorerie qui reçoit ces paiements'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: _account,
             items: [DropdownMenuItem(value: null, child: Text(tr('Aucun (à rapprocher à la main)'))), for (final t in widget.treasuryAccounts) DropdownMenuItem(value: '${t['id']}', child: Text(tr('${t['name']}')))],
             onChanged: (v) => setState(() => _account = v),

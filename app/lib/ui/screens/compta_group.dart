@@ -106,7 +106,7 @@ class _GroupTabState extends State<_GroupTab> {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: method,
                 decoration: InputDecoration(labelText: tr('Méthode de consolidation')),
                 items: [for (final e in methods.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -508,7 +508,7 @@ class _GroupTabState extends State<_GroupTab> {
     int? buyer = companies.isNotEmpty ? companies[0]['id'] as int : null;
     final ok = await showFormDialog<bool>(context, title: switch (kind) { 'stock_margin' => 'Marge interne sur stocks', 'dividend' => 'Dividendes internes', _ => 'Écriture de consolidation' }, builder: (dc) => StatefulBuilder(
         builder: (dc, set) {
-          Widget pick(String lbl, int? v, void Function(int?) on) => DropdownButtonFormField<int>(
+          Widget pick(String lbl, int? v, void Function(int?) on) => YDropdown<int>(
                 initialValue: v,
                 decoration: InputDecoration(labelText: trn(lbl)),
                 items: [for (final x in companies) DropdownMenuItem(value: x['id'] as int, child: Text(tr('${x['name']}'), overflow: TextOverflow.ellipsis))],

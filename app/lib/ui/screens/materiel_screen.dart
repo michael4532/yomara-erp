@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import 'rh_screen.dart' show empName, myEmployee;
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 // ===========================================================================
 // Sorties de matériel : caméras, ordinateurs, outillage emportés en intervention puis rendus.
@@ -388,7 +389,7 @@ class _CheckoutFormState extends State<_CheckoutForm> {
       if (_manage) ...[
         Field(
           label: tr('Qui emporte le matériel ?'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             isExpanded: true,
             initialValue: _employee,
             items: [
@@ -642,7 +643,7 @@ class _CheckoutViewState extends State<_CheckoutView> {
                     child: Row(children: [
                       SizedBox(
                         width: 170,
-                        child: DropdownButtonFormField<String>(
+                        child: YDropdown<String>(
                           isExpanded: true,
                           initialValue: _cond[l['item_id']],
                           decoration: const InputDecoration(isDense: true),
@@ -827,7 +828,7 @@ Future<void> editItem(BuildContext context, [Map<String, dynamic>? item]) {
         else
           Field(
             label: tr('État'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               isExpanded: true,
               initialValue: status,
               items: [for (final e in matItemStatuses.entries) if (e.key != 'out') DropdownMenuItem(value: e.key, child: Text(tr(e.value.$1)))],

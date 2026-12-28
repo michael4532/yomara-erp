@@ -15,6 +15,7 @@ import '../widgets/product_extras.dart';
 import 'labels_screen.dart' show LabelItem, labelsRoute;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -362,7 +363,7 @@ class _ProductFormState extends State<_ProductForm> {
           Expanded(
             child: Field(
               label: tr('Unité'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: _unit,
                 items: [for (final u in units) DropdownMenuItem(value: u, child: Text(tr(u)))],
                 onChanged: (v) => setState(() => _unit = v!),

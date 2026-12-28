@@ -17,6 +17,7 @@ import 'documents_screen.dart';
 import 'partners_screen.dart' show findDuplicatePartners;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const leadSources = {
   'website': 'Site web',
@@ -1332,7 +1333,7 @@ class _LeadFormState extends State<_LeadForm> {
           if (pipes.length > 1)
             Field(
               label: tr('Pipeline'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: pipes.any((p) => p['id'] == pipeId) ? pipeId : null,
                 isExpanded: true,
                 items: [
@@ -1407,7 +1408,7 @@ class _LeadFormState extends State<_LeadForm> {
           _row([
             Field(
               label: tr('Client existant'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 isExpanded: true,
                 initialValue: partners.any((p) => p['id'] == _l['partner_id']) ? _l['partner_id'] as String? : null,
                 items: [
@@ -1433,7 +1434,7 @@ class _LeadFormState extends State<_LeadForm> {
             ),
             Field(
               label: tr('Source'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 isExpanded: true,
                 initialValue: _l['source'] as String?,
                 items: [
@@ -1471,7 +1472,7 @@ class _LeadFormState extends State<_LeadForm> {
           _row([
             Field(
               label: tr('Responsable'),
-              child: DropdownButtonFormField<int?>(
+              child: YDropdown<int?>(
                 isExpanded: true,
                 initialValue: _users.any((u) => u['id'] == _l['owner_id']) ? _l['owner_id'] as int? : null,
                 items: [
@@ -1719,7 +1720,7 @@ class _ActivityFormState extends State<_ActivityForm> {
           ),
           Field(
             label: tr('Opportunité'),
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               isExpanded: true,
               initialValue: leads.any((l) => l['id'] == _a['lead_id']) ? _a['lead_id'] as String? : null,
               items: [

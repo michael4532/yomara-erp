@@ -16,6 +16,7 @@ import 'rh_screen.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 // ===========================================================================
 // Référentiel : fiches de poste et catégories (synchronisés, disponibles hors ligne)
 // ===========================================================================
@@ -884,7 +885,7 @@ class _PositionFormState extends State<_PositionForm> {
         ),
         Field(
           label: tr('Catégorie'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             isExpanded: true,
             initialValue: cats.any((c) => c['id'] == _cat) ? _cat : null,
             items: [
@@ -898,7 +899,7 @@ class _PositionFormState extends State<_PositionForm> {
       _row([
         Field(
           label: tr('Supérieur hiérarchique (poste)'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             isExpanded: true,
             initialValue: parents.any((p) => p['id'] == _parent) ? _parent : null,
             items: [
@@ -910,7 +911,7 @@ class _PositionFormState extends State<_PositionForm> {
         ),
         Field(
           label: tr('Type de contrat habituel'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             isExpanded: true,
             initialValue: _contract,
             items: [
@@ -1353,7 +1354,7 @@ Future<void> editDepartment(BuildContext context, [Map<String, dynamic>? d]) {
         ]),
         Field(
           label: tr('Rattaché à (département parent)'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             isExpanded: true,
             initialValue: others.any((o) => o['id'] == parent) ? parent : null,
             items: [

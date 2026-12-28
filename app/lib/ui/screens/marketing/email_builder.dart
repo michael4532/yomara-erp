@@ -13,6 +13,7 @@ import 'blocks.dart';
 import 'html_frame.dart';
 import 'mk_common.dart';
 import '../../../i18n/i18n.dart';
+import '../../widgets/y_dropdown.dart';
 
 /// Contenu d'un e-mail en cours de conception (partagé entre l'éditeur et l'écran parent).
 class EmailDesign {
@@ -782,7 +783,7 @@ class EmailBuilderState extends State<EmailBuilder> with SingleTickerProviderSta
       const SizedBox(height: 8),
       swatches('text', const ['#0B1B3A', '#333333', '#5B6B85', '#000000'], '#0B1B3A'),
       const SizedBox(height: 16),
-      DropdownButtonFormField<String>(
+      YDropdown<String>(
         initialValue: fonts.containsKey(d.style['font']) ? d.style['font'] as String : 'Arial, Helvetica, sans-serif',
         decoration: InputDecoration(labelText: tr('Police')),
         items: [for (final f in fonts.entries) DropdownMenuItem(value: f.key, child: Text(tr(f.value), style: TextStyle(fontFamily: f.value)))],

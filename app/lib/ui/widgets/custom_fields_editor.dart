@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/custom_fields.dart';
 import 'common.dart';
 import '../../i18n/i18n.dart';
+import 'y_dropdown.dart';
 
 /// Saisie des champs personnalisés d'une fiche. Modifie directement [values] (envoyé dans « custom »).
 class CustomFieldsEditor extends StatefulWidget {
@@ -125,7 +126,7 @@ class _CustomFieldsEditorState extends State<CustomFieldsEditor> {
         );
       case 'select':
         final opts = [for (final o in (f['options'] as List? ?? const [])) '$o'];
-        return DropdownButtonFormField<String?>(
+        return YDropdown<String?>(
           initialValue: opts.contains(v) ? v as String : null,
           isExpanded: true,
           decoration: InputDecoration(labelText: trn(label), helperText: trn(help)),

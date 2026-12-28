@@ -20,6 +20,7 @@ import '../../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../../widgets/password_field.dart';
+import '../../widgets/y_dropdown.dart';
 // ---------------------------------------------------------------------------- ajout d'un compte
 
 Future<void> addAccount(BuildContext context, MailStore store) => showFormDialog(context, title: 'Ajouter un compte de messagerie', builder: (_) => _AddAccount(store: store));
@@ -182,7 +183,7 @@ class _AddAccountState extends State<_AddAccount> {
         const SizedBox(width: 8),
         SizedBox(
           width: 130,
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: _sec['${proto}_security'],
             decoration: InputDecoration(labelText: tr('Sécurité')),
             items: [DropdownMenuItem(value: 'ssl', child: Text(tr('SSL/TLS'))), DropdownMenuItem(value: 'starttls', child: Text(tr('STARTTLS'))), DropdownMenuItem(value: 'none', child: Text(tr('Aucune')))],
@@ -425,7 +426,7 @@ class _EditAccountState extends State<_EditAccount> {
     return out.isEmpty ? null : out;
   }
 
-  Widget _secField(String k) => DropdownButtonFormField<String>(
+  Widget _secField(String k) => YDropdown<String>(
         initialValue: ['ssl', 'starttls', 'none'].contains(_secu[k]) ? _secu[k] : 'ssl',
         decoration: InputDecoration(labelText: tr('Sécurité'), isDense: true),
         items: [
@@ -587,7 +588,7 @@ class _EditAccountState extends State<_EditAccount> {
           TextField(controller: _name, decoration: InputDecoration(labelText: tr('Nom affiché (vu par vos destinataires)'), hintText: tr('Prénom Nom — Société'))),
           if (!oauth && a['hosted'] != true) _serverSection(),
           const SizedBox(height: 10),
-          DropdownButtonFormField<int>(
+          YDropdown<int>(
             initialValue: [0, 7, 14, 30, 60, 90, 180, 365].contains(_days) ? _days : 0,
             decoration: InputDecoration(labelText: tr('Messages gardés sur les postes')),
             items: [
@@ -1186,7 +1187,7 @@ class _SignatureEditorState extends State<_SignatureEditor> {
                   TextField(controller: _custom, minLines: 12, maxLines: 22, style: const TextStyle(fontFamily: 'monospace', fontSize: 12), decoration: InputDecoration(hintText: tr('<table>…</table>')), onChanged: (_) => setState(() {})),
                 ],
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int?>(
+                YDropdown<int?>(
                   initialValue: _account,
                   decoration: InputDecoration(labelText: tr('Compte')),
                   items: [DropdownMenuItem(value: null, child: Text(tr('Tous mes comptes'))), for (final a in widget.store.accounts) DropdownMenuItem(value: a['id'] as int, child: Text(tr('${a['email']}')))],
@@ -1318,7 +1319,7 @@ class _SettingsState extends State<_Settings> {
             TextField(controller: _gId, decoration: InputDecoration(labelText: tr('ID client'))),
             PasswordTextField(controller: _gSecret, obscureText: true, decoration: InputDecoration(labelText: tr('Code secret du client'))),
             const Divider(height: 32),
-            DropdownButtonFormField<int>(
+            YDropdown<int>(
               initialValue: [30, 90, 180, 365, 730].contains(_retention) ? _retention : 90,
               decoration: InputDecoration(labelText: tr('Conservation de la copie sur le serveur Yomara')),
               items: [
@@ -1404,7 +1405,7 @@ class _AccountSignatures extends StatelessWidget {
     }
 
     Widget pick(String key, String label) => Expanded(
-          child: DropdownButtonFormField<int?>(
+          child: YDropdown<int?>(
             key: ValueKey('$id-$key-${cur?[key]}'),
             initialValue: cur == null ? null : cur[key] as int?,
             isExpanded: true,

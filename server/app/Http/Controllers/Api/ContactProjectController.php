@@ -88,6 +88,22 @@ class ContactProjectController extends Controller
             }
         });
         ProjectAccess::flush();
+        // Nouveaux membres : prévenus (application, téléphone, e-mail) avec ce qui reste à vendre
+        $added = [];
+        foreach ($want as $uid => $w) {
+            if (! isset($current[$uid]) && $uid !== (int) $u->id) {
+                $added[$uid] = $w['role'];
+            }
+        }
+        if ($added && class_exists(\App\Modules\Evenements\ProjectSales::class) && \Illuminate\Support\Facades\Schema::hasTable('ev_events')) {
+            try {
+                app(\App\Modules\Evenements\ProjectSales::class)->welcome($p, $added, $u);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Équipe projet : notification impossible', ['error' => $e->getMessage()]);
+            }
+        } elseif ($added) {
+            \App\Models\AppNotification::send(app('tenant')->id, array_keys($added), 'project_team', 'Vous avez rejoint le projet « '.$p->name.' »', null, 'contacts', (string) $p->id);
+        }
         // Les appareils revoient ce qui est visible : contacts, ventes et réservations du projet
         $this->resync($p);
         ActivityLog::record('project.team', $p, ['members' => count($want)]);

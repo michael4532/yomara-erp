@@ -18,6 +18,8 @@ import 'ged_screen.dart' show LinkedDocuments;
 import 'crm_screen.dart' show leadSources, crmUsers;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
+import '../widgets/form_section.dart';
 
 /// Prospect : devient client tout seul dès sa première facture (ou ticket de caisse) validée.
 const partnerTypes = {'prospect': 'Prospect', 'customer': 'Client', 'supplier': 'Fournisseur', 'both': 'Client & fournisseur'};
@@ -264,7 +266,7 @@ class _PendingDot extends StatelessWidget {
 }
 
 Future<Map<String, dynamic>?> editPartner(BuildContext context, [Map<String, dynamic>? partner, String defaultType = 'customer']) {
-  return showFormDialog<Map<String, dynamic>>(context, title: partner == null ? 'Nouveau contact' : 'Modifier le contact', builder: (c) => _PartnerForm(partner: partner, defaultType: defaultType));
+  return showFormDialog<Map<String, dynamic>>(context, maxWidth: 680, title: partner == null ? 'Nouveau contact' : 'Modifier le contact', builder: (c) => _PartnerForm(partner: partner, defaultType: defaultType));
 }
 
 class _PartnerForm extends StatefulWidget {
@@ -442,202 +444,265 @@ class _PartnerFormState extends State<_PartnerForm> {
     if (mounted) Navigator.pop(context);
   }
 
+  Widget _ico(IconData i) => Icon(i, size: 19);
+
   @override
   Widget build(BuildContext context) {
+    final s = context.read<Session>();
+    final hint = Theme.of(context).hintColor;
+    final name = _c['name']!.text.trim();
+    final selling = _type != 'supplier';
+    final billing = s.hasModule('devises') || (s.hasModule('tarifs') && selling && LocalDb.hasEntity('pl_lists')) || ptAvailable() || (s.hasModule('relances') && selling);
     return Form(
       key: _key,
-      child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
-        Field(
-          label: tr('Type'),
-          child: DropdownButtonFormField<String>(
-            initialValue: _type,
-            items: [for (final e in partnerTypes.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
-            onChanged: (v) => setState(() => _type = v!),
-          ),
-        ),
-        if (_type == 'prospect')
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(children: [
-              const Icon(Icons.auto_awesome_outlined, size: 16, color: Color(0xFFD97706)),
-              const SizedBox(width: 6),
-              Expanded(child: Text(tr('Devient client automatiquement dès sa première facture validée.'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))),
-            ]),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(children: [
-            SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(value: true, icon: const Icon(Icons.apartment_rounded, size: 18), label: Text(tr('Entreprise'))),
-                ButtonSegment(value: false, icon: const Icon(Icons.person_outline_rounded, size: 18), label: Text(tr('Particulier'))),
-              ],
-              selected: {_isCompany},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) => setState(() => _isCompany = v.first),
-            ),
-            const Spacer(),
-            if ('${widget.partner?['code'] ?? ''}'.isNotEmpty)
-              Text(tr('Code ${widget.partner!['code']}'), style: TextStyle(color: Theme.of(context).hintColor, fontWeight: FontWeight.w600, fontSize: 12.5))
-            else if (widget.partner == null)
-              Text(tr('Code attribué automatiquement'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
-          ]),
-        ),
-        Field(
-          label: tr(_isCompany ? 'Raison sociale' : 'Nom et prénom'),
-          child: TextFormField(controller: _c['name'], autofocus: widget.partner == null, validator: (v) => (v ?? '').trim().isEmpty ? 'Obligatoire' : null),
-        ),
-        Row(children: [
-          Expanded(child: Field(label: tr('Téléphone'), child: TextFormField(controller: _c['phone'], keyboardType: TextInputType.phone))),
-          const SizedBox(width: 12),
-          Expanded(child: Field(label: tr('E-mail'), child: TextFormField(controller: _c['email'], keyboardType: TextInputType.emailAddress))),
-        ]),
-        Field(label: tr('Adresse'), child: TextFormField(controller: _c['address'])),
-        Row(children: [
-          Expanded(child: Field(label: tr('Ville'), child: TextFormField(controller: _c['city']))),
-          const SizedBox(width: 12),
-          Expanded(child: Field(label: tr('N° contribuable (NCC)'), child: TextFormField(controller: _c['tax_id']))),
-        ]),
-        if (_isCompany) ...[
-          Field(label: tr('Site web'), child: TextFormField(controller: _c['website'], keyboardType: TextInputType.url, decoration: const InputDecoration(hintText: 'www.exemple.ci'))),
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 8),
-            child: Row(children: [
-              Expanded(child: Text(tr('Interlocuteurs'), style: const TextStyle(fontWeight: FontWeight.w600))),
-              TextButton.icon(onPressed: () => setState(() => _addPerson()), icon: const Icon(Icons.person_add_alt_1_outlined, size: 18), label: Text(tr('Ajouter'))),
-            ]),
-          ),
-          if (_people.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(tr('Les personnes à joindre dans l\'entreprise : gérant, comptable, acheteur…'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12.5)),
-            ),
-          for (var i = 0; i < _people.length; i++) _personRow(i),
-        ],
-        if (_type != 'supplier') ...[
-          if (_type == 'prospect')
-            Row(children: [
-              Expanded(
-                child: Field(
-                  label: tr('Prospection'),
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _prospectStatus ?? 'never',
-                    isExpanded: true,
-                    items: [for (final e in prospectStatuses.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value), overflow: TextOverflow.ellipsis))],
-                    onChanged: (v) => setState(() => _prospectStatus = v),
+      child: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(24, 16, 24, 16), children: [
+            // ------------------------------------------------------------ Identité
+            FormSection(
+              icon: Icons.badge_outlined,
+              title: 'Identité',
+              subtitle: 'Type de contact et nom affiché sur les factures',
+              trailing: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: CircleAvatar(
+                  radius: 20,
+                  backgroundColor: YColors.blue.withValues(alpha: .12),
+                  child: name.isEmpty
+                      ? Icon(_isCompany ? Icons.apartment_rounded : Icons.person_outline_rounded, color: YColors.blue, size: 20)
+                      : Text(_initials(name), style: const TextStyle(color: YColors.blue, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: ChoicePills<String>(
+                    value: _type,
+                    options: [
+                      for (final e in partnerTypes.entries)
+                        (e.key, e.value, switch (e.key) { 'prospect' => Icons.person_search_outlined, 'customer' => Icons.storefront_outlined, 'supplier' => Icons.local_shipping_outlined, _ => Icons.sync_alt_rounded }),
+                    ],
+                    onChanged: (v) => setState(() => _type = v),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Field(
-                  label: tr('Potentiel'),
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: _prospectLevel,
-                    isExpanded: true,
-                    items: [DropdownMenuItem(value: null, child: Text(tr('Non évalué'))), for (final e in prospectLevels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
-                    onChanged: (v) => setState(() => _prospectLevel = v),
+                if (_type == 'prospect')
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(children: [
+                      const Icon(Icons.auto_awesome_outlined, size: 16, color: Color(0xFFD97706)),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(tr('Devient client automatiquement dès sa première facture validée.'), style: TextStyle(fontSize: 12, color: hint))),
+                    ]),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Row(children: [
+                    SegmentedButton<bool>(
+                      segments: [
+                        ButtonSegment(value: true, icon: const Icon(Icons.apartment_rounded, size: 18), label: Text(tr('Entreprise'))),
+                        ButtonSegment(value: false, icon: const Icon(Icons.person_outline_rounded, size: 18), label: Text(tr('Particulier'))),
+                      ],
+                      selected: {_isCompany},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (v) => setState(() => _isCompany = v.first),
+                    ),
+                    const Spacer(),
+                    if ('${widget.partner?['code'] ?? ''}'.isNotEmpty)
+                      Text(tr('Code ${widget.partner!['code']}'), style: TextStyle(color: hint, fontWeight: FontWeight.w600, fontSize: 12.5))
+                    else if (widget.partner == null)
+                      Flexible(child: Text(tr('Code attribué automatiquement'), textAlign: TextAlign.end, style: TextStyle(color: hint, fontSize: 12))),
+                  ]),
+                ),
+                Field(
+                  label: tr(_isCompany ? 'Raison sociale' : 'Nom et prénom'),
+                  child: TextFormField(
+                    controller: _c['name'],
+                    autofocus: widget.partner == null,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(prefixIcon: _ico(_isCompany ? Icons.apartment_rounded : Icons.person_outline_rounded), hintText: tr(_isCompany ? 'Ex. Ferme Kanga SARL' : 'Ex. Awa Koné')),
+                    validator: (v) => (v ?? '').trim().isEmpty ? 'Obligatoire' : null,
                   ),
                 ),
-              ),
-            ]),
-          Row(children: [
-            Expanded(
-              child: Field(
-                label: tr('Origine'),
-                child: DropdownButtonFormField<String?>(
-                  initialValue: _source,
-                  isExpanded: true,
-                  items: [DropdownMenuItem(value: null, child: Text(tr('Non précisée'))), for (final e in leadSources.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value), overflow: TextOverflow.ellipsis))],
-                  onChanged: (v) => setState(() => _source = v),
-                ),
-              ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Field(
-                label: tr('Commercial'),
-                child: DropdownButtonFormField<int?>(
-                  initialValue: _users.any((u) => u['id'] == _salesperson) ? _salesperson : null,
-                  isExpanded: true,
-                  items: [DropdownMenuItem(value: null, child: Text(tr('Personne'))), for (final u in _users) DropdownMenuItem(value: (u['id'] as num).toInt(), child: Text(tr('${u['name']}'), overflow: TextOverflow.ellipsis))],
-                  onChanged: (v) => setState(() => _salesperson = v),
-                ),
-              ),
+            // ------------------------------------------------------------ Coordonnées
+            FormSection(
+              icon: Icons.contact_phone_outlined,
+              title: 'Coordonnées',
+              color: const Color(0xFF0E7490),
+              children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: Field(label: tr('Téléphone'), child: TextFormField(controller: _c['phone'], keyboardType: TextInputType.phone, decoration: InputDecoration(prefixIcon: _ico(Icons.phone_outlined))))),
+                  const SizedBox(width: 12),
+                  Expanded(child: Field(label: tr('E-mail'), child: TextFormField(controller: _c['email'], keyboardType: TextInputType.emailAddress, decoration: InputDecoration(prefixIcon: _ico(Icons.alternate_email_rounded))))),
+                ]),
+                Field(label: tr('Adresse'), child: TextFormField(controller: _c['address'], decoration: InputDecoration(prefixIcon: _ico(Icons.place_outlined)))),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: Field(label: tr('Ville'), child: TextFormField(controller: _c['city'], decoration: InputDecoration(prefixIcon: _ico(Icons.location_city_outlined))))),
+                  const SizedBox(width: 12),
+                  Expanded(child: Field(label: tr('N° contribuable (NCC)'), child: TextFormField(controller: _c['tax_id'], decoration: InputDecoration(prefixIcon: _ico(Icons.receipt_long_outlined))))),
+                ]),
+                if (_isCompany)
+                  Field(label: tr('Site web'), child: TextFormField(controller: _c['website'], keyboardType: TextInputType.url, decoration: InputDecoration(hintText: 'www.exemple.ci', prefixIcon: _ico(Icons.language_rounded)))),
+              ],
             ),
+            // ------------------------------------------------------------ Interlocuteurs
+            if (_isCompany)
+              FormSection(
+                icon: Icons.groups_2_outlined,
+                title: 'Interlocuteurs',
+                subtitle: 'Les personnes à joindre : gérant, comptable, acheteur…',
+                color: const Color(0xFF7C3AED),
+                trailing: TextButton.icon(onPressed: () => setState(() => _addPerson()), icon: const Icon(Icons.person_add_alt_1_outlined, size: 18), label: Text(tr('Ajouter'))),
+                children: [
+                  if (_people.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(tr('Aucun interlocuteur pour l\'instant.'), style: TextStyle(color: hint, fontSize: 12.5))),
+                  for (var i = 0; i < _people.length; i++) _personRow(i),
+                ],
+              ),
+            // ------------------------------------------------------------ Suivi commercial
+            if (selling || contactProjects().isNotEmpty || (s.isFullAdmin && _users.isNotEmpty))
+              FormSection(
+                icon: Icons.trending_up_rounded,
+                title: 'Suivi commercial',
+                subtitle: 'Qui suit ce contact, d\'où il vient et sur quels projets',
+                color: const Color(0xFF15803D),
+                children: [
+                  if (_type == 'prospect')
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                        child: Field(
+                          label: tr('Prospection'),
+                          child: YDropdown<String>(
+                            initialValue: _prospectStatus ?? 'never',
+                            isExpanded: true,
+                            items: [for (final e in prospectStatuses.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value), overflow: TextOverflow.ellipsis))],
+                            onChanged: (v) => setState(() => _prospectStatus = v),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Field(
+                          label: tr('Potentiel'),
+                          child: YDropdown<String?>(
+                            initialValue: _prospectLevel,
+                            isExpanded: true,
+                            items: [DropdownMenuItem(value: null, child: Text(tr('Non évalué'))), for (final e in prospectLevels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
+                            onChanged: (v) => setState(() => _prospectLevel = v),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  if (selling)
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                        child: Field(
+                          label: tr('Origine'),
+                          child: YDropdown<String?>(
+                            initialValue: _source,
+                            isExpanded: true,
+                            items: [DropdownMenuItem(value: null, child: Text(tr('Non précisée'))), for (final e in leadSources.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value), overflow: TextOverflow.ellipsis))],
+                            onChanged: (v) => setState(() => _source = v),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Field(
+                          label: tr('Commercial'),
+                          child: YDropdown<int?>(
+                            initialValue: _users.any((u) => u['id'] == _salesperson) ? _salesperson : null,
+                            isExpanded: true,
+                            items: [DropdownMenuItem(value: null, child: Text(tr('Personne'))), for (final u in _users) DropdownMenuItem(value: (u['id'] as num).toInt(), child: Text(tr('${u['name']}'), overflow: TextOverflow.ellipsis))],
+                            onChanged: (v) => setState(() => _salesperson = v),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  if (contactProjects().isNotEmpty)
+                    Field(
+                      label: tr('Lier à un projet'),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        ProjectPicker(value: _projects, onChanged: (v) => setState(() => _projects = v)),
+                        const SizedBox(height: 4),
+                        Text(tr(_projects.isEmpty ? 'Aucun projet coché : le contact va dans la base standard (clients, prospects…).' : 'Le contact est suivi par l\'équipe du projet.'), style: TextStyle(fontSize: 12, color: hint)),
+                      ]),
+                    ),
+                  if (s.isFullAdmin && _users.isNotEmpty)
+                    Field(label: tr('Visibilité'), child: HiddenUsersField(users: _users, hidden: _hidden, onChanged: (v) => setState(() => _hidden = v))),
+                ],
+              ),
+            // ------------------------------------------------------------ Facturation
+            if (billing)
+              FormSection(
+                icon: Icons.request_quote_outlined,
+                title: 'Facturation',
+                color: const Color(0xFFB45309),
+                children: [
+                  if (s.hasModule('devises'))
+                    Field(
+                      label: tr('Devise de facturation'),
+                      child: YDropdown<String?>(
+                        initialValue: _currency,
+                        isExpanded: true,
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(tr('Devise de la société (${s.currency})'))),
+                          for (final e in currencyNames.entries)
+                            if (e.key != s.currency) DropdownMenuItem(value: e.key, child: Text(tr('${e.key} — ${e.value}'))),
+                        ],
+                        onChanged: (v) => setState(() => _currency = v),
+                      ),
+                    ),
+                  if (s.hasModule('tarifs') && selling && LocalDb.hasEntity('pl_lists'))
+                    Field(
+                      label: tr('Liste de prix'),
+                      child: YDropdown<String?>(
+                        initialValue: LocalDb.get('pl_lists', _priceList) != null ? _priceList : null,
+                        isExpanded: true,
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(tr('Liste par défaut${LocalDb.all('pl_lists').where((l) => l['is_default'] == true).map((l) => ' (${l['name']})').firstOrNull ?? ' (prix catalogue)'}'))),
+                          for (final l in LocalDb.all('pl_lists').where((l) => l['active'] != false)) DropdownMenuItem(value: '${l['id']}', child: Text(tr('${l['name']}'))),
+                        ],
+                        onChanged: (v) => setState(() => _priceList = v),
+                      ),
+                    ),
+                  if (ptAvailable() && selling)
+                    Field(label: _type == 'both' ? 'Conditions de paiement (client)' : 'Conditions de paiement', child: PaymentTermDropdown(value: _term, noneLabel: 'Condition par défaut des ventes', onChanged: (v) => setState(() => _term = v))),
+                  if (ptAvailable() && (_type == 'supplier' || _type == 'both'))
+                    Field(label: _type == 'both' ? 'Conditions de paiement (fournisseur)' : 'Conditions de paiement', child: PaymentTermDropdown(value: _supplierTerm, noneLabel: 'Condition par défaut des achats', onChanged: (v) => setState(() => _supplierTerm = v))),
+                  if (s.hasModule('relances') && selling)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(tr('Suspendre les relances automatiques')),
+                      subtitle: Text(tr('Client en négociation, échéancier accordé…')),
+                      value: _paused,
+                      onChanged: (v) => setState(() => _paused = v),
+                    ),
+                ],
+              ),
+            // ------------------------------------------------------------ Notes
+            FormSection(
+              icon: Icons.sticky_note_2_outlined,
+              title: 'Notes et informations',
+              color: const Color(0xFF475569),
+              children: [
+                if (s.hasModule('champs')) CustomFieldsEditor(entity: 'partners', values: _custom, creating: widget.partner == null),
+                Field(label: tr('Notes'), child: TextFormField(controller: _c['notes'], maxLines: 3, decoration: InputDecoration(hintText: tr('Habitudes, préférences, historique…')))),
+                if (widget.partner != null && widget.partner!['type'] != 'supplier') Padding(padding: const EdgeInsets.only(bottom: 12), child: Align(alignment: Alignment.centerLeft, child: LoyaltyBadge(partnerId: '${widget.partner!['id']}'))),
+              ],
+            ),
+            if (widget.partner != null && widget.partner!['_local'] != true) LinkedDocuments(field: 'partner_id', id: '${widget.partner!['id']}'),
           ]),
-        ],
-        if (contactProjects().isNotEmpty)
-          Field(
-            label: tr('Lier à un projet'),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ProjectPicker(value: _projects, onChanged: (v) => setState(() => _projects = v)),
-              const SizedBox(height: 4),
-              Text(tr(_projects.isEmpty ? 'Aucun projet coché : le contact va dans la base standard (clients, prospects…).' : 'Le contact est suivi par l\'équipe du projet.'),
-                  style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
-            ]),
-          ),
-        if (context.read<Session>().isFullAdmin && _users.isNotEmpty)
-          Field(
-            label: tr('Visibilité'),
-            child: HiddenUsersField(users: _users, hidden: _hidden, onChanged: (v) => setState(() => _hidden = v)),
-          ),
-        if (context.read<Session>().hasModule('devises'))
-          Field(
-            label: tr('Devise de facturation'),
-            child: DropdownButtonFormField<String?>(
-              initialValue: _currency,
-              items: [
-                DropdownMenuItem(value: null, child: Text(tr('Devise de la société (${context.read<Session>().currency})'))),
-                for (final e in currencyNames.entries)
-                  if (e.key != context.read<Session>().currency) DropdownMenuItem(value: e.key, child: Text(tr('${e.key} — ${e.value}'))),
-              ],
-              onChanged: (v) => setState(() => _currency = v),
-            ),
-          ),
-        if (context.read<Session>().hasModule('tarifs') && _type != 'supplier' && LocalDb.hasEntity('pl_lists'))
-          Field(
-            label: tr('Liste de prix'),
-            child: DropdownButtonFormField<String?>(
-              initialValue: LocalDb.get('pl_lists', _priceList) != null ? _priceList : null,
-              isExpanded: true,
-              items: [
-                DropdownMenuItem(value: null, child: Text(tr('Liste par défaut${LocalDb.all('pl_lists').where((l) => l['is_default'] == true).map((l) => ' (${l['name']})').firstOrNull ?? ' (prix catalogue)'}'))),
-                for (final l in LocalDb.all('pl_lists').where((l) => l['active'] != false)) DropdownMenuItem(value: '${l['id']}', child: Text(tr('${l['name']}'))),
-              ],
-              onChanged: (v) => setState(() => _priceList = v),
-            ),
-          ),
-        if (ptAvailable() && _type != 'supplier')
-          Field(label: _type == 'both' ? 'Conditions de paiement (client)' : 'Conditions de paiement', child: PaymentTermDropdown(value: _term, noneLabel: 'Condition par défaut des ventes', onChanged: (v) => setState(() => _term = v))),
-        if (ptAvailable() && (_type == 'supplier' || _type == 'both'))
-          Field(label: _type == 'both' ? 'Conditions de paiement (fournisseur)' : 'Conditions de paiement', child: PaymentTermDropdown(value: _supplierTerm, noneLabel: 'Condition par défaut des achats', onChanged: (v) => setState(() => _supplierTerm = v))),
-        if (context.read<Session>().hasModule('relances') && _type != 'supplier')
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Suspendre les relances automatiques')),
-            subtitle: Text(tr('Client en négociation, échéancier accordé…')),
-            value: _paused,
-            onChanged: (v) => setState(() => _paused = v),
-          ),
-        if (context.read<Session>().hasModule('champs')) CustomFieldsEditor(entity: 'partners', values: _custom, creating: widget.partner == null),
-        Field(label: tr('Notes'), child: TextFormField(controller: _c['notes'], maxLines: 3)),
-        if (widget.partner != null && widget.partner!['type'] != 'supplier') Align(alignment: Alignment.centerLeft, child: LoyaltyBadge(partnerId: '${widget.partner!['id']}')),
-        if (widget.partner != null && widget.partner!['_local'] != true) LinkedDocuments(field: 'partner_id', id: '${widget.partner!['id']}'),
-        const SizedBox(height: 8),
-        Row(children: [
-          if (widget.partner != null && widget.partner!['type'] != 'supplier' && widget.partner!['_local'] != true && canManagePortal(context.read<Session>()))
+        ),
+        FormActionBar(children: [
+          if (widget.partner != null && widget.partner!['type'] != 'supplier' && widget.partner!['_local'] != true && canManagePortal(s))
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: OutlinedButton.icon(
-                onPressed: () => openPortalPartner(context, '${widget.partner!['id']}'),
-                icon: const Icon(Icons.web_outlined),
-                label: Text(tr('Espace client')),
-              ),
+              child: OutlinedButton.icon(onPressed: () => openPortalPartner(context, '${widget.partner!['id']}'), icon: const Icon(Icons.web_outlined), label: Text(tr('Espace client'))),
             ),
           if (widget.partner != null) TextButton.icon(onPressed: _delete, icon: const Icon(Icons.delete_outline, color: YColors.danger), label: Text(tr('Supprimer'), style: TextStyle(color: YColors.danger))),
           const Spacer(),
-          SaveButton(onPressed: _save, child: Text(tr('Enregistrer'))),
+          SaveButton(onPressed: _save, child: Text(tr(widget.partner == null ? 'Créer le contact' : 'Enregistrer'))),
         ]),
       ]),
     );

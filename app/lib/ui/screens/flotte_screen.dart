@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import '../widgets/records.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Parc automobile (service logistique) : demandes et sorties de véhicules, carburant, entretien, échéances.
 class FlotteScreen extends StatefulWidget {
@@ -316,7 +317,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
         TextField(controller: _km, autofocus: true, keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: tr('Compteur au retour (km) *'), helperText: tr('Au départ : ${number(toDouble(widget.trip['out_km']))} km'))),
         const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
+        YDropdown<String>(
           initialValue: _level,
           decoration: InputDecoration(labelText: tr('Niveau de carburant')),
           items: [

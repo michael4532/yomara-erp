@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import '../../i18n/i18n.dart';
+import '../widgets/y_dropdown.dart';
 
 const moveTypes = {
   'initial': 'Stock initial',
@@ -380,7 +381,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
         return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
           Field(
             label: tr('Produit'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               isExpanded: true,
               initialValue: productId,
               items: [for (final p in products) DropdownMenuItem(value: p['id'] as String, child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))],
@@ -393,7 +394,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
           if (!transfer) ...[
             Field(
               label: tr('Type'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: type,
                 items: [
                   DropdownMenuItem(value: 'initial', child: Text(tr('Stock initial / entrée'))),
@@ -419,7 +420,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
           if (warehouses.length > 1 || transfer)
             Field(
               label: transfer ? 'Depuis' : 'Entrepôt',
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: from,
                 items: [for (final w in warehouses) DropdownMenuItem(value: w['id'] as String, child: Text(tr('${w['name']}')))],
                 onChanged: (v) => setS(() => from = v!),
@@ -428,7 +429,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
           if (transfer)
             Field(
               label: tr('Vers'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: to,
                 items: [for (final w in warehouses) DropdownMenuItem(value: w['id'] as String, child: Text(tr('${w['name']}')))],
                 onChanged: (v) => setS(() => to = v!),
@@ -455,7 +456,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
             ] else
               Field(
                 label: tr('Lot'),
-                child: DropdownButtonFormField<String?>(
+                child: YDropdown<String?>(
                   key: ValueKey('lot-$productId-$from'),
                   initialValue: lotId,
                   isExpanded: true,
@@ -525,7 +526,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
               Text(tr('Saisissez les quantités comptées. Les lignes vides sont ignorées.')),
               const SizedBox(height: 8),
               if (LocalDb.all('warehouses').length > 1)
-                DropdownButtonFormField<String>(
+                YDropdown<String>(
                   initialValue: warehouse,
                   items: [for (final w in LocalDb.all('warehouses')) DropdownMenuItem(value: w['id'] as String, child: Text(tr('${w['name']}')))],
                   onChanged: (v) => setS(() => warehouse = v!),

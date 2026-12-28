@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import '../widgets/report_charts.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Multi-agences : tableau de bord comparatif et paramétrage des agences (dépôt, caisse, équipe).
 class AgencesScreen extends StatefulWidget {
@@ -281,7 +282,7 @@ class _ManageState extends State<_Manage> {
           Field(label: tr('Téléphone'), child: TextField(controller: c['phone'], keyboardType: TextInputType.phone)),
           Field(
             label: tr('Responsable'),
-            child: DropdownButtonFormField<int?>(
+            child: YDropdown<int?>(
               initialValue: manager,
               items: [const DropdownMenuItem<int?>(value: null, child: Text('—')), for (final u in _users) DropdownMenuItem<int?>(value: u['id'] as int, child: Text(tr('${u['name']}')))],
               onChanged: (v) => set(() => manager = v),
@@ -292,7 +293,7 @@ class _ManageState extends State<_Manage> {
               label: tr('Dépôt de l\'agence'),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!createWh)
-                  DropdownButtonFormField<String?>(
+                  YDropdown<String?>(
                     initialValue: warehouse,
                     items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Aucun (dépôt principal)'))), for (final w in warehouses) DropdownMenuItem<String?>(value: '${w['id']}', child: Text(tr('${w['name']}')))],
                     onChanged: (v) => set(() => warehouse = v),
@@ -306,7 +307,7 @@ class _ManageState extends State<_Manage> {
               label: tr('Caisse de l\'agence'),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!createCash)
-                  DropdownButtonFormField<String?>(
+                  YDropdown<String?>(
                     initialValue: cash,
                     items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Aucune'))), for (final a in accounts) DropdownMenuItem<String?>(value: '${a['id']}', child: Text(tr('${a['name']}')))],
                     onChanged: (v) => set(() => cash = v),

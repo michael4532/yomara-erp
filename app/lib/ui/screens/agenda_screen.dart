@@ -18,6 +18,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 // ======================================================================
 // Outils : dates, récurrence, couleurs
 // ======================================================================
@@ -1861,7 +1862,7 @@ class _EventFormState extends State<_EventForm> {
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: _freq,
                     decoration: InputDecoration(labelText: tr('Répétition'), isDense: true, prefixIcon: const Icon(Icons.repeat_rounded, size: 18)),
                     items: [
@@ -1878,7 +1879,7 @@ class _EventFormState extends State<_EventForm> {
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 96,
-                    child: DropdownButtonFormField<int>(
+                    child: YDropdown<int>(
                       initialValue: _interval,
                       decoration: InputDecoration(labelText: tr('Toutes les'), isDense: true),
                       items: [for (var i = 1; i <= 6; i++) DropdownMenuItem(value: i, child: Text(tr('$i')))],
@@ -2052,7 +2053,7 @@ class _EventFormState extends State<_EventForm> {
             ),
             if (resources.isNotEmpty) ...[
               const SizedBox(height: 10),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: _resource,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Salle, véhicule ou matériel'), isDense: true, prefixIcon: const Icon(Icons.meeting_room_outlined, size: 18)),
@@ -2175,7 +2176,7 @@ class _EventFormState extends State<_EventForm> {
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<int?>(
+                  child: YDropdown<int?>(
                     initialValue: _reminder,
                     decoration: InputDecoration(labelText: tr('Rappel'), isDense: true, prefixIcon: const Icon(Icons.notifications_none_rounded, size: 18)),
                     items: [
@@ -2366,7 +2367,7 @@ Future<void> _editResource(BuildContext context, Map<String, dynamic>? r) async 
                 controller: name,
                 decoration: InputDecoration(labelText: tr('Nom (ex. Salle de réunion, Toyota Hilux)')),
               ),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: kind,
                 decoration: InputDecoration(labelText: tr('Type')),
                 items: [

@@ -11,6 +11,7 @@ import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Rapports rédigés librement (comme un document Word) : titres, paragraphes, listes, tableaux, images.
 /// On rédige, on relit, on envoie au supérieur, à des collègues ou par e-mail (PDF ou Word joint).
@@ -484,7 +485,7 @@ Future<Map<String, dynamic>?> docSend(BuildContext context, Map<String, dynamic>
         content: SizedBox(
           width: 520,
           child: ListView(shrinkWrap: true, children: [
-            DropdownButtonFormField<int?>(
+            YDropdown<int?>(
               initialValue: users.any((u) => u['id'] == supervisor) ? supervisor : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Supérieur (le rapport est à valider)')),

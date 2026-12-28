@@ -16,6 +16,7 @@ import '../widgets/filter_bar.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Article à étiqueter : nombre d'étiquettes et, pour un article pesé, le poids du colis.
 class LabelItem {
@@ -521,7 +522,7 @@ class _LabelsScreenState extends State<LabelsScreen> {
           Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _formats.any((x) => x.id == _formatId) ? _formatId : labelPresets.first.id,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: tr('Format')),

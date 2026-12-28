@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import 'admin_common.dart';
 import 'admin_plan_modules.dart';
 import '../../../i18n/i18n.dart';
+import '../../widgets/y_dropdown.dart';
 
 String _priceSummary(Map<String, dynamic> m, String cur) {
   final mode = m['billing_mode'] ?? 'subscription';
@@ -281,7 +282,7 @@ class _ModuleEditorState extends State<_ModuleEditor> {
     return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
       Field(
         label: tr('Mode de vente'),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           isExpanded: true,
           initialValue: _mode,
           items: [for (final e in billingModeLabels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],

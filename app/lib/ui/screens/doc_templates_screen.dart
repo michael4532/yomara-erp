@@ -17,6 +17,7 @@ import 'document_editor.dart' show computeLine;
 import 'documents_screen.dart' show DocConfig;
 import 'store_screen.dart' show buyModule;
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Types de document auxquels un modèle peut s'appliquer (filtre de la bibliothèque et modèle par défaut).
 const _docKinds = <String, (String, String, String)>{
@@ -939,7 +940,7 @@ class _TuneTemplateState extends State<_TuneTemplate> {
 
   Widget _drop(String key, String label, Map<String, String> options) => Field(
         label: tr(label),
-        child: DropdownButtonFormField<String>(
+        child: YDropdown<String>(
           initialValue: options.containsKey('${_style[key] ?? ''}') ? '${_style[key] ?? ''}' : options.keys.first,
           isExpanded: true,
           items: [for (final o in options.entries) DropdownMenuItem(value: o.key, child: Text(tr(o.value)))],

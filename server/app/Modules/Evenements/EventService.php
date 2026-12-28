@@ -35,6 +35,11 @@ class EventService
         foreach (Package::where('event_id', $b->event_id)->get() as $p) {
             $p->touch();
         }
+        try {
+            app(ProjectSales::class)->checkThresholds($b);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Alerte places : '.$e->getMessage());
+        }
     }
 
     protected function currency(Event $e): string

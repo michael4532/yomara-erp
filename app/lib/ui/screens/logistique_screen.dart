@@ -20,6 +20,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 const deliveryStatuses = {
   'draft': 'Brouillon',
   'planned': 'À livrer',
@@ -806,7 +807,7 @@ class _SettingsTab extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: name, autofocus: true, decoration: InputDecoration(labelText: tr('Nom (ex. Moto 1)'))),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: type,
                 decoration: InputDecoration(labelText: tr('Type')),
                 items: [for (final t in vehicleTypes.entries) DropdownMenuItem(value: t.key, child: Text(tr(t.value)))],
@@ -872,14 +873,14 @@ Future<void> editTour(BuildContext context, {Map<String, dynamic>? tour, DateTim
               icon: const Icon(Icons.event),
               label: Text(tr(DateFormat('EEEE d MMMM', I18n.dateLocale).format(day))),
             ),
-            DropdownButtonFormField<int>(
+            YDropdown<int>(
               initialValue: drivers.any((u) => u['id'] == driver) ? driver : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Livreur')),
               items: [for (final u in drivers) DropdownMenuItem(value: u['id'] as int, child: Text(tr('${u['name']}')))],
               onChanged: (x) => set(() => driver = x),
             ),
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: vehicles.any((v) => v['id'] == vehicle) ? vehicle : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Véhicule')),
@@ -1051,7 +1052,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
       if (widget.delivery == null)
         Field(
           label: tr('À partir d\'une commande ou facture (facultatif)'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: _doc,
             isExpanded: true,
             items: [
@@ -1081,7 +1082,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
         Expanded(
           child: Field(
             label: tr('Zone'),
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               key: ValueKey('zone-$_zone'),
               initialValue: zones.any((z) => z['id'] == _zone) ? _zone : null,
               isExpanded: true,
@@ -1112,7 +1113,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
         Expanded(
           child: Field(
             label: tr('Créneau'),
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: _slot,
               isExpanded: true,
               items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Dans la journée'))), for (final s in timeSlots) DropdownMenuItem<String?>(value: s, child: Text(tr(s)))],
@@ -1123,7 +1124,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
       ]),
       Field(
         label: tr('Livreur'),
-        child: DropdownButtonFormField<int?>(
+        child: YDropdown<int?>(
           initialValue: widget.drivers.any((u) => u['id'] == _driver) ? _driver : null,
           isExpanded: true,
           items: [DropdownMenuItem<int?>(value: null, child: Text(tr('À attribuer (via une tournée)'))), for (final u in widget.drivers) DropdownMenuItem<int?>(value: u['id'] as int, child: Text(tr('${u['name']}')))],

@@ -14,6 +14,7 @@ import '../widgets/filter_bar.dart';
 import 'pos_screen.dart' show posCheckout;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 // ======================================================================
 // Données & calculs (identiques au serveur, utilisables hors ligne)
@@ -548,7 +549,7 @@ Future<void> editTable(BuildContext context, {Map<String, dynamic>? table, Strin
                 ],
               ),
               if (floors.length > 1)
-                DropdownButtonFormField<String?>(
+                YDropdown<String?>(
                   initialValue: floors.any((f) => f['id'] == floor) ? floor : null,
                   decoration: InputDecoration(labelText: tr('Salle')),
                   items: [for (final f in floors) DropdownMenuItem<String?>(value: '${f['id']}', child: Text(tr('${f['name']}')))],

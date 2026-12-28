@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const _entityIcons = {
   'partners': Icons.people_outline,
@@ -244,7 +245,7 @@ class _ImportTabState extends State<_ImportTab> {
         Row(children: [
           SizedBox(
             width: 320,
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _key,
               decoration: InputDecoration(labelText: tr('Reconnaître une fiche existante par')),
               items: [for (final e in asMap(_def!['keys']).entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -300,7 +301,7 @@ class _MappingTable extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
             child: LayoutBuilder(builder: (context, box) {
               final name = '${f['name']}';
-              final dd = DropdownButtonFormField<int?>(
+              final dd = YDropdown<int?>(
                 initialValue: mapping[name],
                 isExpanded: true,
                 decoration: InputDecoration(isDense: true, labelText: tr('Colonne du fichier'), fillColor: mapping[name] == null && f['required'] == true ? YColors.danger.withValues(alpha: 0.06) : null),

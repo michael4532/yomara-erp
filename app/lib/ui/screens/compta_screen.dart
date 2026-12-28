@@ -16,6 +16,7 @@ import '../widgets/filter_bar.dart';
 import '../widgets/report_charts.dart';
 import '../../i18n/i18n.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 part 'compta_cabinet.dart';
 part 'compta_closing.dart';
@@ -628,7 +629,7 @@ class _EntryFormState extends State<_EntryForm> {
               width: 220,
               child: Field(
                 label: tr('Journal'),
-                child: DropdownButtonFormField<int>(
+                child: YDropdown<int>(
                   initialValue: _journal,
                   items: [for (final j in journals) DropdownMenuItem(value: j['id'] as int, child: Text(tr('${j['code']} · ${j['name']}')))],
                   onChanged: (v) => setState(() => _journal = v!),
@@ -657,7 +658,7 @@ class _EntryFormState extends State<_EntryForm> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(children: [
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: YDropdown<int>(
                     isExpanded: true,
                     initialValue: _lines[i].account,
                     hint: Text(tr('Compte')),
@@ -784,7 +785,7 @@ class _LedgerTabState extends State<_LedgerTab> {
     return Column(children: [
       Padding(
         padding: EdgeInsets.fromLTRB(pad, 16, pad, 8),
-        child: DropdownButtonFormField<int>(
+        child: YDropdown<int>(
           isExpanded: true,
           initialValue: _account,
           decoration: InputDecoration(labelText: tr('Compte')),
@@ -1005,7 +1006,7 @@ class _SettingsTabState extends State<_SettingsTab> {
                 Expanded(child: Text(tr('${e.value}'))),
                 SizedBox(
                   width: 360,
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     isExpanded: true,
                     initialValue: accounts.any((a) => a['code'] == mapping[e.key]) ? mapping[e.key] as String : null,
                     items: [for (final a in accounts) DropdownMenuItem(value: '${a['code']}', child: Text(tr('${a['code']} · ${a['name']}'), overflow: TextOverflow.ellipsis))],

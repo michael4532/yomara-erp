@@ -15,6 +15,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 // ======================================================================= Inscriptions
 
 /// Couleurs proposées pour les bornes d'accueil.
@@ -554,7 +555,7 @@ class _RegFormState extends State<_RegForm> {
                   const SizedBox(width: 8),
                   Expanded(
                     flex: 2,
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       initialValue: regQuestionTypes.containsKey(_q[i]['type']) ? '${_q[i]['type']}' : 'text',
                       isExpanded: true,
                       decoration: InputDecoration(isDense: true, labelText: tr('Type')),

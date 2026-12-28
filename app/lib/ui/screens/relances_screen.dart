@@ -8,6 +8,7 @@ import '../widgets/filter_bar.dart';
 import 'recouvrement_screen.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const _lateBuckets = {'d30': '1-30 j', 'd60': '31-60 j', 'd90': '61-90 j', 'over90': '+ 90 j'};
 
@@ -439,7 +440,7 @@ class _PartnerDunningState extends State<PartnerDunning> {
           content: SizedBox(
             width: 560,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              DropdownButtonFormField<int>(
+              YDropdown<int>(
                 initialValue: level,
                 decoration: InputDecoration(labelText: tr('Ton du message')),
                 items: [for (var i = 0; i < _levels.length; i++) DropdownMenuItem(value: i + 1, child: Text(tr('${_levels[i]['name']} (J+${_levels[i]['days']})')))],

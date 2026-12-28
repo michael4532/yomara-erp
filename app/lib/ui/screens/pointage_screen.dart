@@ -18,6 +18,7 @@ import 'rh_screen.dart' show leaveTypes;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 
 // ======================================================================
 // Calcul de la présence (même règles que le serveur, pour l'affichage hors ligne)
@@ -393,7 +394,7 @@ Future<void> editPunch(BuildContext context, {String? employeeId, DateTime? day}
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: emp,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Salarié')),

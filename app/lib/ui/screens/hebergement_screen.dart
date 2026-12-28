@@ -13,6 +13,7 @@ import 'document_editor.dart';
 import 'documents_screen.dart' show DocConfig;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const _icons = {
   'domain': Icons.language,
@@ -463,7 +464,7 @@ class _ServiceFormState extends State<_ServiceForm> {
     return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
       Field(
         label: tr('Client'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           initialValue: customers.any((c) => c['id'] == _partner) ? _partner : null,
           isExpanded: true,
           items: [for (final c in customers) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))],
@@ -474,7 +475,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         Expanded(
           child: Field(
             label: tr('Type'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _type,
               isExpanded: true,
               items: [for (final t in hbTypes.entries) DropdownMenuItem(value: t.key, child: Row(children: [Icon(_icons[t.key], size: 18), const SizedBox(width: 8), Text(tr(t.value))]))],
@@ -493,7 +494,7 @@ class _ServiceFormState extends State<_ServiceForm> {
       if (suppliers.isNotEmpty)
         Field(
           label: tr('Fiche fournisseur (facultatif)'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: suppliers.any((c) => c['id'] == _supplier) ? _supplier : null,
             isExpanded: true,
             items: [const DropdownMenuItem(value: null, child: Text('—')), for (final c in suppliers) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))],
@@ -511,7 +512,7 @@ class _ServiceFormState extends State<_ServiceForm> {
           width: 120,
           child: Field(
             label: tr('Période'),
-            child: DropdownButtonFormField<int>(
+            child: YDropdown<int>(
               initialValue: const [1, 3, 6, 12, 24, 36].contains(_period) ? _period : 12,
               items: [for (final m in const [1, 3, 6, 12, 24, 36]) DropdownMenuItem(value: m, child: Text(tr(hbPeriod(m) == 'mois' ? '1 mois' : (hbPeriod(m) == 'an' ? '1 an' : hbPeriod(m)))))],
               onChanged: (v) => setState(() => _period = v!),
@@ -528,7 +529,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         Expanded(
           child: Field(
             label: tr('État'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _status,
               items: [DropdownMenuItem(value: 'active', child: Text(tr('Actif'))), DropdownMenuItem(value: 'suspended', child: Text(tr('Suspendu'))), DropdownMenuItem(value: 'cancelled', child: Text(tr('Résilié')))],
               onChanged: (v) => setState(() => _status = v!),

@@ -12,6 +12,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Équipe de l'événement, espace exposant (accès, avantages, assistance), programme et fil d'activité.
 
@@ -672,7 +673,7 @@ class _ProgramFormState extends State<_ProgramForm> {
         Expanded(
           child: Field(
             label: tr('Jour'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _days.contains(_day) ? _day : _days.first,
               items: [for (final d in _days) DropdownMenuItem(value: d, child: Text(tr(dateFr(d))))],
               onChanged: (v) => setState(() => _day = v ?? _day),

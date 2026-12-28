@@ -14,6 +14,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 const prDeliverableLabels = {'draft': 'Brouillon', 'sent': 'Chez le client', 'approved': 'Validé', 'changes': 'Modifications demandées'};
 
 String _h(dynamic v) {
@@ -340,7 +341,7 @@ Future<void> logTime(BuildContext context, {String? packId}) async {
         content: SizedBox(
           width: 420,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: pid,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Forfait')),
@@ -445,7 +446,7 @@ class _PackFormState extends State<_PackForm> {
     return ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), shrinkWrap: true, children: [
       Field(
         label: tr('Client'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           initialValue: customers.any((c) => c['id'] == _partner) ? _partner : null,
           isExpanded: true,
           items: [for (final c in customers) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))],
@@ -688,7 +689,7 @@ class _DeliverableFormState extends State<_DeliverableForm> {
       if (_status == 'approved') Card(color: YColors.success.withValues(alpha: .08), child: ListTile(leading: const Icon(Icons.verified, color: YColors.success), title: Text(tr('Validé par ${d['decided_by']} le ${dateFr(d['decided_at'])}')), subtitle: d['client_comment'] == null ? null : Text(tr('${d['client_comment']}')))),
       Field(
         label: tr('Client'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           initialValue: customers.any((c) => c['id'] == _partner) ? _partner : null,
           isExpanded: true,
           items: [for (final c in customers) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))],
@@ -728,7 +729,7 @@ class _DeliverableFormState extends State<_DeliverableForm> {
       if (packs.isNotEmpty)
         Field(
           label: tr('Forfait lié (facultatif)'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: packs.any((p) => p['id'] == _pack) ? _pack : null,
             isExpanded: true,
             items: [const DropdownMenuItem(value: null, child: Text('—')), for (final p in packs) DropdownMenuItem(value: '${p['id']}', child: Text(tr('${p['name']}')))],
@@ -972,7 +973,7 @@ Future<void> generateReport(BuildContext context, {String? partnerId}) async {
       builder: (ctx, set) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
         Field(
           label: tr('Client'),
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: partner,
             isExpanded: true,
             items: [for (final p in partners) DropdownMenuItem(value: p['id'] as String, child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))],
@@ -981,7 +982,7 @@ Future<void> generateReport(BuildContext context, {String? partnerId}) async {
         ),
         Field(
           label: tr('Mois'),
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: period,
             items: [for (final m in months) DropdownMenuItem(value: m, child: Text(tr(prMonthLabel(m))))],
             onChanged: (v) => set(() => period = v ?? period),

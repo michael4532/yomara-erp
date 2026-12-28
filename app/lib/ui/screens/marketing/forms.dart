@@ -15,6 +15,7 @@ import '../../../i18n/i18n.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../../widgets/pdf_viewer.dart';
+import '../../widgets/y_dropdown.dart';
 const formFieldLabels = {'first_name': 'Prénom', 'last_name': 'Nom', 'email': 'E-mail', 'phone': 'Téléphone / WhatsApp', 'company_name': 'Société', 'city': 'Ville', 'birthday': 'Date d\'anniversaire'};
 
 class FormsTab extends StatefulWidget {
@@ -306,7 +307,7 @@ ${_c['consent_text']!.text.trim().isEmpty ? '' : '  <p><label><input type="check
           ),
           Field(
             label: tr('Les inscrits rejoignent la liste'),
-            child: DropdownButtonFormField<int>(
+            child: YDropdown<int>(
               initialValue: widget.lists.any((l) => l['id'] == _list) ? _list : null,
               isExpanded: true,
               items: [for (final l in widget.lists) DropdownMenuItem(value: l['id'] as int, child: Text(tr('${l['name']}')))],

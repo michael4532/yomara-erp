@@ -8,6 +8,7 @@ import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Méthodes de prise en compte de la famille dans l'impôt sur salaires.
 const familyMethods = {
@@ -46,7 +47,7 @@ class PayrollCountryCard extends StatelessWidget {
         children: [
           SizedBox(
             width: 340,
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: country,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Législation appliquée')),
@@ -284,7 +285,7 @@ class _PayrollProfileEditorState extends State<PayrollProfileEditor> {
                   _num('Employeur', c['employer_amount'], (v) => c['employer_amount'] = v ?? 0, width: 110),
                   SizedBox(
                     width: 190,
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       initialValue: c['per'] == 'person' ? 'person' : 'employee',
                       decoration: InputDecoration(labelText: tr('Par'), isDense: true),
                       items: [DropdownMenuItem(value: 'employee', child: Text(tr('Salarié'))), DropdownMenuItem(value: 'person', child: Text(tr('Personne couverte')))],
@@ -339,7 +340,7 @@ class _PayrollProfileEditorState extends State<PayrollProfileEditor> {
               _wrap([
                 SizedBox(
                   width: 360,
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: familyMethods.containsKey(fam['method']) ? fam['method'] : 'none',
                     isExpanded: true,
                     decoration: InputDecoration(labelText: tr('Méthode'), isDense: true),
@@ -384,7 +385,7 @@ class _PayrollProfileEditorState extends State<PayrollProfileEditor> {
                   else ...[
                     SizedBox(
                       width: 190,
-                      child: DropdownButtonFormField<String>(
+                      child: YDropdown<String>(
                         initialValue: levyBases.containsKey(t['base']) ? t['base'] : 'gross',
                         isExpanded: true,
                         decoration: InputDecoration(labelText: tr('Base'), isDense: true),
@@ -410,7 +411,7 @@ class _PayrollProfileEditorState extends State<PayrollProfileEditor> {
                   _text('Libellé', t['label'], (v) => t['label'] = v, width: 220),
                   SizedBox(
                     width: 170,
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       initialValue: const ['gross', 'taxable', 'social'].contains(t['base']) ? t['base'] : 'gross',
                       isExpanded: true,
                       decoration: InputDecoration(labelText: tr('Base'), isDense: true),

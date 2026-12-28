@@ -18,6 +18,7 @@ import '../widgets/report_charts.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 Color _hex(dynamic v, [Color f = YColors.blue]) {
   final n = int.tryParse('${v ?? ''}'.replaceAll('#', ''), radix: 16);
   return n == null ? f : Color(0xFF000000 | n);
@@ -497,7 +498,7 @@ class _LinkEditorState extends State<LinkEditor> {
                         Container(width: 14, height: 14, decoration: BoxDecoration(color: _hex(_platforms.firstWhere((p) => p['key'] == b['platform'], orElse: () => const {})['color']), shape: BoxShape.circle)),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: DropdownButtonFormField<String>(
+                          child: YDropdown<String>(
                             initialValue: b['platform'] as String,
                             isDense: true,
                             decoration: InputDecoration(labelText: tr('Plateforme'), isDense: true),

@@ -11,6 +11,7 @@ import '../widgets/filter_bar.dart';
 import 'analytique_screen.dart' show AnalyticField, analyticEnabled, anDist;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const imMethods = {'linear': 'Linéaire', 'degressive': 'Dégressif', 'none': 'Non amortissable'};
 
@@ -71,7 +72,7 @@ class ImmobilisationsScreen extends StatelessWidget {
             content: SizedBox(
               width: 460,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                DropdownButtonFormField<String>(
+                YDropdown<String>(
                   initialValue: freq,
                   decoration: InputDecoration(labelText: tr('Périodicité des dotations (nouvelles immobilisations)')),
                   items: [DropdownMenuItem(value: 'annual', child: Text(tr('Annuelle (à la clôture)'))), DropdownMenuItem(value: 'monthly', child: Text(tr('Mensuelle')))],
@@ -447,7 +448,7 @@ class _AssetFormState extends State<_AssetForm> {
           Field(label: tr('Désignation'), child: TextField(controller: _name, decoration: InputDecoration(hintText: tr('Toyota Hilux AB-1234-CI, climatiseur 2 CV salle de réunion…')))),
           Field(
             label: tr('Catégorie'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: imCategories(activeOnly: false).any((c) => c['id'] == _category) ? _category : null,
               isExpanded: true,
               items: [for (final c in imCategories()) DropdownMenuItem(value: '${c['id']}', child: Text(tr('${c['gl_asset']} · ${c['name']}')))],
@@ -465,7 +466,7 @@ class _AssetFormState extends State<_AssetForm> {
           row([
             Field(
               label: tr('Méthode'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: _method,
                 items: [for (final e in imMethods.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                 onChanged: d ? (v) => setState(() => (_method = v ?? 'linear', _preview = null)) : null,
@@ -532,7 +533,7 @@ class _AssetFormState extends State<_AssetForm> {
           if (employees.isNotEmpty)
             Field(
               label: tr('Responsable / utilisateur'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: employees.any((e) => e['id'] == _employee) ? _employee : null,
                 isExpanded: true,
                 items: [const DropdownMenuItem(value: null, child: Text('—')), for (final e in employees) DropdownMenuItem(value: '${e['id']}', child: Text(tr('${e['last_name']} ${e['first_name']}')))],
@@ -542,7 +543,7 @@ class _AssetFormState extends State<_AssetForm> {
           if (d && suppliers.isNotEmpty)
             Field(
               label: tr('Fournisseur'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: suppliers.any((p) => p['id'] == _partner) ? _partner : null,
                 isExpanded: true,
                 items: [const DropdownMenuItem(value: null, child: Text('—')), for (final p in suppliers) DropdownMenuItem(value: '${p['id']}', child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))],
@@ -941,7 +942,7 @@ class _CategoriesTabState extends State<_CategoriesTab> {
               ]),
               Row(children: [
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: method,
                     decoration: InputDecoration(labelText: tr('Méthode par défaut')),
                     items: [for (final e in imMethods.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -1039,7 +1040,7 @@ Future<void> assetsFromInvoice(BuildContext context, Map<String, dynamic> doc) a
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(tr('Une immobilisation en brouillon par ligne cochée (valeur HT de la ligne). À la mise en service, le compte d\'achat est reclassé en compte d\'immobilisation.')),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: cat,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Catégorie')),

@@ -11,6 +11,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../user_access_dialog.dart';
 import '../../widgets/contact_projects.dart';
+import '../../widgets/y_dropdown.dart';
 
 /// Fiche utilisateur en grand : identité, fonction et place dans la hiérarchie à gauche,
 /// modules auxquels la personne a accès à droite (cochés d'après sa fonction, modifiables un par un).
@@ -303,7 +304,7 @@ class _UserEditorState extends State<_UserEditor> {
           ),
       ]),
       _section('Fonction et hiérarchie', Icons.account_tree_outlined, [
-        DropdownButtonFormField<int>(
+        YDropdown<int>(
           initialValue: _roleId,
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Fonction (droits)'), prefixIcon: const Icon(Icons.work_outline)),
@@ -336,7 +337,7 @@ class _UserEditorState extends State<_UserEditor> {
         const SizedBox(height: 10),
         TextField(controller: _title, decoration: InputDecoration(labelText: tr('Intitulé du poste (facultatif)'), hintText: tr('Ex. Chef de rayon, Responsable Cocody'), prefixIcon: const Icon(Icons.label_outline))),
         const SizedBox(height: 10),
-        DropdownButtonFormField<int?>(
+        YDropdown<int?>(
           initialValue: users.any((u) => u['id'] == _managerId) ? _managerId : null,
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Responsable direct'), prefixIcon: const Icon(Icons.supervisor_account_outlined), helperText: tr('Valide ses demandes si le circuit le prévoit'), helperMaxLines: 2),

@@ -7,6 +7,7 @@ import '../../state/session.dart';
 import '../theme.dart';
 import 'common.dart';
 import '../../i18n/i18n.dart';
+import 'y_dropdown.dart';
 
 /// Conditions de paiement (synchronisées, utilisables hors ligne).
 bool ptAvailable() => LocalDb.hasEntity('payment_terms') && LocalDb.all('payment_terms').isNotEmpty;
@@ -50,7 +51,7 @@ class PaymentTermDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = ptChoices(value);
     final v = items.any((t) => t['id'] == value) ? value : null;
-    return DropdownButtonFormField<String?>(
+    return YDropdown<String?>(
       key: ValueKey('pt-$v'),
       initialValue: v,
       isExpanded: true,

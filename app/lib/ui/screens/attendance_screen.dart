@@ -10,6 +10,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Fréquentation d'un salon : inscrits et entrées par jour, par borne, par heure, visiteurs uniques et revenants,
 /// provenance (ville, pays, canal, « connu par », réponses), export Excel avec la liste des inscrits.
@@ -272,7 +273,7 @@ class _AttendanceViewState extends State<AttendanceView> {
     final b = days.where((d) => d['date'] == _cmpB).firstOrNull;
     Widget pickDay(String label, String? value, ValueChanged<String?> on) => SizedBox(
           width: 200,
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             initialValue: value,
             isExpanded: true,
             decoration: InputDecoration(labelText: tr(label), isDense: true),

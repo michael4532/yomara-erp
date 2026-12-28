@@ -44,6 +44,7 @@ import '../../core/json.dart';
 import '../../core/doc_ref.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 const paymentMethods = {
   'cash': 'Espèces',
   'mobile_money': 'Mobile Money',
@@ -857,7 +858,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
             width: wide ? 200 : double.infinity,
             child: Field(
               label: tr('Type'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: _doc['type'],
                 items: [for (final e in cfg.types.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                 onChanged: (v) => setState(() => _doc['type'] = v),
@@ -892,7 +893,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
             width: wide ? 200 : double.infinity,
             child: Field(
               label: tr('Mode de règlement'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: paymentMethods.containsKey(_doc['payment_method']) ? _doc['payment_method'] as String : null,
                 isExpanded: true,
                 items: [
@@ -914,7 +915,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
           width: wide ? 220 : double.infinity,
           child: Field(
             label: tr('Modèle'),
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               key: ValueKey('tpl-${_doc['template']}-$_tplTick'),
               initialValue: usableTemplates(session).containsKey(_doc['template']) ? _doc['template'] as String : null,
               isExpanded: true,
@@ -942,7 +943,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
             width: wide ? 240 : double.infinity,
             child: Field(
               label: tr('Compte bancaire affiché'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: invoiceBanks(session).any((b) => bankKey(b) == _doc['bank_account']) ? _doc['bank_account'] as String : null,
                 isExpanded: true,
                 items: [
@@ -979,7 +980,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
               child: Row(children: [
                 SizedBox(
                   width: 110,
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: _cur,
                     items: [
                       for (final c in {session.currency, ...((session.companySettings['devises'] as Map?)?['currencies'] as List? ?? const ['EUR', 'USD']).map((e) => '$e'), _cur})
@@ -1045,7 +1046,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
             width: wide ? 260 : double.infinity,
             child: Field(
               label: tr(projectsEnabled(session) ? 'Projet commercial' : 'Projet'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: contactProjects(activeOnly: false).any((p) => p['id'] == _doc['ct_project_id']) ? _doc['ct_project_id'] as String? : null,
                 isExpanded: true,
                 items: [
@@ -1108,7 +1109,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
             width: wide ? 220 : double.infinity,
             child: Field(
               label: tr('Agence'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: session.branches.any((b) => b['id'] == _doc['branch_id']) ? _doc['branch_id'] as String? : null,
                 items: [
                   if (!session.branchRestricted) DropdownMenuItem(value: null, child: Text(tr('Sans agence'))),
@@ -1129,7 +1130,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
             width: wide ? 220 : double.infinity,
             child: Field(
               label: tr('Entrepôt'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: _doc['warehouse_id'],
                 items: [
                   DropdownMenuItem(value: null, child: Text(tr('Par défaut'))),
@@ -1517,7 +1518,7 @@ class _LineRowState extends State<_LineRow> {
     final current = linePackaging(p, widget.line)?['name'] as String?;
     return SizedBox(
       width: widget.wide ? 130 : null,
-      child: DropdownButtonFormField<String?>(
+      child: YDropdown<String?>(
         initialValue: current,
         isExpanded: true,
         decoration: InputDecoration(labelText: tr('Unité')),
@@ -1628,7 +1629,7 @@ class _LineRowState extends State<_LineRow> {
     final cur = toDouble(widget.line['tax_rate']);
     return SizedBox(
       width: widget.wide ? width : null,
-      child: DropdownButtonFormField<double>(
+      child: YDropdown<double>(
         initialValue: opts.contains(cur) ? cur : opts.first,
         isExpanded: true,
         decoration: InputDecoration(labelText: tr('TVA')),
@@ -1956,7 +1957,7 @@ class _PaymentFormState extends State<_PaymentForm> {
       if (!_fidMethods.contains(_method) && trActive(context.read<Session>()) && trAccounts().length > 1)
         Field(
           label: tr('Compte de trésorerie'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             key: ValueKey('acc-$_method'),
             initialValue: _account,
             isExpanded: true,

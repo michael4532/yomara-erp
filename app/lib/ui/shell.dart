@@ -829,9 +829,13 @@ class _AppShellState extends State<AppShell> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => _go('store'),
+                    onPressed: () {
+                      // Ouvre directement le paiement du module qui expire le premier
+                      storeRenewIntent.value = expiring.length == 1 ? '${expiring.first['key']}' : null;
+                      _go('store');
+                    },
                     style: TextButton.styleFrom(foregroundColor: Theme.of(context).brightness == Brightness.dark ? YColors.yellow : const Color(0xFF8A5A0B)),
-                    child: Text(tr('Renouveler')),
+                    child: Text(tr(expiring.length == 1 ? 'Renouveler' : 'Voir et renouveler')),
                   ),
                   IconButton(
                     tooltip: tr('Plus tard'),

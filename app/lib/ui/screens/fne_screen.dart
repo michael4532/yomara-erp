@@ -17,6 +17,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 /// Facture normalisée électronique (FNE) — DGI Côte d'Ivoire :
 /// suivi des certifications, relances, paramètres de connexion.
 class FneScreen extends StatefulWidget {
@@ -518,14 +519,14 @@ Future<bool> _overrideDialog(
             else ...[
               Text(tr('Par défaut, le modèle est déduit du client (client avec NCC : B2B, à l\'étranger : B2F, sinon B2C) et le moyen de paiement des encaissements.')),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: template,
                 decoration: InputDecoration(labelText: tr('Modèle de facture')),
                 items: [DropdownMenuItem(value: null, child: Text(tr('Automatique'))), for (final e in fneTemplateLabels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                 onChanged: (v) => set(() => template = v),
               ),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: payment,
                 decoration: InputDecoration(labelText: tr('Moyen de paiement')),
                 items: [DropdownMenuItem(value: null, child: Text(tr('Automatique'))), for (final e in fnePaymentLabels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -672,7 +673,7 @@ Future<bool> fneSettingsDialog(BuildContext context) async {
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: template,
                   decoration: InputDecoration(labelText: tr('Modèle par défaut (client sans NCC)')),
                   items: [for (final e in fneTemplateLabels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -681,7 +682,7 @@ Future<bool> fneSettingsDialog(BuildContext context) async {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: zero,
                   decoration: InputDecoration(labelText: tr('Lignes à 0 % de TVA')),
                   items: [DropdownMenuItem(value: 'TVAD', child: Text(tr('TVAD — exonération légale'))), DropdownMenuItem(value: 'TVAC', child: Text(tr('TVAC — exonération conventionnelle')))],

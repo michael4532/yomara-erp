@@ -5,6 +5,7 @@ import '../../core/records_offline.dart';
 import '../../state/session.dart';
 import 'common.dart';
 import '../../i18n/i18n.dart';
+import 'y_dropdown.dart';
 
 /// Bouton « Ajouter au rapport » : note l'activité (avec commentaire et temps passé) dans le rapport de la semaine.
 Future<void> addToReport(BuildContext context, {required String title, String? module, String? type, String? id, String? details}) async {
@@ -39,7 +40,7 @@ Future<void> addToReport(BuildContext context, {required String title, String? m
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: YDropdown<int>(
                     initialValue: minutes,
                     decoration: InputDecoration(labelText: tr('Temps passé')),
                     items: [

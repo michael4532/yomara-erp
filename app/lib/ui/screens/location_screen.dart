@@ -11,6 +11,7 @@ import '../widgets/records.dart';
 import 'insights_view.dart' show compactMoney;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Location de matériel : contrats (devis → réservation → sortie → retour → facture), disponibilités, parc.
 class LocationScreen extends StatefulWidget {
@@ -155,7 +156,7 @@ Future<Map<String, dynamic>?> _depositDialog(BuildContext context, Map<String, d
           Text(row['deposit_amount'] == null ? tr('Montant calculé d\'après le matériel (caution par unité).') : tr('Caution demandée : ${money(toDouble(row['deposit_amount']), context.read<Session>().currency)}')),
           CheckboxListTile(contentPadding: EdgeInsets.zero, value: received, onChanged: (v) => set(() => received = v ?? false), title: Text(tr('Caution encaissée'))),
           if (received)
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: method,
               decoration: InputDecoration(labelText: tr('Versée par')),
               items: [for (final m in methods.entries) DropdownMenuItem(value: m.key, child: Text(tr(m.value)))],

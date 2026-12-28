@@ -17,6 +17,7 @@ import 'settlement_screen.dart' show showSettlement;
 import 'ged_screen.dart' show LinkedDocuments;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const contractTypes = {'CDI': 'CDI', 'CDD': 'CDD', 'stage': 'Stage', 'journalier': 'Journalier', 'consultant': 'Consultant'};
 const maritalStatuses = {'single': 'Célibataire', 'married': 'Marié(e)', 'divorced': 'Divorcé(e)', 'widowed': 'Veuf / veuve'};
@@ -532,7 +533,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
             _tf('matricule', 'Matricule', hint: tr('Automatique')),
             Field(
               label: tr('Sexe'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 isExpanded: true,
                 initialValue: _gender,
                 items: [
@@ -551,7 +552,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
           if (rhPositions().isNotEmpty)
             Field(
               label: tr('Poste (fiche de poste)'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 isExpanded: true,
                 initialValue: rhPositions(all: true).any((p) => p['id'] == _position) ? _position : null,
                 items: [
@@ -578,7 +579,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
                 ? _tf('department', 'Service')
                 : Field(
                     label: tr('Département'),
-                    child: DropdownButtonFormField<String?>(
+                    child: YDropdown<String?>(
                       isExpanded: true,
                       initialValue: rhDepartments(all: true).any((d) => d['id'] == _deptId) ? _deptId : null,
                       items: [
@@ -595,7 +596,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
                 ? _tf('category', 'Catégorie')
                 : Field(
                     label: tr('Catégorie'),
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       isExpanded: true,
                       initialValue: _c['category']!.text,
                       items: [
@@ -611,7 +612,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
           if (LocalDb.hasEntity('rh_requests'))
             Field(
               label: tr('Responsable direct'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 isExpanded: true,
                 initialValue: rhEmployees().any((x) => x['id'] == _manager) ? _manager : null,
                 items: [
@@ -625,7 +626,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
           _row([
             Field(
               label: tr('Type de contrat'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 isExpanded: true,
                 initialValue: _contract,
                 items: [for (final e in contractTypes.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -742,7 +743,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
           _row([
             Field(
               label: tr('Paiement du salaire'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 isExpanded: true,
                 initialValue: _payment,
                 items: [for (final e in salaryPaymentMethods.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -755,7 +756,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
           _row([
             Field(
               label: tr('Situation familiale'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 isExpanded: true,
                 initialValue: _marital,
                 items: [for (final e in maritalStatuses.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -795,7 +796,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
             label: tr('Compte de connexion (espace salarié)'),
             child: _users == null
                 ? Text(tr(_userId == null ? 'Liste des comptes disponible en ligne' : 'Compte relié'), style: TextStyle(color: Theme.of(context).hintColor))
-                : DropdownButtonFormField<int?>(
+                : YDropdown<int?>(
                     isExpanded: true,
                     initialValue: _users!.any((u) => u['id'] == _userId) ? _userId : null,
                     items: [
@@ -1040,7 +1041,7 @@ class _LeaveFormState extends State<_LeaveForm> {
         if (!widget.self)
           Field(
             label: tr('Salarié'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               isExpanded: true,
               initialValue: _employee,
               items: [for (final e in employees) DropdownMenuItem(value: '${e['id']}', child: Text(tr('${empName(e)} (${e['matricule'] ?? '—'})')))],
@@ -1054,7 +1055,7 @@ class _LeaveFormState extends State<_LeaveForm> {
           ),
         Field(
           label: tr('Type'),
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             isExpanded: true,
             initialValue: _type,
             items: [for (final e in leaveTypes.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -1270,7 +1271,7 @@ Future<void> editRhContract(BuildContext context, Map<String, dynamic> employee,
         ),
         Field(
           label: tr('Statut'),
-          child: DropdownButtonFormField<String>(
+          child: YDropdown<String>(
             isExpanded: true,
             initialValue: status,
             items: [for (final st in const {'active': 'En vigueur', 'draft': 'Brouillon', 'ended': 'Terminé', 'terminated': 'Rompu'}.entries) DropdownMenuItem(value: st.key, child: Text(tr(st.value)))],

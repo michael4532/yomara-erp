@@ -11,6 +11,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/y_dropdown.dart';
 
 const _netColors = {'facebook': Color(0xFF1877F2), 'instagram': Color(0xFFE1306C)};
 
@@ -621,7 +622,7 @@ class _SocialStudioTabState extends State<SocialStudioTab> {
           ChoiceChip(label: Text(tr('${t['label']}')), tooltip: tr('${t['hint']}'), selected: _template == t['key'], onSelected: (_) => setState(() => (_template = '${t['key']}', _preview = null))),
       ]),
       const SizedBox(height: 12),
-      DropdownButtonFormField<String>(
+      YDropdown<String>(
         initialValue: _format,
         decoration: InputDecoration(labelText: tr('Format')),
         items: [for (final f in _formats) DropdownMenuItem(value: '${f['key']}', child: Text(tr('${f['label']}')))],
@@ -629,7 +630,7 @@ class _SocialStudioTabState extends State<SocialStudioTab> {
       ),
       if (_template == 'promo' || _template == 'new') ...[
         const SizedBox(height: 10),
-        DropdownButtonFormField<String?>(
+        YDropdown<String?>(
           initialValue: _productId,
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Article du catalogue (photo, nom et prix repris)')),
@@ -777,7 +778,7 @@ class _BrandDialogState extends State<_BrandDialog> {
             const SizedBox(height: 8),
             TextField(controller: _c['contact'], decoration: InputDecoration(labelText: tr('Coordonnées au bas des visuels'), hintText: tr('Ex. Tél. / WhatsApp 07 00 00 00 00'))),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: _tones.containsKey(_tone) ? _tone : null,
               decoration: InputDecoration(labelText: tr('Ton des messages')),
               items: [for (final e in _tones.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],

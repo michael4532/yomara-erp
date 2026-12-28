@@ -9,6 +9,7 @@ import '../../widgets/common.dart';
 import '../../../files/save_file.dart';
 import 'org_export.dart';
 import '../../widgets/pdf_viewer.dart';
+import '../../widgets/y_dropdown.dart';
 
 /// Fonctions & organigramme : l'entreprise crée ses propres fonctions (Directeur commercial, Chef d'équipe…),
 /// les range sous leur supérieure et choisit, module par module, ce que chacune peut faire.
@@ -198,7 +199,7 @@ class _FunctionsScreenState extends State<FunctionsScreen> {
     final search = SizedBox(width: narrow ? double.infinity : 300, child: SearchField(hint: tr('Fonction ou personne…'), onChanged: (v) => setState(() => _q = v)));
     final module = SizedBox(
       width: narrow ? double.infinity : 260,
-      child: DropdownButtonFormField<String?>(
+      child: YDropdown<String?>(
         initialValue: _module,
         isExpanded: true,
         decoration: InputDecoration(prefixIcon: const Icon(Icons.apps_rounded, size: 20), hintText: tr('Tous les modules')),
@@ -679,7 +680,7 @@ class _FunctionEditorState extends State<_FunctionEditor> {
     final left = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(controller: _name, decoration: InputDecoration(labelText: tr('Nom de la fonction'), hintText: tr('Ex. Directeur commercial, Chef d\'équipe'), prefixIcon: const Icon(Icons.work_outline))),
       const SizedBox(height: 12),
-      DropdownButtonFormField<int?>(
+      YDropdown<int?>(
         initialValue: _parents.any((r) => r['id'] == _parent) ? _parent : null,
         isExpanded: true,
         decoration: InputDecoration(labelText: tr('Rattachée à (supérieure)'), prefixIcon: const Icon(Icons.account_tree_outlined)),

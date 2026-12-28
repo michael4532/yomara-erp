@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const _xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -652,7 +653,7 @@ class _ConfigDialogState extends State<_ConfigDialog> {
           Row(children: [
             if (widget.tpl['period'] == true)
               Expanded(
-                child: DropdownButtonFormField<int?>(
+                child: YDropdown<int?>(
                   initialValue: _year,
                   decoration: InputDecoration(labelText: tr('Exercice')),
                   items: [
@@ -665,7 +666,7 @@ class _ConfigDialogState extends State<_ConfigDialog> {
             if (widget.tpl['period'] == true && widget.branches.isNotEmpty) const SizedBox(width: 12),
             if (widget.branches.isNotEmpty)
               Expanded(
-                child: DropdownButtonFormField<String?>(
+                child: YDropdown<String?>(
                   initialValue: _branch,
                   decoration: InputDecoration(labelText: tr('Agence')),
                   items: [
@@ -694,7 +695,7 @@ class _ConfigDialogState extends State<_ConfigDialog> {
               subtitle: Text(tr('Pour le retrouver et le recevoir automatiquement par e-mail')),
             ),
             if (_save) ...[
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: _frequency,
                 decoration: InputDecoration(labelText: tr('Envoi automatique')),
                 items: [for (final e in widget.frequencies.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],

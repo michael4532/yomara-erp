@@ -24,6 +24,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 // ---------- Outils ----------
 
 String gedSize(num? b) {
@@ -888,7 +889,7 @@ Future<void> editDocFile(BuildContext context, Map f) async {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: InputDecoration(labelText: tr('Nom'), suffixText: trn(f['extension'] != null ? '.${f['extension']}' : null))),
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: folders.any((x) => x.id == folder) ? folder : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Dossier')),
@@ -898,7 +899,7 @@ Future<void> editDocFile(BuildContext context, Map f) async {
             TextField(controller: desc, maxLines: 2, decoration: InputDecoration(labelText: tr('Description'))),
             TextField(controller: tags, decoration: InputDecoration(labelText: tr('Mots-clés (séparés par des virgules)'), hintText: tr('contrat, assurance, 2026'))),
             if (partners.isNotEmpty)
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: partners.any((p) => p['id'] == partner) ? partner : null,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Client / fournisseur lié')),
@@ -906,7 +907,7 @@ Future<void> editDocFile(BuildContext context, Map f) async {
                 onChanged: (v) => set(() => partner = v),
               ),
             if (employees.isNotEmpty)
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: employees.any((p) => p['id'] == employee) ? employee : null,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Salarié lié')),

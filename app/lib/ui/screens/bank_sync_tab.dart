@@ -12,6 +12,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 const _providerIcons = {'wave': Icons.waves, 'gocardless': Icons.account_balance, 'email': Icons.mark_email_read_outlined};
 const _providerColors = {'wave': Color(0xFF1DC3F0), 'gocardless': Color(0xFF1F6FEB), 'email': Color(0xFF7C3AED)};
 const _statusLabels = {'active': ('Synchronisé', YColors.success), 'pending': ('À finaliser', YColors.warning), 'error': ('Erreur', YColors.danger),
@@ -333,7 +334,7 @@ class _ConnectFormState extends State<_ConnectForm> {
           const SizedBox(height: 8),
           Field(
             label: tr('Compte de trésorerie'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _account,
               items: [for (final a in accounts) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))],
               onChanged: (v) => setState(() => _account = v),
@@ -425,7 +426,7 @@ class _InstitutionPickerState extends State<_InstitutionPicker> {
         child: Row(children: [
           SizedBox(
             width: 140,
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _country,
               items: [
                 DropdownMenuItem(value: 'fr', child: Text(tr('France'))),
@@ -525,7 +526,7 @@ class _RuleFormState extends State<_RuleForm> {
           if (_action == 'operation') ...[
             Field(
               label: tr('Catégorie'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: cats.any((c) => c['key'] == _category) ? _category : null,
                 items: [for (final c in cats) DropdownMenuItem(value: '${c['key']}', child: Text(tr('${c['label']}')))],
                 onChanged: (v) => setState(() => _category = v),

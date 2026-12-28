@@ -13,6 +13,7 @@ import '../widgets/filter_bar.dart';
 import 'rh_documents_screen.dart' show editRhDocument;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const rcStages = {'new': 'Nouvelles', 'screening': 'Présélection', 'interview': 'Entretien', 'offer': 'Proposition', 'hired': 'Embauchés', 'rejected': 'Non retenues'};
 const rcSources = {'website': 'Page Emplois', 'manual': 'Saisie', 'referral': 'Recommandation', 'whatsapp': 'WhatsApp', 'facebook': 'Facebook', 'linkedin': 'LinkedIn', 'other': 'Autre'};
@@ -497,14 +498,14 @@ Future<void> editApplication(BuildContext context) async {
               Expanded(child: TextField(controller: c['email'], keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('E-mail')))),
             ]),
             TextField(controller: c['city'], decoration: InputDecoration(labelText: tr('Ville / commune'))),
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: job,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Offre')),
               items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Candidature spontanée'))), for (final j in jobs) DropdownMenuItem<String?>(value: '${j['id']}', child: Text(tr('${j['title']}')))],
               onChanged: (v) => set(() => job = v),
             ),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: source,
               decoration: InputDecoration(labelText: tr('Source')),
               items: [for (final e in rcSources.entries) if (e.key != 'website') DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -568,7 +569,7 @@ Future<void> hireApplication(BuildContext context, Map<String, dynamic> a) async
           Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: title, decoration: InputDecoration(labelText: tr('Fonction'))),
             TextField(controller: dep, decoration: InputDecoration(labelText: tr('Service'))),
-            DropdownButtonFormField<String>(initialValue: contract, decoration: InputDecoration(labelText: tr('Contrat')), items: [for (final e in rcContracts.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => set(() => contract = v!)),
+            YDropdown<String>(initialValue: contract, decoration: InputDecoration(labelText: tr('Contrat')), items: [for (final e in rcContracts.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => set(() => contract = v!)),
             TextField(controller: salary, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Salaire de base mensuel'))),
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -776,7 +777,7 @@ Future<void> editJob(BuildContext context, [Map<String, dynamic>? j]) async {
               Expanded(child: TextField(controller: c['location'], decoration: InputDecoration(labelText: tr('Lieu')))),
             ]),
             Row(children: [
-              Expanded(child: DropdownButtonFormField<String>(initialValue: contract, decoration: InputDecoration(labelText: tr('Contrat')), items: [for (final e in rcContracts.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => set(() => contract = v!))),
+              Expanded(child: YDropdown<String>(initialValue: contract, decoration: InputDecoration(labelText: tr('Contrat')), items: [for (final e in rcContracts.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => set(() => contract = v!))),
               const SizedBox(width: 8),
               Expanded(child: TextField(controller: c['salary'], decoration: InputDecoration(labelText: tr('Salaire affiché (facultatif)')))),
               const SizedBox(width: 8),
@@ -888,7 +889,7 @@ Future<void> editInterview(BuildContext context, {required String applicationId,
                   ),
                 ),
               ]),
-              DropdownButtonFormField<int>(initialValue: [30, 45, 60, 90, 120].contains(duration) ? duration : 45, decoration: InputDecoration(labelText: tr('Durée')), items: [for (final m in [30, 45, 60, 90, 120]) DropdownMenuItem(value: m, child: Text(tr('$m min')))], onChanged: (v) => set(() => duration = v!)),
+              YDropdown<int>(initialValue: [30, 45, 60, 90, 120].contains(duration) ? duration : 45, decoration: InputDecoration(labelText: tr('Durée')), items: [for (final m in [30, 45, 60, 90, 120]) DropdownMenuItem(value: m, child: Text(tr('$m min')))], onChanged: (v) => set(() => duration = v!)),
               TextField(controller: loc, decoration: InputDecoration(labelText: tr('Lieu'), hintText: tr('Bureau, lien de visioconférence, par téléphone…'))),
               const SizedBox(height: 10),
               Text(tr('Intervenants'), style: TextStyle(fontWeight: FontWeight.w600)),

@@ -14,6 +14,7 @@ import 'appro_screen.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 Color fondsStatusColor(String s) => switch (s) {
       'submitted' => YColors.warning,
@@ -577,7 +578,7 @@ class _FundFormState extends State<_FundForm> {
           const SizedBox(height: 8),
           Row(children: [
             Expanded(
-              child: DropdownButtonFormField<int>(
+              child: YDropdown<int>(
                 initialValue: approvers.any((a) => a['id'] == _approver) ? _approver : null,
                 decoration: InputDecoration(labelText: tr('Responsable qui décide')),
                 items: [for (final a in approvers) DropdownMenuItem(value: a['id'] as int, child: Text(tr('${a['name']}')))],
@@ -627,7 +628,7 @@ class _FundFormState extends State<_FundForm> {
             _FormSection('Émetteur de la demande / Bénéficiaire'),
             _pair(TextField(controller: _function, decoration: InputDecoration(labelText: tr('Votre fonction'))), TextField(controller: _project, decoration: InputDecoration(labelText: tr('Projet / activité')))),
             if ((widget.meta['events'] as List? ?? const []).isNotEmpty)
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: _event,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Événement concerné')),
@@ -676,7 +677,7 @@ class _FundFormState extends State<_FundForm> {
                   child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.end, children: [
                     SizedBox(
                       width: 170,
-                      child: DropdownButtonFormField<String>(
+                      child: YDropdown<String>(
                         isDense: true,
                         initialValue: _lines[i].type,
                         items: [for (final t in types.entries) DropdownMenuItem(value: t.key, child: Text(tr('${t.value}'), overflow: TextOverflow.ellipsis))],
@@ -685,7 +686,7 @@ class _FundFormState extends State<_FundForm> {
                     ),
                     SizedBox(
                       width: 150,
-                      child: DropdownButtonFormField<String?>(
+                      child: YDropdown<String?>(
                         isDense: true,
                         initialValue: _lines[i].nature,
                         decoration: InputDecoration(isDense: true, labelText: tr('Nature')),
@@ -868,7 +869,7 @@ class _FundDetailState extends State<_FundDetail> {
                   ]),
                 ),
               const Divider(),
-              DropdownButtonFormField<int>(
+              YDropdown<int>(
                 initialValue: provider,
                 decoration: InputDecoration(labelText: tr('Personne chargée de mettre à disposition')),
                 items: [for (final p in providers) DropdownMenuItem(value: p['id'] as int, child: Text(tr('${p['name']}')))],
@@ -918,7 +919,7 @@ class _FundDetailState extends State<_FundDetail> {
                   SizedBox(width: 140, child: TextField(controller: amt[l['id']], enabled: pick[l['id']], textAlign: TextAlign.right, decoration: InputDecoration(isDense: true, labelText: tr('Montant')))),
                 ]),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: method,
                 decoration: InputDecoration(labelText: tr('Moyen')),
                 items: [for (final m in methods.entries) DropdownMenuItem(value: m.key, child: Text(tr('${m.value}')))],
@@ -927,7 +928,7 @@ class _FundDetailState extends State<_FundDetail> {
               if (treasury.isNotEmpty && ['bank_transfer', 'cash', 'mobile_money', 'cheque'].contains(method)) ...[
                 Row(children: [
                   Expanded(
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       initialValue: src,
                       decoration: InputDecoration(labelText: tr('Depuis le compte (siège)')),
                       items: [for (final a in treasury) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}'), overflow: TextOverflow.ellipsis))],
@@ -936,7 +937,7 @@ class _FundDetailState extends State<_FundDetail> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       initialValue: dst,
                       decoration: InputDecoration(labelText: tr('Vers le compte (service)')),
                       items: [for (final a in treasury) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}'), overflow: TextOverflow.ellipsis))],
@@ -1412,7 +1413,7 @@ class _FondsSettingsState extends State<_FondsSettings> {
   Widget build(BuildContext context) {
     final approvers = List<Map>.from(widget.meta['approvers'] as List);
     final depts = _depts.text.split('\n').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
-    DropdownButtonFormField<int> pick(int? value, ValueChanged<int?> on, String label) => DropdownButtonFormField<int>(
+    YDropdown<int> pick(int? value, ValueChanged<int?> on, String label) => YDropdown<int>(
           initialValue: approvers.any((a) => a['id'] == value) ? value : null,
           isDense: true,
           decoration: InputDecoration(labelText: trn(label)),

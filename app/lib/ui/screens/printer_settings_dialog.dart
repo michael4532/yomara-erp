@@ -6,6 +6,7 @@ import '../../printing/pos_printer.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../../i18n/i18n.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Réglages de l'imprimante de caisse, enregistrés sur ce poste uniquement.
 class PrinterSettingsDialog extends StatefulWidget {
@@ -108,7 +109,7 @@ class _PrinterSettingsDialogState extends State<PrinterSettingsDialog> {
                 label: tr('Imprimante'),
                 child: _printers == null
                     ? const LinearProgressIndicator()
-                    : DropdownButtonFormField<String>(
+                    : YDropdown<String>(
                         initialValue: _printers!.any((p) => p.url == _cfg.systemPrinterUrl) ? _cfg.systemPrinterUrl : null,
                         hint: Text(tr('Choisir une imprimante')),
                         isExpanded: true,

@@ -8,6 +8,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Solde de tout compte : calcul (congés, préavis, licenciement, fin de CDD), lignes corrigeables, validation
 /// reprise automatiquement dans la paie du mois de sortie. En ligne.
@@ -150,7 +151,7 @@ class _SettlementViewState extends State<_SettlementView> {
         Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.end, children: [
           SizedBox(
             width: 300,
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _reason,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Motif de sortie')),

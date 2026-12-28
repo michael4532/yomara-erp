@@ -9,6 +9,7 @@ import '../../widgets/common.dart';
 import '../../../i18n/i18n.dart';
 import 'company_transfer.dart' show CompanyImportCard;
 import '../../widgets/password_field.dart';
+import '../../widgets/y_dropdown.dart';
 
 /// Configuration du serveur : les réglages du fichier .env modifiables depuis l'application.
 class AdminEnvScreen extends StatefulWidget {
@@ -120,7 +121,7 @@ class _AdminEnvScreenState extends State<AdminEnvScreen> {
     Widget input;
     if (type == 'bool') {
       final cur = _edits.containsKey(k) ? _edits[k] : (f['source'] == 'default' ? null : '${f['value']}' == 'true');
-      input = DropdownButtonFormField<String>(
+      input = YDropdown<String>(
         initialValue: cur == null ? '' : (cur == true || cur == 'true' ? 'true' : 'false'),
         decoration: InputDecoration(labelText: label, helperText: hint, isDense: true),
         items: [DropdownMenuItem(value: '', child: Text(tr('Valeur par défaut'))), DropdownMenuItem(value: 'true', child: Text(tr('Oui'))), DropdownMenuItem(value: 'false', child: Text(tr('Non')))],
@@ -129,7 +130,7 @@ class _AdminEnvScreenState extends State<AdminEnvScreen> {
     } else if (type == 'select') {
       final opts = asMap(f['options']);
       final cur = _edits.containsKey(k) ? '${_edits[k]}' : '${f['value'] ?? ''}';
-      input = DropdownButtonFormField<String>(
+      input = YDropdown<String>(
         initialValue: opts.containsKey(cur) ? cur : '',
         isExpanded: true,
         decoration: InputDecoration(labelText: label, helperText: hint, isDense: true),

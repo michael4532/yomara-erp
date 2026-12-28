@@ -14,6 +14,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 const siteRequestLabels = {
   'submitted': 'Envoyée', 'quoted': 'Devis reçu', 'accepted': 'Devis accepté', 'refused': 'Devis refusé', 'in_progress': 'En réalisation',
   'delivered': 'Site livré', 'rejected': 'Refusée', 'cancelled': 'Annulée',
@@ -644,7 +645,7 @@ class _CustomRequestState extends State<_CustomRequest> {
             Expanded(
               child: Field(
                 label: tr('Secteur'),
-                child: DropdownButtonFormField<String?>(
+                child: YDropdown<String?>(
                   initialValue: _sector,
                   isExpanded: true,
                   items: [const DropdownMenuItem(value: null, child: Text('—')), for (final s in widget.sectors) DropdownMenuItem(value: '${(s as Map)['key']}', child: Text(tr('${s['name']}')))],
@@ -1108,9 +1109,9 @@ class _SiteEditorState extends State<SiteEditor> {
             ),
           ),
           Row(children: [
-            Expanded(child: Field(label: tr('Police des titres'), child: DropdownButtonFormField<String>(initialValue: fonts.contains(_hf) ? _hf : fonts.first, isExpanded: true, items: [for (final f in fonts) DropdownMenuItem(value: f, child: Text(tr(f)))], onChanged: (v) => setState(() => _hf = v!)))),
+            Expanded(child: Field(label: tr('Police des titres'), child: YDropdown<String>(initialValue: fonts.contains(_hf) ? _hf : fonts.first, isExpanded: true, items: [for (final f in fonts) DropdownMenuItem(value: f, child: Text(tr(f)))], onChanged: (v) => setState(() => _hf = v!)))),
             const SizedBox(width: 12),
-            Expanded(child: Field(label: tr('Police du texte'), child: DropdownButtonFormField<String>(initialValue: bodyFonts.contains(_bf) ? _bf : bodyFonts.first, isExpanded: true, items: [for (final f in bodyFonts) DropdownMenuItem(value: f, child: Text(tr(f)))], onChanged: (v) => setState(() => _bf = v!)))),
+            Expanded(child: Field(label: tr('Police du texte'), child: YDropdown<String>(initialValue: bodyFonts.contains(_bf) ? _bf : bodyFonts.first, isExpanded: true, items: [for (final f in bodyFonts) DropdownMenuItem(value: f, child: Text(tr(f)))], onChanged: (v) => setState(() => _bf = v!)))),
           ]),
         ]),
       ),
@@ -1178,7 +1179,7 @@ class _SiteEditorState extends State<SiteEditor> {
             Expanded(
               child: Field(
                 label: tr('Le bouton mène vers'),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _cta,
                   isExpanded: true,
                   items: [

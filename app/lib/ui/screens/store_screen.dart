@@ -14,6 +14,7 @@ import '../../i18n/i18n.dart';
 import 'self_host_store.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/store_preview.dart';
 const billingLabels = {'monthly': 'par mois', 'yearly': 'par an', 'one_time': 'achat définitif'};
 const billingTitles = {'monthly': 'Abonnement mensuel', 'yearly': 'Abonnement annuel', 'one_time': 'Achat définitif (paiement unique)'};
 const sourceLabels = {'purchase': 'Acheté', 'trial': 'Essai gratuit', 'plan': 'Inclus dans votre formule', 'free': 'Gratuit', 'included': 'Inclus', 'admin': 'Activé par l\'éditeur'};
@@ -26,6 +27,9 @@ Color orderStatusColor(String? s) => switch (s) {
 };
 
 /// Boutique des modules : découvrir, essayer, acheter (nécessite la connexion).
+/// Module à renouveler dès l'ouverture de la boutique (bandeau « Renouveler » de l'application).
+final storeRenewIntent = ValueNotifier<String?>(null);
+
 class StoreScreen extends StatefulWidget {
   const StoreScreen({super.key, this.licenseId});
 
@@ -62,9 +66,22 @@ class _StoreScreenState extends State<StoreScreen> with TickerProviderStateMixin
       final id = _licenseId;
       final r = Map<String, dynamic>.from(await context.read<Session>().api.get('store', query: id == null ? null : {'license': id}));
       if (mounted && id == _licenseId) setState(() => (_data = r, _error = null));
+      _openRenewIntent();
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  /// Arrivée par le bandeau « Renouveler » : la fiche du module s'ouvre avec son paiement.
+  void _openRenewIntent() {
+    final key = storeRenewIntent.value;
+    if (key == null || _data == null || _data!['self_host'] is Map) return;
+    storeRenewIntent.value = null;
+    final m = [for (final x in (_data!['modules'] as List? ?? const [])) asMap(x)].where((x) => x['key'] == key).firstOrNull;
+    if (m == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showModuleDetail(context, m, _data!, _changed);
+    });
   }
 
   /// Change la cible des achats (espace en ligne ou une licence) et recharge le catalogue.
@@ -1837,12 +1854,7 @@ class _Placeholder extends StatelessWidget {
   final Map<String, dynamic> m;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(colors: [YColors.night, YColors.nightSoft], begin: Alignment.topLeft, end: Alignment.bottomRight),
-    ),
-    child: Center(child: Icon(iconFor(m['icon']), size: 56, color: YColors.yellow)),
-  );
+  Widget build(BuildContext context) => StorePreview(module: m);
 }
 
 // ---------------------------------------------------------------------------

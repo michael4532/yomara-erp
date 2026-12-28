@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 String _n(dynamic v) {
   if (v == null || '$v'.isEmpty) return '';
@@ -206,7 +207,7 @@ class _SimulatorState extends State<_Simulator> {
         children: [
           SizedBox(
             width: 220,
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: _partner,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Client')),
@@ -223,7 +224,7 @@ class _SimulatorState extends State<_Simulator> {
           ),
           SizedBox(
             width: 240,
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: _product,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Article')),
@@ -243,7 +244,7 @@ class _SimulatorState extends State<_Simulator> {
           if (pks.isNotEmpty)
             SizedBox(
               width: 150,
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 key: ValueKey('pk-$_product'),
                 initialValue: _packaging,
                 isExpanded: true,
@@ -479,7 +480,7 @@ class _PriceListFormState extends State<_PriceListForm> {
             children: [
               SizedBox(
                 width: 175,
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   key: ValueKey('$k-scope'),
                   initialValue: it['scope'] as String,
                   isExpanded: true,
@@ -498,7 +499,7 @@ class _PriceListFormState extends State<_PriceListForm> {
               const SizedBox(width: 8),
               if (it['scope'] == 'product')
                 Expanded(
-                  child: DropdownButtonFormField<String?>(
+                  child: YDropdown<String?>(
                     key: ValueKey('$k-p'),
                     initialValue: products.any((p) => p['id'] == it['product_id']) ? it['product_id'] as String? : null,
                     isExpanded: true,
@@ -520,7 +521,7 @@ class _PriceListFormState extends State<_PriceListForm> {
               if (it['scope'] == 'product' && pks.isNotEmpty)
                 SizedBox(
                   width: 170,
-                  child: DropdownButtonFormField<String?>(
+                  child: YDropdown<String?>(
                     key: ValueKey('$k-pk-${it['product_id']}'),
                     initialValue: pks.any((e) => e['name'] == it['packaging']) ? it['packaging'] as String? : null,
                     isExpanded: true,
@@ -534,7 +535,7 @@ class _PriceListFormState extends State<_PriceListForm> {
                 ),
               if (it['scope'] == 'category')
                 Expanded(
-                  child: DropdownButtonFormField<String?>(
+                  child: YDropdown<String?>(
                     key: ValueKey('$k-c'),
                     initialValue: cats.any((c) => c['id'] == it['category_id']) ? it['category_id'] as String? : null,
                     isExpanded: true,

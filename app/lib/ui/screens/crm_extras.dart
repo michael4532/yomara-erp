@@ -6,6 +6,7 @@ import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Couleur et libellé de la note d'un prospect (chaud, tiède, froid).
 (Color, String) leadTemperature(int score) =>
@@ -332,7 +333,7 @@ class _SequenceEditorState extends State<_SequenceEditor> {
                   CircleAvatar(radius: 13, child: Text('${i + 1}', style: const TextStyle(fontSize: 12))),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: DropdownButtonFormField<String>(
+                    child: YDropdown<String>(
                       initialValue: '${s['channel']}',
                       decoration: InputDecoration(labelText: tr('Action'), isDense: true),
                       items: [for (final e in seqChannels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -342,7 +343,7 @@ class _SequenceEditorState extends State<_SequenceEditor> {
                   const SizedBox(width: 10),
                   SizedBox(
                     width: 120,
-                    child: DropdownButtonFormField<int>(
+                    child: YDropdown<int>(
                       initialValue: (s['delay_days'] as num?)?.toInt() ?? 0,
                       decoration: InputDecoration(labelText: tr(i == 0 ? 'Après l\'inscription' : 'Après l\'étape d\'avant'), isDense: true),
                       items: [for (final d in const [0, 1, 2, 3, 4, 5, 7, 10, 14, 21, 30]) DropdownMenuItem(value: d, child: Text(tr(d == 0 ? 'Aussitôt' : '$d jour(s)')))],

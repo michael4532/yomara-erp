@@ -16,6 +16,7 @@ import 'document_editor.dart';
 import 'documents_screen.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const taskStatuses = {'todo': 'À faire', 'doing': 'En cours', 'review': 'À valider', 'done': 'Terminé'};
 const taskStatusColors = {'todo': YColors.muted, 'doing': YColors.blue, 'review': YColors.warning, 'done': YColors.success};
@@ -396,7 +397,7 @@ Future<void> editProject(BuildContext context, [Map<String, dynamic>? project]) 
           Expanded(
             child: Field(
               label: tr('Statut'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: status,
                 items: [for (final s in projectStatuses.entries) DropdownMenuItem(value: s.key, child: Text(tr(s.value)))],
                 onChanged: (v) => set(() => status = v ?? status),
@@ -406,7 +407,7 @@ Future<void> editProject(BuildContext context, [Map<String, dynamic>? project]) 
         ]),
         Field(
           label: tr('Client'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: partners.any((x) => x['id'] == partner) ? partner : null,
             isExpanded: true,
             items: [
@@ -425,7 +426,7 @@ Future<void> editProject(BuildContext context, [Map<String, dynamic>? project]) 
             if (packs.isEmpty) return const SizedBox.shrink();
             return Field(
               label: tr('Forfait d\'heures du client'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: packs.any((x) => x['id'] == pack) ? pack : null,
                 isExpanded: true,
                 items: [
@@ -492,7 +493,7 @@ Future<void> editProject(BuildContext context, [Map<String, dynamic>? project]) 
         ]),
         Field(
           label: tr('Chef de projet'),
-          child: DropdownButtonFormField<int>(
+          child: YDropdown<int>(
             initialValue: users.any((u) => u['id'] == manager) ? manager : null,
             isExpanded: true,
             items: [for (final u in users) DropdownMenuItem(value: u['id'] as int, child: Text(tr('${u['name']}')))],
@@ -1648,7 +1649,7 @@ class _TaskFormState extends State<_TaskForm> {
         Expanded(
           child: Field(
             label: tr('Responsable'),
-            child: DropdownButtonFormField<int?>(
+            child: YDropdown<int?>(
               initialValue: users.any((u) => u['id'] == _assignee) ? _assignee : null,
               isExpanded: true,
               items: [
@@ -1683,7 +1684,7 @@ class _TaskFormState extends State<_TaskForm> {
         Expanded(
           child: Field(
             label: tr('Jalon'),
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: milestones.any((m) => m['id'] == _milestone) ? _milestone : null,
               isExpanded: true,
               items: [
@@ -1774,7 +1775,7 @@ Future<void> logTime(BuildContext context, {required Map<String, dynamic> projec
           Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(tr('${project['name']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: tasks.any((t) => t['id'] == taskId) ? taskId : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Tâche')),
@@ -2072,7 +2073,7 @@ class _WeekTimesheetState extends State<WeekTimesheet> {
             content: SizedBox(
               width: 400,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                DropdownButtonFormField<String>(
+                YDropdown<String>(
                   initialValue: pid,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: tr('Projet')),
@@ -2080,7 +2081,7 @@ class _WeekTimesheetState extends State<WeekTimesheet> {
                   onChanged: (v) => set(() => (pid = v, tid = null)),
                 ),
                 if (pid != null)
-                  DropdownButtonFormField<String?>(
+                  YDropdown<String?>(
                     initialValue: tid,
                     isExpanded: true,
                     decoration: InputDecoration(labelText: tr('Tâche')),

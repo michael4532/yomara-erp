@@ -16,6 +16,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 /// Service client : tickets avec délais garantis, réponses, notes internes, temps passé, centre d'aide.
 
 const hdStatuses = {'new': 'Nouveau', 'open': 'En cours', 'pending': 'En attente du client', 'resolved': 'Résolu', 'closed': 'Fermé'};
@@ -618,7 +619,7 @@ class _TicketScreenState extends State<TicketScreen> {
       const SizedBox(height: 14),
       Field(
         label: tr('Attribué à'),
-        child: DropdownButtonFormField<int?>(
+        child: YDropdown<int?>(
           initialValue: agents.any((u) => u['id'] == t['assignee_id']) ? t['assignee_id'] as int? : null,
           isExpanded: true,
           items: [DropdownMenuItem<int?>(value: null, child: Text(tr('Non attribué'))), for (final u in agents) DropdownMenuItem<int?>(value: u['id'] as int, child: Text(tr('${u['name']}')))],
@@ -629,7 +630,7 @@ class _TicketScreenState extends State<TicketScreen> {
         Expanded(
           child: Field(
             label: tr('Priorité'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: '${t['priority']}',
               items: [for (final p in hdPriorities.entries) DropdownMenuItem(value: p.key, child: Text(tr(p.value)))],
               onChanged: agent ? (v) => _set({'priority': v}) : null,
@@ -640,7 +641,7 @@ class _TicketScreenState extends State<TicketScreen> {
         Expanded(
           child: Field(
             label: tr('Catégorie'),
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               initialValue: cats.any((c) => c['id'] == t['category_id']) ? t['category_id'] as String? : null,
               isExpanded: true,
               items: [const DropdownMenuItem<String?>(value: null, child: Text('—')), for (final c in cats) DropdownMenuItem<String?>(value: c['id'] as String, child: Text(tr('${c['name']}'), overflow: TextOverflow.ellipsis))],
@@ -652,7 +653,7 @@ class _TicketScreenState extends State<TicketScreen> {
       if (packs.isNotEmpty)
         Field(
           label: tr('Forfait d\'heures (temps décompté)'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: packs.any((p) => p['id'] == t['pack_id']) ? t['pack_id'] as String? : null,
             isExpanded: true,
             items: [
@@ -716,7 +717,7 @@ Future<void> hdLogTime(BuildContext context, {String? ticketId}) async {
         if (ticketId == null)
           Field(
             label: tr('Ticket'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: tid,
               isExpanded: true,
               items: [for (final t in tickets) DropdownMenuItem(value: t['id'] as String, child: Text(tr('${t['number'] ?? ''} · ${t['subject']}'), overflow: TextOverflow.ellipsis))],
@@ -779,7 +780,7 @@ Future<void> newTicket(BuildContext context) async {
       builder: (ctx, set) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
         Field(
           label: tr('Client'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: partner,
             isExpanded: true,
             items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Nouveau contact (saisir ci-dessous)'))), for (final p in partners) DropdownMenuItem<String?>(value: p['id'] as String, child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))],
@@ -798,7 +799,7 @@ Future<void> newTicket(BuildContext context) async {
           Expanded(
             child: Field(
               label: tr('Canal'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: channel,
                 items: [for (final k in ['phone', 'email', 'whatsapp', 'agent']) DropdownMenuItem(value: k, child: Text(tr(hdChannels[k]!)))],
                 onChanged: (v) => set(() => channel = v ?? channel),
@@ -809,7 +810,7 @@ Future<void> newTicket(BuildContext context) async {
           Expanded(
             child: Field(
               label: tr('Priorité'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: priority,
                 items: [for (final p in hdPriorities.entries) DropdownMenuItem(value: p.key, child: Text(tr(p.value)))],
                 onChanged: (v) => set(() => priority = v ?? priority),
@@ -821,7 +822,7 @@ Future<void> newTicket(BuildContext context) async {
           Expanded(
             child: Field(
               label: tr('Catégorie'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: category,
                 isExpanded: true,
                 items: [const DropdownMenuItem<String?>(value: null, child: Text('—')), for (final x in cats) DropdownMenuItem<String?>(value: x['id'] as String, child: Text(tr('${x['name']}'), overflow: TextOverflow.ellipsis))],
@@ -833,7 +834,7 @@ Future<void> newTicket(BuildContext context) async {
           Expanded(
             child: Field(
               label: tr('Attribuer à'),
-              child: DropdownButtonFormField<int?>(
+              child: YDropdown<int?>(
                 initialValue: assignee,
                 isExpanded: true,
                 items: [DropdownMenuItem<int?>(value: null, child: Text(tr('Automatique'))), for (final u in agents) DropdownMenuItem<int?>(value: u['id'] as int, child: Text(tr('${u['name']}')))],
@@ -1284,7 +1285,7 @@ Future<void> editCategory(BuildContext context, Map<String, dynamic>? c) async {
         Field(label: tr('Nom'), child: TextField(controller: name)),
         Field(
           label: tr('Responsable (attribution automatique)'),
-          child: DropdownButtonFormField<int?>(
+          child: YDropdown<int?>(
             initialValue: agents.any((u) => u['id'] == assignee) ? assignee : null,
             items: [DropdownMenuItem<int?>(value: null, child: Text(tr('L\'agent le moins chargé'))), for (final u in agents) DropdownMenuItem<int?>(value: u['id'] as int, child: Text(tr('${u['name']}')))],
             onChanged: (v) => set(() => assignee = v),
@@ -1336,7 +1337,7 @@ Future<void> editMacro(BuildContext context, Map<String, dynamic>? m) async {
         Field(label: tr('Texte'), child: TextField(controller: body, minLines: 5, maxLines: 10, decoration: InputDecoration(helperText: tr('{client} et {agent} sont remplacés par les noms.')))),
         Field(
           label: tr('Puis passer le ticket en'),
-          child: DropdownButtonFormField<String?>(
+          child: YDropdown<String?>(
             initialValue: status,
             items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Ne rien changer'))), DropdownMenuItem(value: 'open', child: Text(tr('En cours'))), DropdownMenuItem(value: 'pending', child: Text(tr('En attente du client'))), DropdownMenuItem(value: 'resolved', child: Text(tr('Résolu')))],
             onChanged: (v) => set(() => status = v),
@@ -1482,7 +1483,7 @@ class _InboundCardState extends State<_InboundCard> {
             width: 130,
             child: Field(
               label: tr('Chiffrement'),
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: _enc,
                 items: [DropdownMenuItem(value: 'ssl', child: Text(tr('SSL'))), DropdownMenuItem(value: 'tls', child: Text(tr('STARTTLS'))), DropdownMenuItem(value: 'none', child: Text(tr('Aucun')))],
                 onChanged: (v) => setState(() => _enc = v ?? 'ssl'),

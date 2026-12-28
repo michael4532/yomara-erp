@@ -13,6 +13,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import 'mk_common.dart';
 import '../../../i18n/i18n.dart';
+import '../../widgets/y_dropdown.dart';
 
 const segmentFieldLabels = {
   'list': 'Appartient à la liste',
@@ -270,7 +271,7 @@ class _ContactsTabState extends State<ContactsTab> {
         builder: (c, set) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
           Field(
             label: tr('Dans la liste'),
-            child: DropdownButtonFormField<int>(
+            child: YDropdown<int>(
               initialValue: list,
               isExpanded: true,
               items: [for (final l in _lists) DropdownMenuItem(value: l['id'] as int, child: Text(tr('${l['name']}')))],
@@ -339,7 +340,7 @@ class _ContactsTabState extends State<ContactsTab> {
                   child: Row(children: [
                     SizedBox(width: 110, child: Text(tr(e.value), style: const TextStyle(fontWeight: FontWeight.w600))),
                     Expanded(
-                      child: DropdownButtonFormField<int?>(
+                      child: YDropdown<int?>(
                         key: ValueKey('map-${e.key}-${mapping[e.key]}-$fileName'),
                         initialValue: mapping[e.key],
                         isExpanded: true,
@@ -709,7 +710,7 @@ class _SegmentEditorState extends State<_SegmentEditor> {
     final c = _conds[i];
     final f = '${c['field']}';
     final v = c['value'];
-    Widget dropdown<T>(List<DropdownMenuItem<T>> items) => DropdownButtonFormField<T>(
+    Widget dropdown<T>(List<DropdownMenuItem<T>> items) => YDropdown<T>(
           key: ValueKey('v-$i-$f-$_rev'),
           initialValue: items.any((e) => e.value == v) ? v as T : null,
           isExpanded: true,
@@ -766,7 +767,7 @@ class _SegmentEditorState extends State<_SegmentEditor> {
           child: Row(children: [
             Expanded(
               flex: 5,
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 key: ValueKey('f-$i-$_rev'),
                 initialValue: '${_conds[i]['field']}',
                 isExpanded: true,

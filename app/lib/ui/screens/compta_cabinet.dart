@@ -256,7 +256,7 @@ class _AccountPicker extends StatelessWidget {
       for (final a in accounts) '${a['code']}': '${a['code']} · ${a['name']}',
     };
     if (!options.containsKey(value)) options[value] = value;
-    return DropdownButtonFormField<String>(
+    return YDropdown<String>(
       isExpanded: true,
       initialValue: value,
       decoration: InputDecoration(isDense: true, labelText: tr('Nature d\'achat (compte)')),
@@ -812,7 +812,7 @@ class _ReviewSettingsState extends State<_ReviewSettings> {
           content: SizedBox(
             width: 460,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: cat,
                 decoration: InputDecoration(labelText: tr('Catégorie d\'articles')),
                 items: [for (final x in cats) DropdownMenuItem(value: '${x['id']}', child: Text(tr('${x['name']}')))],

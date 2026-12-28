@@ -59,4 +59,46 @@ class ProjectEventTeamTest extends TestCase
         // Jv sans les sponsors : il ne vend pas de pack sponsor
         $this->assertSame('rejected', $push($tok($jv), 'ev_bookings', $this->uuid(), ['event_id' => $ev, 'partner_id' => $client, 'category' => 'sponsor', 'space_ids' => []])['status']);
     }
+
+    public function test_commerciaux_prevenus_et_alerte_derniere_place(): void
+    {
+        [$company, $admin, $T] = $this->makeCompany('Nsi Equipe');
+        $this->api($T)->getJson('/api/sync/pull?cursor=0')->assertOk();
+        $role = Role::withoutGlobalScopes()->where('company_id', $company->id)->where('name', 'Commercial')->value('id');
+        $ama = User::create(['company_id' => $company->id, 'name' => 'Ama', 'email' => 'ama@nsi.ci', 'password' => 'secret123', 'role_id' => $role]);
+        $ama->forceFill(['permission_grants' => ['core.contacts.projects']])->save();
+        $jv = User::create(['company_id' => $company->id, 'name' => 'Jv', 'email' => 'jv@nsi.ci', 'password' => 'secret123', 'role_id' => $role]);
+        $tok = fn ($u) => $u->createToken('t')->plainTextToken;
+        $push = fn ($t, $entity, $id, $data) => $this->api($t)->postJson('/api/sync/push', ['mutations' => [['id' => $this->uuid(), 'op' => 'upsert', 'entity' => $entity, 'record_id' => $id, 'data' => $data]]])->json('results.0');
+
+        $p = $this->uuid();
+        $push($tok($ama), 'ct_projects', $p, ['name' => 'Parlons Élevage']);
+        $ev = $this->uuid();
+        $this->assertSame('applied', $push($tok($ama), 'ev_events', $ev, ['name' => 'Parlons Élevage – Saison 2027', 'ct_project_id' => $p, 'start_date' => now()->addDays(30)->toDateString(), 'end_date' => now()->addDays(90)->toDateString()])['status']);
+        $pk = $this->uuid();
+        $this->assertSame('applied', $push($tok($ama), 'ev_packages', $pk, ['event_id' => $ev, 'kind' => 'sponsor', 'name' => 'Sponsor principal', 'price' => 10000000, 'quantity' => 2])['status']);
+
+        // Jv ajouté comme commercial : notification avec ce qui reste à vendre
+        $this->api($tok($ama))->putJson("/api/contact-projects/$p/team", ['members' => [['user_id' => $ama->id, 'role' => 'manager'], ['user_id' => $jv->id, 'role' => 'sales']]])->assertOk();
+        $n = DB::table('app_notifications')->where('user_id', $jv->id)->where('type', 'project_team')->first();
+        $this->assertNotNull($n);
+        $this->assertStringContainsString('Parlons Élevage', $n->title);
+        $this->assertSame('2 sponsors restent à vendre.', $n->body);
+        $this->assertSame(0, DB::table('app_notifications')->where('user_id', $ama->id)->where('type', 'project_team')->count()); // pas soi-même
+        // Réenregistrer l'équipe ne renvoie rien
+        $this->api($tok($ama))->putJson("/api/contact-projects/$p/team", ['members' => [['user_id' => $ama->id, 'role' => 'manager'], ['user_id' => $jv->id, 'role' => 'sales']]])->assertOk();
+        $this->assertSame(1, DB::table('app_notifications')->where('user_id', $jv->id)->where('type', 'project_team')->count());
+
+        // Une vente : plus qu'une place → l'équipe est prévenue, une seule fois ; puis complet
+        $client = $this->uuid();
+        $push($tok($jv), 'partners', $client, ['name' => 'Ferme Kanga', 'type' => 'prospect', 'project_ids' => [$p]]);
+        $item = fn () => [['package_id' => $pk, 'name' => 'Sponsor principal', 'quantity' => 1, 'unit_price' => 10000000]];
+        $this->assertSame('applied', $push($tok($jv), 'ev_bookings', $this->uuid(), ['event_id' => $ev, 'partner_id' => $client, 'category' => 'sponsor', 'items' => $item()])['status']);
+        $alerts = fn ($t) => DB::table('app_notifications')->where('user_id', $ama->id)->where('title', $t)->count();
+        $this->assertSame(1, $alerts("Plus qu'une place : Sponsor principal"));
+        $this->assertSame(1, DB::table('app_notifications')->where('user_id', $jv->id)->where('title', "Plus qu'une place : Sponsor principal")->count());
+        $this->assertSame('applied', $push($tok($jv), 'ev_bookings', $this->uuid(), ['event_id' => $ev, 'partner_id' => $client, 'category' => 'sponsor', 'items' => $item()])['status']);
+        $this->assertSame(1, $alerts('Complet : Sponsor principal'));
+        $this->assertSame(1, $alerts("Plus qu'une place : Sponsor principal"));
+    }
 }

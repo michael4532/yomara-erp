@@ -19,6 +19,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import 'package:yomara_erp/core/config.dart';
+import '../widgets/y_dropdown.dart';
 const _violet = Color(0xFF7C3AED);
 const _providerNames = {'zego': 'ZEGOCLOUD', 'agora': 'Agora', 'p2p': 'Pair-à-pair (secours)'};
 const _roleNames = {'host': 'Organisateur', 'cohost': 'Co-organisateur', 'panelist': 'Intervenant', 'attendee': 'Inscrit', 'guest': 'Invité externe', 'member': 'Membre'};
@@ -664,7 +665,7 @@ class _MeetingFormState extends State<_MeetingForm> {
                     width: 200,
                     child: Field(
                       label: tr('Durée'),
-                      child: DropdownButtonFormField<int>(
+                      child: YDropdown<int>(
                         initialValue: [15, 30, 45, 60, 90, 120, 180, 240].contains(_duration) ? _duration : 60,
                         items: [
                           for (final d in [15, 30, 45, 60, 90, 120, 180, 240]) DropdownMenuItem(value: d, child: Text(tr(d < 60 ? '$d min' : '${d ~/ 60} h${d % 60 == 0 ? '' : ' ${d % 60}'}'))),

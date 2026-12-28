@@ -26,6 +26,7 @@ import 'attendance_screen.dart';
 import 'billetterie_screen.dart' show tkCameraSupported, tkPrepareCamera, tkTypes;
 import 'event_extras.dart' show regForm;
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Bornes d'accueil d'un salon : les visiteurs s'inscrivent eux-mêmes à l'entrée (même sans Internet),
 /// reçoivent un QR code pour revenir les jours suivants ; chaque inscription et chaque entrée est comptée
@@ -200,7 +201,7 @@ Future<void> startKiosk(BuildContext context, Map<String, dynamic> event) async 
                   ),
                 ),
                 if (print) ...[
-                  DropdownButtonFormField<String>(
+                  YDropdown<String>(
                     initialValue: paper,
                     isExpanded: true,
                     decoration: InputDecoration(labelText: tr('Format du ticket')),
@@ -208,7 +209,7 @@ Future<void> startKiosk(BuildContext context, Map<String, dynamic> event) async 
                     onChanged: (v) => set(() => paper = v ?? paper),
                   ),
                   if (printers.isNotEmpty)
-                    DropdownButtonFormField<String>(
+                    YDropdown<String>(
                       initialValue: printer?.url,
                       isExpanded: true,
                       decoration: InputDecoration(labelText: tr('Imprimante')),
@@ -254,7 +255,7 @@ Future<void> startKiosk(BuildContext context, Map<String, dynamic> event) async 
                     ),
                   )
                 else
-                  DropdownButtonFormField<String>(
+                  YDropdown<String>(
                     initialValue: typeId,
                     isExpanded: true,
                     decoration: InputDecoration(labelText: tr('Billet remis aux inscrits')),

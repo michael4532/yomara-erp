@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/local_db.dart';
 import '../../state/session.dart';
 import '../../i18n/i18n.dart';
+import 'y_dropdown.dart';
 
 /// Rattachement d'un document à un projet (rentabilité du projet) : visible si le module Projets est actif.
 bool projectsEnabled(Session s) => s.hasModule('projets') && LocalDb.hasEntity('prj_projects');
@@ -26,7 +27,7 @@ class ProjectDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = projectChoices(value);
     final v = items.any((p) => p['id'] == value) ? value : null;
-    return DropdownButtonFormField<String?>(
+    return YDropdown<String?>(
       key: ValueKey('prj-$v'),
       initialValue: v,
       isExpanded: true,

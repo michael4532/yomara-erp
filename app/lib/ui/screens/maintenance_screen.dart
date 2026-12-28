@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import '../widgets/records.dart';
 import 'insights_view.dart' show compactMoney;
 import '../../i18n/i18n.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Maintenance (GMAO) : demandes et ordres de travail, équipements, plans préventifs, relevés de compteur.
 class MaintenanceScreen extends StatefulWidget {
@@ -169,7 +170,7 @@ Future<Map<String, dynamic>?> _finishDialog(BuildContext context, Map<String, dy
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: report, maxLines: 4, decoration: InputDecoration(labelText: tr('Rapport : travaux réalisés'))),
               if (row['kind'] == 'corrective')
-                DropdownButtonFormField<String>(
+                YDropdown<String>(
                   initialValue: cause,
                   decoration: InputDecoration(labelText: tr('Cause de la panne')),
                   items: [for (final e in causes.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],

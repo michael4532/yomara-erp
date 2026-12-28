@@ -18,6 +18,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 const itStatuses = {
   'requested': 'Demandée',
   'planned': 'Planifiée',
@@ -1142,7 +1143,7 @@ class _InterventionFormState extends State<_InterventionForm> {
     return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
       Field(
         label: tr('Client'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           initialValue: partners.any((p) => p['id'] == _partner) ? _partner : null,
           isExpanded: true,
           items: [const DropdownMenuItem<String?>(value: null, child: Text('—')), for (final p in partners) DropdownMenuItem<String?>(value: '${p['id']}', child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))],
@@ -1159,7 +1160,7 @@ class _InterventionFormState extends State<_InterventionForm> {
         Expanded(
           child: Field(
             label: tr('Type'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: _type,
               items: [for (final t in itTypes.entries) DropdownMenuItem(value: t.key, child: Text(tr(t.value)))],
               onChanged: (v) => setState(() => _type = v ?? _type),
@@ -1170,7 +1171,7 @@ class _InterventionFormState extends State<_InterventionForm> {
         Expanded(
           child: Field(
             label: tr('Priorité'),
-            child: DropdownButtonFormField<int>(
+            child: YDropdown<int>(
               initialValue: _priority,
               items: [for (var k = 0; k < 4; k++) DropdownMenuItem(value: k, child: Text(tr(itPriorities[k])))],
               onChanged: (v) => setState(() => _priority = v ?? 1),
@@ -1183,7 +1184,7 @@ class _InterventionFormState extends State<_InterventionForm> {
           Expanded(
             child: Field(
               label: tr('Équipement'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: equipments.any((e) => e['id'] == _equipment) ? _equipment : null,
                 isExpanded: true,
                 items: [const DropdownMenuItem<String?>(value: null, child: Text('—')), for (final e in equipments) DropdownMenuItem<String?>(value: '${e['id']}', child: Text(tr('${e['name']}'), overflow: TextOverflow.ellipsis))],
@@ -1199,7 +1200,7 @@ class _InterventionFormState extends State<_InterventionForm> {
           Expanded(
             child: Field(
               label: tr('Contrat'),
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 key: ValueKey('ctr-$_contract'),
                 initialValue: contracts.any((k) => k['id'] == _contract) ? _contract : null,
                 isExpanded: true,
@@ -1241,7 +1242,7 @@ class _InterventionFormState extends State<_InterventionForm> {
       ]),
       Field(
         label: tr('Technicien'),
-        child: DropdownButtonFormField<int?>(
+        child: YDropdown<int?>(
           initialValue: widget.techs.any((u) => u['id'] == _tech) ? _tech : null,
           isExpanded: true,
           items: [DropdownMenuItem<int?>(value: null, child: Text(tr('À attribuer'))), for (final u in widget.techs) DropdownMenuItem<int?>(value: u['id'] as int, child: Text(tr('${u['name']}')))],
@@ -1462,7 +1463,7 @@ Future<void> editEquipment(BuildContext context, [Map<String, dynamic>? e]) asyn
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: partners.any((p) => p['id'] == partner) ? partner : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Client')),
@@ -1482,14 +1483,14 @@ Future<void> editEquipment(BuildContext context, [Map<String, dynamic>? e]) asyn
             TextField(controller: f['serial_number'], decoration: InputDecoration(labelText: tr('N° de série'))),
             TextField(controller: f['location'], decoration: InputDecoration(labelText: tr('Emplacement (site, étage, pièce)'))),
             if (contracts.isNotEmpty)
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: contracts.any((k) => k['id'] == contract) ? contract : null,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Contrat de maintenance')),
                 items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Hors contrat'))), for (final k in contracts) DropdownMenuItem<String?>(value: '${k['id']}', child: Text(tr('${k['number'] ?? ''} ${k['name']}')))],
                 onChanged: (v) => set(() => contract = v),
               ),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: status,
               decoration: InputDecoration(labelText: tr('État')),
               items: [for (final x in equipmentStatuses.entries) DropdownMenuItem(value: x.key, child: Text(tr(x.value)))],
@@ -1678,7 +1679,7 @@ Future<void> editContract(BuildContext context, [Map<String, dynamic>? k]) async
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String?>(
+            YDropdown<String?>(
               initialValue: partners.any((p) => p['id'] == partner) ? partner : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Client')),
@@ -1694,7 +1695,7 @@ Future<void> editContract(BuildContext context, [Map<String, dynamic>? k]) async
             ]),
             Row(children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: freq,
                   decoration: InputDecoration(labelText: tr('Visites préventives')),
                   items: [for (final x in contractFrequencies.entries) DropdownMenuItem(value: x.key, child: Text(tr(x.value)))],
@@ -1704,7 +1705,7 @@ Future<void> editContract(BuildContext context, [Map<String, dynamic>? k]) async
               const SizedBox(width: 8),
               SizedBox(width: 130, child: TextField(controller: minutes, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Durée visite (min)')))),
             ]),
-            DropdownButtonFormField<int?>(
+            YDropdown<int?>(
               initialValue: techs.any((u) => u['id'] == tech) ? tech : null,
               isExpanded: true,
               decoration: InputDecoration(labelText: tr('Technicien attitré')),
@@ -1716,7 +1717,7 @@ Future<void> editContract(BuildContext context, [Map<String, dynamic>? k]) async
               Expanded(child: TextField(controller: price, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Forfait par période')))),
               const SizedBox(width: 8),
               Expanded(
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: billing,
                   decoration: InputDecoration(labelText: tr('Facturation')),
                   items: [for (final x in contractBillings.entries) DropdownMenuItem(value: x.key, child: Text(tr(x.value)))],
@@ -1726,7 +1727,7 @@ Future<void> editContract(BuildContext context, [Map<String, dynamic>? k]) async
             ]),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Main-d\'œuvre incluse')), value: labor, onChanged: (v) => set(() => labor = v)),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Pièces incluses')), value: parts, onChanged: (v) => set(() => parts = v)),
-            DropdownButtonFormField<String>(
+            YDropdown<String>(
               initialValue: status,
               decoration: InputDecoration(labelText: tr('État')),
               items: [DropdownMenuItem(value: 'active', child: Text(tr('Actif'))), DropdownMenuItem(value: 'suspended', child: Text(tr('Suspendu'))), DropdownMenuItem(value: 'ended', child: Text(tr('Terminé')))],

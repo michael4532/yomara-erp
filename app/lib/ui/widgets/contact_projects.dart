@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../screens/project_sales_screen.dart';
 import 'common.dart';
 import 'my_profile.dart';
+import 'y_dropdown.dart';
 
 /// Projets de contacts (SELAB Livestock Show, SELAB Fisheries, Parlons Élevage…) : chaque contact est rangé dans un ou
 /// plusieurs projets, pour filtrer et ne pas mélanger les contacts des uns et des autres.
@@ -659,7 +660,7 @@ class _TeamDialogState extends State<_TeamDialog> {
           Expanded(child: Text(tr('${m['name'] ?? 'Membre'}${isOwner ? ' (créateur)' : ''}'), style: const TextStyle(fontWeight: FontWeight.w700))),
           SizedBox(
             width: 210,
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: role,
               isDense: true,
               items: [for (final e in projectRoles.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],

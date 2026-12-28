@@ -13,6 +13,7 @@ import 'admin_common.dart';
 import 'company_transfer.dart';
 import 'admin_store_demo.dart';
 import '../../../i18n/i18n.dart';
+import '../../widgets/y_dropdown.dart';
 
 const companyStatus = {'active': 'Active', 'trial': 'Essai', 'suspended': 'Suspendue'};
 
@@ -162,7 +163,7 @@ class _AdminCompaniesScreenState extends State<AdminCompaniesScreen> {
             Expanded(
               child: Field(
                 label: tr('Formule'),
-                child: DropdownButtonFormField<int?>(
+                child: YDropdown<int?>(
                   initialValue: planId,
                   items: [
                     DropdownMenuItem(value: null, child: Text(tr('Aucune'))),
@@ -176,7 +177,7 @@ class _AdminCompaniesScreenState extends State<AdminCompaniesScreen> {
             Expanded(
               child: Field(
                 label: tr('Statut'),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: status,
                   items: [for (final e in companyStatus.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                   onChanged: (v) => setS(() => status = v!),
@@ -331,7 +332,7 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
                         width: 200,
                         child: Field(
                           label: tr('Statut'),
-                          child: DropdownButtonFormField<String>(
+                          child: YDropdown<String>(
                             initialValue: c['status'],
                             items: [for (final e in companyStatus.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                             onChanged: (v) async {
@@ -349,7 +350,7 @@ class _CompanyDetailScreenState extends State<CompanyDetailScreen> {
                         width: 220,
                         child: Field(
                           label: tr('Formule'),
-                          child: DropdownButtonFormField<int?>(
+                          child: YDropdown<int?>(
                             initialValue: c['plan_id'] as int?,
                             items: [
                               DropdownMenuItem(value: null, child: Text(tr('Aucune'))),
@@ -583,7 +584,7 @@ class _GrantDialogState extends State<_GrantDialog> {
               ]),
             ),
           ] else
-            DropdownButtonFormField<int>(
+            YDropdown<int>(
               initialValue: _plan,
               decoration: InputDecoration(labelText: tr('Formule')),
               items: [for (final p in widget.plans) DropdownMenuItem(value: p['id'] as int, child: Text('${p['name']}'))],
@@ -1015,7 +1016,7 @@ class _ModulesManagerState extends State<_ModulesManager> {
           padding: const EdgeInsets.only(bottom: 8),
           child: SizedBox(
             width: narrow ? 140 : 220,
-            child: DropdownButtonFormField<String?>(
+            child: YDropdown<String?>(
               isDense: true,
               isExpanded: true,
               initialValue: _cat,

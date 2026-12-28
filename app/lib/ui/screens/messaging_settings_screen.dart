@@ -10,6 +10,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 const channelLabels = {'email': 'E-mail', 'sms': 'SMS', 'whatsapp': 'WhatsApp'};
 const channelIcons = {'email': Icons.mail_outline, 'sms': Icons.sms_outlined, 'whatsapp': Icons.chat_outlined};
 
@@ -238,7 +239,7 @@ Future<void> sendMessageDialog(
             ),
             const SizedBox(height: 12),
             if (channel == 'email' && mailboxes.isNotEmpty)
-              DropdownButtonFormField<int?>(
+              YDropdown<int?>(
                 initialValue: fromAccount,
                 decoration: InputDecoration(labelText: tr('Envoyer depuis'), prefixIcon: Icon(Icons.alternate_email, size: 18)),
                 items: [

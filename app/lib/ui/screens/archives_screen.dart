@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/pdf_viewer.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const _finalActions = {'destroy': 'Élimination', 'keep': 'Conservation définitive', 'review': 'Tri (à examiner)'};
 const _levels = {'public': 'Public', 'internal': 'Interne', 'confidential': 'Confidentiel', 'secret': 'Secret'};
@@ -134,7 +135,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> with SingleTickerProvid
         return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
           Field(
             label: tr('Série du plan de classement'),
-            child: DropdownButtonFormField<int?>(
+            child: YDropdown<int?>(
               initialValue: series,
               isExpanded: true,
               items: [
@@ -151,7 +152,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> with SingleTickerProvid
             Expanded(
               child: Field(
                 label: tr('Confidentialité'),
-                child: DropdownButtonFormField<String?>(
+                child: YDropdown<String?>(
                   initialValue: level,
                   items: [DropdownMenuItem(value: null, child: Text(tr('Celle de la série'))), for (final e in _levels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
                   onChanged: (v) => setD(() => level = v),
@@ -351,7 +352,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> with SingleTickerProvid
             ),
             SizedBox(
               width: 260,
-              child: DropdownButtonFormField<int?>(
+              child: YDropdown<int?>(
                 initialValue: _seriesFilter,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Série'), isDense: true),
@@ -364,7 +365,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> with SingleTickerProvid
             ),
             SizedBox(
               width: 200,
-              child: DropdownButtonFormField<String?>(
+              child: YDropdown<String?>(
                 initialValue: _status,
                 decoration: InputDecoration(labelText: tr('État'), isDense: true),
                 items: [DropdownMenuItem(value: null, child: Text(tr('Conservées'))), for (final e in _statuses.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -442,7 +443,7 @@ class _ArchivesScreenState extends State<ArchivesScreen> with SingleTickerProvid
           ]),
           Field(
             label: tr('Série parente'),
-            child: DropdownButtonFormField<int?>(
+            child: YDropdown<int?>(
               initialValue: parent,
               isExpanded: true,
               items: [DropdownMenuItem(value: null, child: Text(tr('Aucune (série principale)'))), for (final p in _series.where((p) => p['id'] != s?['id'])) DropdownMenuItem(value: p['id'] as int, child: Text(tr('${p['code']} ${p['name']}')))],
@@ -455,13 +456,13 @@ class _ArchivesScreenState extends State<ArchivesScreen> with SingleTickerProvid
             Expanded(
               child: Field(
                 label: tr('Sort final'),
-                child: DropdownButtonFormField<String>(initialValue: action, items: [for (final e in _finalActions.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => setD(() => action = v ?? action)),
+                child: YDropdown<String>(initialValue: action, items: [for (final e in _finalActions.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => setD(() => action = v ?? action)),
               ),
             ),
           ]),
           Field(
             label: tr('Confidentialité par défaut'),
-            child: DropdownButtonFormField<String>(initialValue: level, items: [for (final e in _levels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => setD(() => level = v ?? level)),
+            child: YDropdown<String>(initialValue: level, items: [for (final e in _levels.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))], onChanged: (v) => setD(() => level = v ?? level)),
           ),
           Field(label: tr('Description'), child: TextField(controller: desc, maxLines: 2)),
           Text(tr('Archivage automatique à la validation'), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -723,7 +724,7 @@ class _RecordSheetState extends State<_RecordSheet> {
           width: 360,
           child: Column(children: [
             if (widget.manage && !disposed)
-              DropdownButtonFormField<int?>(
+              YDropdown<int?>(
                 initialValue: x['series_id'] as int?,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Série (reclasser)')),

@@ -14,6 +14,7 @@ import '../widgets/pdf_viewer.dart';
 import '../widgets/how_it_works.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 const _sectionIcons = {
   'ventes': Icons.receipt_long_outlined, 'commercial': Icons.storefront_outlined, 'crm': Icons.handshake_outlined, 'contenus': Icons.campaign_outlined, 'juridique': Icons.gavel_outlined,
@@ -225,7 +226,7 @@ class _ReportViewState extends State<ReportView> {
           content: SizedBox(
             width: 440,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<int>(
+              YDropdown<int>(
                 initialValue: users.any((u) => u['id'] == to) ? to : null,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Mon supérieur *')),

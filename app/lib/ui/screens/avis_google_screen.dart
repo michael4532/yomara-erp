@@ -19,6 +19,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 const _gBlue = Color(0xFF1A73E8);
 const _gStar = Color(0xFFFBBC04);
 
@@ -780,7 +781,7 @@ class _PostsTabState extends State<_PostsTab> {
                   icon: const Icon(Icons.event),
                   label: Text(tr(end == null ? 'Date de fin' : 'Jusqu\'au ${DateFormat('d MMM y', 'fr_FR').format(end!)}')),
                 ),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: cta,
                 decoration: InputDecoration(labelText: tr('Bouton')),
                 items: [
@@ -1109,7 +1110,7 @@ class _AvisSettingsState extends State<_AvisSettings> {
                         style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
                   ]),
                   ListView(padding: const EdgeInsets.only(top: 12), children: [
-                    DropdownButtonFormField<int>(
+                    YDropdown<int>(
                       initialValue: (al['max_rating'] as num?)?.toInt() ?? 2,
                       decoration: InputDecoration(labelText: tr('M\'alerter pour les avis jusqu\'à')),
                       items: [DropdownMenuItem(value: 1, child: Text(tr('1 étoile'))), DropdownMenuItem(value: 2, child: Text(tr('2 étoiles'))), DropdownMenuItem(value: 3, child: Text(tr('3 étoiles')))],

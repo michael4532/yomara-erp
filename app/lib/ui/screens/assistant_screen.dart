@@ -11,6 +11,7 @@ import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
 import '../widgets/password_field.dart';
+import '../widgets/y_dropdown.dart';
 /// Assistant IA : questions sur les données de la société (dans la limite des droits de l'utilisateur) et rédaction de messages.
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key});
@@ -101,7 +102,7 @@ class _AssistantScreenState extends State<AssistantScreen> with SingleTickerProv
           const SizedBox(height: 10),
           Field(
             label: tr('Fournisseur'),
-            child: DropdownButtonFormField<String>(
+            child: YDropdown<String>(
               initialValue: provider,
               items: [
                 DropdownMenuItem(value: 'anthropic', child: Text(tr('Anthropic (Claude)'))),
@@ -420,7 +421,7 @@ class _DraftState extends State<_Draft> {
               width: 300,
               child: Field(
                 label: tr('Texte à rédiger'),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _kind,
                   items: [for (final e in widget.kinds.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
                   onChanged: (v) => setState(() => _kind = v ?? _kind),
@@ -431,7 +432,7 @@ class _DraftState extends State<_Draft> {
               width: 170,
               child: Field(
                 label: tr('Ton'),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _tone,
                   items: [
                     DropdownMenuItem(value: 'cordial', child: Text(tr('Cordial'))),
@@ -447,7 +448,7 @@ class _DraftState extends State<_Draft> {
               width: 170,
               child: Field(
                 label: tr('Canal'),
-                child: DropdownButtonFormField<String>(
+                child: YDropdown<String>(
                   initialValue: _channel,
                   items: [DropdownMenuItem(value: 'email', child: Text(tr('E-mail'))), DropdownMenuItem(value: 'whatsapp', child: Text(tr('WhatsApp'))), DropdownMenuItem(value: 'sms', child: Text(tr('SMS')))],
                   onChanged: (v) => setState(() => _channel = v ?? _channel),

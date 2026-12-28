@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
+import '../widgets/y_dropdown.dart';
 
 /// Banque & trésorerie → Mobile Money : SMS de confirmation reçus, rapprochés automatiquement des factures.
 class MomoTab extends StatefulWidget {
@@ -114,7 +115,7 @@ class _MomoTabState extends State<MomoTab> {
           if (accounts.length > 1)
             Field(
               label: tr('Compte'),
-              child: DropdownButtonFormField<String>(initialValue: account, items: [for (final a in accounts) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))], onChanged: (v) => account = v ?? account),
+              child: YDropdown<String>(initialValue: account, items: [for (final a in accounts) DropdownMenuItem(value: '${a['id']}', child: Text(tr('${a['name']}')))], onChanged: (v) => account = v ?? account),
             ),
           TextField(
             controller: text,

@@ -16,6 +16,7 @@ import 'sites_shop.dart' show shopStatusColor;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 const _channelIcons = {
   'site': Icons.language,
@@ -498,7 +499,7 @@ class _OrdersState extends State<_Orders> {
                   subtitle: Text(tr(o['payment_status'] == 'paid' ? 'Commande payée : rien à encaisser.' : 'Le livreur encaisse ${money(toDouble(o['to_collect']), c.read<Session>().currency)} à la livraison.')),
                 ),
                 if (delivery) ...[
-                  DropdownButtonFormField<int?>(
+                  YDropdown<int?>(
                     initialValue: driver,
                     decoration: InputDecoration(labelText: tr('Livreur')),
                     items: [DropdownMenuItem(value: null, child: Text(tr('À attribuer plus tard'))), for (final d in drivers) DropdownMenuItem(value: d['id'] as int, child: Text(tr('${d['name']}')))],
@@ -556,7 +557,7 @@ class _OrdersState extends State<_Orders> {
           content: SizedBox(
             width: 400,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: method,
                 decoration: InputDecoration(labelText: tr('Moyen de paiement')),
                 items: [for (final e in methods.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -602,7 +603,7 @@ class _OrdersState extends State<_Orders> {
                   title: Text(tr('${money(toDouble(o['to_collect']), c.read<Session>().currency)} encaissés')),
                 ),
                 if (collected)
-                  DropdownButtonFormField<String>(
+                  YDropdown<String>(
                     initialValue: method,
                     decoration: InputDecoration(labelText: tr('Moyen de paiement')),
                     items: [for (final e in methods.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -765,7 +766,7 @@ class _NewOrderDialogState extends State<_NewOrderDialog> {
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: _delivery,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Livraison')),
@@ -778,7 +779,7 @@ class _NewOrderDialogState extends State<_NewOrderDialog> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: DropdownButtonFormField<String>(
+              child: YDropdown<String>(
                 initialValue: payments.containsKey(_payment) ? _payment : null,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Paiement')),

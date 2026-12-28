@@ -9,6 +9,7 @@ import '../widgets/filter_bar.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 import '../widgets/pdf_viewer.dart';
+import '../widgets/y_dropdown.dart';
 
 Color _statusColor(String s) => switch (s) {
       'study' => YColors.blue,
@@ -588,7 +589,7 @@ class _ItemsState extends State<_Items> {
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: units.containsKey(unit) ? unit : 'u',
                     decoration: InputDecoration(labelText: tr('Unité')),
                     items: [for (final e in units.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],
@@ -923,7 +924,7 @@ class _Journal extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
+                  child: YDropdown<String>(
                     initialValue: w,
                     decoration: InputDecoration(labelText: tr('Météo')),
                     items: [for (final e in weather.entries) DropdownMenuItem(value: e.key, child: Text(tr('${e.value}')))],

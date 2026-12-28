@@ -16,6 +16,7 @@ import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
 import 'package:yomara_erp/core/safe_launch.dart';
+import '../widgets/y_dropdown.dart';
 const rdvStatuses = {'pending': 'À confirmer', 'confirmed': 'Confirmé', 'done': 'Honoré', 'no_show': 'Absent', 'cancelled': 'Annulé'};
 const rdvColors = {'pending': YColors.warning, 'confirmed': YColors.blue, 'done': YColors.success, 'no_show': YColors.danger, 'cancelled': YColors.muted};
 const rdvLocations = {'onsite': 'Sur place', 'home': 'À domicile', 'online': 'En visio'};
@@ -607,7 +608,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
       Field(
         label: tr('Prestation'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           initialValue: services.any((x) => x['id'] == _service) ? _service : null,
           isExpanded: true,
           items: [for (final x in services) DropdownMenuItem<String?>(value: '${x['id']}', child: Text(tr('${x['name']} · ${_dur(((x['duration_minutes'] as num?) ?? 30).toInt())}'), overflow: TextOverflow.ellipsis))],
@@ -623,7 +624,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       ),
       Field(
         label: tr('Avec'),
-        child: DropdownButtonFormField<String?>(
+        child: YDropdown<String?>(
           key: ValueKey('st-$_service'),
           initialValue: staff.any((x) => x['id'] == _staff) ? _staff : null,
           isExpanded: true,
@@ -956,7 +957,7 @@ class _ServicesTabState extends State<_ServicesTab> {
                 const SizedBox(width: 8),
                 Expanded(child: TextField(controller: price, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Prix TTC')))),
               ]),
-              DropdownButtonFormField<String>(
+              YDropdown<String>(
                 initialValue: location,
                 decoration: InputDecoration(labelText: tr('Lieu')),
                 items: [for (final e in rdvLocations.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value)))],
@@ -1130,7 +1131,7 @@ class _StaffTab extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(child: TextField(controller: title, decoration: InputDecoration(labelText: tr('Fonction (facultatif)')))),
               ]),
-              DropdownButtonFormField<int?>(
+              YDropdown<int?>(
                 initialValue: users.any((u) => u['id'] == user) ? user : null,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Utilisateur lié (voit et gère son agenda)')),
@@ -1227,7 +1228,7 @@ class _StaffTab extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: reason, decoration: InputDecoration(labelText: tr('Motif (ex. Fête nationale, congé)'))),
-              DropdownButtonFormField<String?>(
+              YDropdown<String?>(
                 initialValue: staff,
                 decoration: InputDecoration(labelText: tr('Concerne')),
                 items: [DropdownMenuItem<String?>(value: null, child: Text(tr('Tout l\'établissement'))), for (final st in LocalDb.all('rdv_staff')) DropdownMenuItem<String?>(value: '${st['id']}', child: Text(tr('${st['name']}')))],
