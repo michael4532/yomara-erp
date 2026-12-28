@@ -452,14 +452,18 @@ class MarketingController extends Controller
             }
         }
 
+        $acc = $this->campaigns->senderAccount($c);
+
         return $c->toArray() + ['status_label' => Campaign::STATUSES[$c->status], 'recipients_estimate' => in_array($c->status, ['draft', 'scheduled'], true) ? $this->campaigns->recipients($c)->count() : null,
+            'sender_email' => $acc?->email, 'sender_hourly' => $acc ? $this->campaigns->hourlyCap(app('tenant')) : null,
             'failures' => $failed, 'links' => $links, 'variants' => $variants, 'opens_timeline' => $timeline];
     }
 
     public function storeCampaign(Request $r)
     {
         $d = $this->content($r, ['name' => 'required|string|max:190', 'kind' => ['nullable', Rule::in(array_keys(Campaign::KINDS))], 'template_id' => 'nullable|integer', 'layout' => 'nullable|string|max:40',
-            'copy_of' => 'nullable|integer', 'list_ids' => 'nullable|array', 'segment_ids' => 'nullable|array'] + $this->contentRules() + ['wa_template' => 'nullable|string|max:120', 'wa_language' => 'nullable|string|max:12', 'wa_params' => 'nullable|array|max:10', 'wa_params.*' => 'nullable|string|max:300']);
+            'copy_of' => 'nullable|integer', 'list_ids' => 'nullable|array', 'segment_ids' => 'nullable|array'] + $this->contentRules() + ['wa_template' => 'nullable|string|max:120', 'wa_language' => 'nullable|string|max:12', 'wa_params' => 'nullable|array|max:10', 'wa_params.*' => 'nullable|string|max:300', 'sender_account_id' => 'nullable|integer']);
+        $this->checkSender($r, $d);
         if (! empty($d['template_id']) && ($t = Template::find($d['template_id']))) {
             $d += ['channel' => $t->channel, 'subject' => $t->subject, 'preheader' => $t->preheader, 'blocks' => $t->blocks, 'html' => $t->html, 'text' => $t->text, 'style' => $t->style];
         } elseif (! empty($d['layout']) && ($l = EmailLayouts::find($d['layout']))) {
@@ -480,10 +484,45 @@ class MarketingController extends Controller
         }
         $d = $this->content($r, ['kind' => ['nullable', Rule::in(array_keys(Campaign::KINDS))], 'list_ids' => 'nullable|array', 'list_ids.*' => 'integer', 'segment_ids' => 'nullable|array', 'segment_ids.*' => 'integer',
             'ab' => 'nullable|array', 'ab.enabled' => 'nullable|boolean', 'ab.subject_b' => 'nullable|string|max:190', 'ab.percent' => 'nullable|integer|min:5|max:50',
-            'ab.wait_hours' => 'nullable|integer|min:1|max:72', 'ab.metric' => 'nullable|in:open,click'] + $this->contentRules() + ['wa_template' => 'nullable|string|max:120', 'wa_language' => 'nullable|string|max:12', 'wa_params' => 'nullable|array|max:10', 'wa_params.*' => 'nullable|string|max:300']);
+            'ab.wait_hours' => 'nullable|integer|min:1|max:72', 'ab.metric' => 'nullable|in:open,click'] + $this->contentRules() + ['wa_template' => 'nullable|string|max:120', 'wa_language' => 'nullable|string|max:12', 'wa_params' => 'nullable|array|max:10', 'wa_params.*' => 'nullable|string|max:300', 'sender_account_id' => 'nullable|integer']);
+        if (array_key_exists('sender_account_id', $d) && (int) ($d['sender_account_id'] ?? 0) !== (int) $c->sender_account_id) {
+            $this->checkSender($r, $d);
+        }
         $c->update($d);
 
         return $this->campaign($id);
+    }
+
+    /** Boîte d'envoi d'une campagne : une boîte YoMail de la personne (la sienne ou une boîte partagée avec elle). */
+    protected function checkSender(Request $r, array $d): void
+    {
+        if (empty($d['sender_account_id'])) {
+            return;
+        }
+        $acc = \App\Modules\Mailbox\Models\Account::forUser($r->user()->id)->whereKey($d['sender_account_id'])->first();
+        abort_unless($acc, 422, 'Cette boîte mail ne vous est pas attribuée : choisissez l\'une de vos boîtes YoMail ou l\'adresse par défaut.');
+        abort_if($acc->provider === 'microsoft', 422, 'Les boîtes Microsoft 365 ne peuvent pas encore envoyer de campagnes : choisissez l\'adresse par défaut.');
+    }
+
+    /** Adresses d'envoi possibles pour les campagnes e-mail : l'adresse par défaut de la société et les boîtes YoMail de la personne. */
+    public function senders(Request $r)
+    {
+        $company = app('tenant');
+        $default = null;
+        try {
+            $row = app(MessagingService::class)->usable($company, 'email');
+            if ($row) {
+                $cfg = (array) (\App\Models\MessagingChannel::withoutGlobalScopes()->where(['company_id' => $company->id, 'channel' => 'email'])->first()?->settings ?? []);
+                $default = $row === 'platform' ? ['label' => 'Serveur d\'e-mail de l\'ERP', 'email' => $cfg['reply_to'] ?? $company->email] : ['label' => $cfg['from_name'] ?? $company->name, 'email' => $cfg['from_email'] ?? null];
+            }
+        } catch (\Throwable) {
+        }
+        $accounts = class_exists(\App\Modules\Mailbox\Models\Account::class) && \Illuminate\Support\Facades\Schema::hasTable('mb_accounts')
+            ? \App\Modules\Mailbox\Models\Account::forUser($r->user()->id)->where('provider', '!=', 'microsoft')->orderBy('email')->get(['id', 'email', 'display_name', 'user_id'])
+                ->map(fn ($a) => ['id' => $a->id, 'email' => $a->email, 'name' => $a->display_name, 'shared' => $a->user_id === null])->values()
+            : [];
+
+        return ['default' => $default, 'accounts' => $accounts, 'hourly' => app(CampaignService::class)->hourlyCap($company)];
     }
 
     public function duplicate(int $id)

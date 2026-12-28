@@ -137,3 +137,84 @@ EvStats evStats(Map<String, dynamic> event) {
   }
   return (0, 0);
 }
+
+// ---------------------------------------------------------------- Objectifs de vente
+
+const evPackageKinds = {'sponsor': 'Sponsors', 'partner': 'Partenaires', 'option': 'Options et services'};
+
+/// Une ligne d'objectif : stands, sponsors, partenaires ou options d'un ou plusieurs événements.
+class EvGoalLine {
+  EvGoalLine(this.kind, this.label);
+  final String kind, label;
+
+  /// Places visées (null : au moins une offre en quantité illimitée).
+  int? target = 0;
+  int sold = 0;
+
+  /// Chiffre d'affaires attendu si tout est vendu (HT, prix catalogue).
+  double expected = 0;
+
+  /// Chiffre d'affaires déjà réservé (options et confirmées, prix catalogue).
+  double soldAmount = 0;
+  int? get remaining => target == null ? null : (target! - sold).clamp(0, 1 << 30);
+}
+
+class EvGoals {
+  EvGoals(this.lines, this.confirmed, this.options);
+  final List<EvGoalLine> lines;
+
+  /// Réservations confirmées et en option (HT, remises déduites).
+  final double confirmed, options;
+  double get expected => lines.fold(0, (s, l) => s + l.expected);
+  double get sold => lines.fold(0, (s, l) => s + l.soldAmount);
+  double get remaining => (expected - sold).clamp(0, double.infinity);
+  double get progress => expected <= 0 ? 0 : (sold / expected).clamp(0, 1);
+  bool get isEmpty => lines.every((l) => l.target == 0 && l.sold == 0);
+}
+
+/// Objectifs de vente d'un ou plusieurs événements : places visées et vendues, chiffre d'affaires attendu.
+/// Les places visées sont les emplacements vendables du plan et la quantité de chaque offre (Sponsors & options).
+EvGoals evGoals(Iterable<Map<String, dynamic>> events) {
+  final stands = EvGoalLine('stand', 'Stands');
+  final byKind = {for (final k in evPackageKinds.keys) k: EvGoalLine(k, evPackageKinds[k]!)};
+  var confirmed = 0.0, options = 0.0;
+  for (final e in events) {
+    final id = '${e['id']}';
+    final occ = evOccupancy(id);
+    for (final s in evSpaces(id)) {
+      if (s['blocked'] == true) continue;
+      stands.target = stands.target! + 1;
+      stands.expected += _d(s['price']);
+      if (occ.containsKey('${s['id']}')) {
+        stands.sold++;
+        stands.soldAmount += _d(s['price']);
+      }
+    }
+    for (final p in evPackages(id)) {
+      if (p['active'] == false) continue;
+      final line = byKind['${p['kind']}'] ?? byKind['option']!;
+      final sold = evPackageSold(p);
+      final price = _d(p['price']);
+      final qty = p['quantity'] == null ? null : _d(p['quantity']).toInt();
+      line.sold += sold;
+      line.soldAmount += sold * price;
+      if (qty == null) {
+        line.target = null;
+        line.expected += sold * price; // illimité : on ne compte que ce qui est vendu
+      } else {
+        if (line.target != null) line.target = line.target! + qty;
+        line.expected += qty * price;
+      }
+    }
+    for (final b in evBookings(id)) {
+      if (b['status'] == 'confirmed') confirmed += evAmounts(b, e).totalHt;
+      if (b['status'] == 'option') options += evAmounts(b, e).totalHt;
+    }
+  }
+  return EvGoals([stands, ...byKind.values].where((l) => l.target != 0 || l.sold > 0).toList(), confirmed, options);
+}
+
+/// Événements rattachés à un projet de contacts.
+List<Map<String, dynamic>> evEventsOfProject(String projectId) => LocalDb.hasEntity('ev_events')
+    ? LocalDb.all('ev_events').where((e) => '${e['ct_project_id'] ?? ''}' == projectId && e['status'] != 'cancelled').toList()
+    : [];

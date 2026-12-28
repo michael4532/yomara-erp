@@ -57,6 +57,9 @@ class EvenementsHebergementTest extends TestCase
         $scene = $this->ok($push('ev_spaces', ['event_id' => $ev, 'code' => 'SCENE', 'x' => 10, 'y' => 6, 'w' => 6, 'h' => 3, 'blocked' => true]))['id'];
         $gold = $this->ok($push('ev_packages', ['event_id' => $ev, 'kind' => 'sponsor', 'name' => 'Sponsor Or', 'price' => 2000000, 'quantity' => 1, 'benefits' => ['Logo sur l\'affiche', ' ', '4 badges']]));
         $this->assertSame(['Logo sur l\'affiche', '4 badges'], $gold['benefits']);
+        // Places de partenaires visées (objectif de la cheffe de projet) ; un type inconnu est refusé
+        $this->assertSame('partner', $this->ok($push('ev_packages', ['event_id' => $ev, 'kind' => 'partner', 'name' => 'Partenaire média', 'price' => 500000, 'quantity' => 5]))['kind']);
+        $this->assertNotSame('applied', $push('ev_packages', ['event_id' => $ev, 'kind' => 'mecene', 'name' => 'X', 'price' => 1])['status']);
         $elec = $this->ok($push('ev_packages', ['event_id' => $ev, 'name' => 'Électricité 3 kW', 'price' => 50000]))['id'];
 
         $tantie = $client('Laiterie du Nord');

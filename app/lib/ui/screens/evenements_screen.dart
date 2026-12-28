@@ -11,6 +11,7 @@ import '../../core/local_db.dart';
 import '../../core/sync_engine.dart';
 import '../../state/session.dart';
 import '../theme.dart';
+import '../widgets/event_goals.dart';
 import '../widgets/contact_projects.dart';
 import '../widgets/common.dart';
 import '../widgets/filter_bar.dart';
@@ -712,7 +713,7 @@ class _PackagesTabState extends State<_PackagesTab> {
             .where((p) => _f['active'] == null || (p['active'] != false) == (_f['active'] == 'yes'))
             .where((p) => _f['online'] == null || (p['online'] != false) == (_f['online'] == 'yes'))
             .toList();
-        bool kindOf(Map<String, dynamic> p, String k) => k.isEmpty || (k == 'sponsor' ? p['kind'] == 'sponsor' : p['kind'] != 'sponsor');
+        bool kindOf(Map<String, dynamic> p, String k) => k.isEmpty || (k == 'option' ? !{'sponsor', 'partner'}.contains(p['kind']) : p['kind'] == k);
         final pkgs = base.where((p) => kindOf(p, _status)).toList();
         return ListView(padding: const EdgeInsets.all(16), children: [
           FilterBar(
@@ -721,10 +722,10 @@ class _PackagesTabState extends State<_PackagesTab> {
             onSearch: (v) => setState(() => _q = v),
             search: _q,
             searchHint: 'Nom de l\'offre, avantage…',
-            statuses: const {'': 'Toutes', 'sponsor': 'Packs sponsors', 'option': 'Options'},
+            statuses: const {'': 'Toutes', 'sponsor': 'Packs sponsors', 'partner': 'Partenariats', 'option': 'Options'},
             status: _status,
             onStatus: (v) => setState(() => _status = v),
-            statusCounts: {for (final k in ['', 'sponsor', 'option']) k: base.where((p) => kindOf(p, k)).length},
+            statusCounts: {for (final k in ['', 'sponsor', 'partner', 'option']) k: base.where((p) => kindOf(p, k)).length},
             filters: const [
               FilterSpec('active', 'État', {'yes': 'Active', 'no': 'Désactivée'}, icon: Icons.toggle_on_outlined),
               FilterSpec('online', 'En ligne', {'yes': 'Proposée en ligne', 'no': 'Non proposée en ligne'}, icon: Icons.public),
@@ -736,7 +737,7 @@ class _PackagesTabState extends State<_PackagesTab> {
             onReset: () => setState(() => (_rk++, _q = '', _status = '', _f = {})),
           ),
           Row(children: [
-            Expanded(child: Text(tr('Packs sponsors et options vendus avec ou sans stand (électricité, mobilier, badges, page du catalogue…).'), style: TextStyle(color: Theme.of(context).hintColor))),
+            Expanded(child: Text(tr('Packs sponsors, partenariats et options vendus avec ou sans stand. La quantité est le nombre de places visées : elle donne le chiffre d\'affaires attendu et les places restantes (onglet Bilan).'), style: TextStyle(color: Theme.of(context).hintColor))),
             if (_canManageEvent(session, event)) FilledButton.icon(onPressed: () => editPackage(context, event), icon: const Icon(Icons.add), label: Text(tr('Offre'))),
           ]),
           const SizedBox(height: 12),
@@ -746,8 +747,8 @@ class _PackagesTabState extends State<_PackagesTab> {
               child: ListTile(
                 onTap: _canManageEvent(session, event) ? () => editPackage(context, event, p) : null,
                 leading: CircleAvatar(
-                  backgroundColor: (p['kind'] == 'sponsor' ? YColors.yellow : YColors.blue).withValues(alpha: .18),
-                  child: Icon(p['kind'] == 'sponsor' ? Icons.workspace_premium : Icons.add_task, color: p['kind'] == 'sponsor' ? const Color(0xFF9A6B00) : YColors.blue),
+                  backgroundColor: _pkgColor(p).withValues(alpha: .16),
+                  child: Icon(_pkgIcon(p), color: _pkgColor(p)),
                 ),
                 title: Text(tr('${p['name']}'), style: TextStyle(fontWeight: FontWeight.w700, color: p['active'] == false ? Colors.grey : null)),
                 subtitle: Text(tr([
@@ -795,6 +796,8 @@ class _StatsTabState extends State<_StatsTab> {
     final r = _remote;
     Widget kpi(String label, String value, IconData icon, Color color) => KpiBox(width: 230, child: StatTile(label: label, value: value, icon: icon, color: color));
     return ListView(padding: const EdgeInsets.all(16), children: [
+      EventGoalsCard(goals: evGoals([widget.event]), currency: cur),
+      const SizedBox(height: 16),
       KpiWrap(children: [
         kpi('Remplissage', '${st.occupancy.toStringAsFixed(1)} %', Icons.grid_view_rounded, YColors.blue),
         kpi('Surface réservée', '${_n(st.areaTaken.round())} / ${_n(st.area.round())} m²', Icons.square_foot, YColors.night),
@@ -1266,16 +1269,20 @@ class _PackageFormState extends State<_PackageForm> {
         Field(
           label: tr('Type'),
           child: SegmentedButton<String>(
-            segments: [ButtonSegment(value: 'sponsor', label: Text(tr('Pack sponsor')), icon: Icon(Icons.workspace_premium)), ButtonSegment(value: 'option', label: Text(tr('Option / service')), icon: Icon(Icons.add_task))],
+            segments: [
+              ButtonSegment(value: 'sponsor', label: Text(tr('Pack sponsor')), icon: const Icon(Icons.workspace_premium)),
+              ButtonSegment(value: 'partner', label: Text(tr('Partenariat')), icon: const Icon(Icons.handshake_outlined)),
+              ButtonSegment(value: 'option', label: Text(tr('Option / service')), icon: const Icon(Icons.add_task)),
+            ],
             selected: {_kind},
             onSelectionChanged: (s) => setState(() => _kind = s.first),
           ),
         ),
-        Field(label: tr('Nom'), child: TextField(controller: _name, decoration: InputDecoration(hintText: trn(_kind == 'sponsor' ? 'Sponsor Or, Partenaire officiel…' : 'Électricité 3 kW, Table et 2 chaises, Badge supplémentaire…')))),
+        Field(label: tr('Nom'), child: TextField(controller: _name, decoration: InputDecoration(hintText: trn(_kind == 'sponsor' ? 'Sponsor Or, Sponsor officiel…' : _kind == 'partner' ? 'Partenaire média, Partenaire institutionnel…' : 'Électricité 3 kW, Table et 2 chaises, Badge supplémentaire…')))),
         Row(children: [
           Expanded(child: Field(label: tr('Prix HT'), child: TextField(controller: _price, keyboardType: TextInputType.number))),
           const SizedBox(width: 12),
-          Expanded(child: Field(label: tr('Quantité disponible'), child: TextField(controller: _qty, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('Illimitée'))))),
+          Expanded(child: Field(label: tr('Places visées'), child: TextField(controller: _qty, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('Illimitée'), helperText: tr('Nombre que vous voulez vendre'))))),
         ]),
         Field(label: tr('Contreparties (une par ligne)'), child: TextField(controller: _benefits, maxLines: 4, decoration: InputDecoration(hintText: tr('Logo sur l\'affiche\n4 badges exposant\nStand de 18 m² en entrée')))),
         Field(label: tr('Description'), child: TextField(controller: _desc, maxLines: 2)),
@@ -1478,7 +1485,7 @@ class _BookingFormState extends State<_BookingForm> {
             return ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: Icon(p['kind'] == 'sponsor' ? Icons.workspace_premium : Icons.add_task, color: p['kind'] == 'sponsor' ? const Color(0xFF9A6B00) : YColors.blue),
+              leading: Icon(_pkgIcon(p), color: _pkgColor(p)),
               title: Text(tr('${p['name']}')),
               subtitle: Text(tr('${money(_prices['${p['id']}'] ?? toDouble(p['price']), cur)}${left != null ? ' · reste $left' : ''}')),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1570,3 +1577,6 @@ class _BookingFormState extends State<_BookingForm> {
     ]);
   }
 }
+
+IconData _pkgIcon(Map<String, dynamic> p) => switch ('${p['kind']}') { 'sponsor' => Icons.workspace_premium, 'partner' => Icons.handshake_outlined, _ => Icons.add_task };
+Color _pkgColor(Map<String, dynamic> p) => switch ('${p['kind']}') { 'sponsor' => const Color(0xFF9A6B00), 'partner' => const Color(0xFF7C3AED), _ => YColors.blue };

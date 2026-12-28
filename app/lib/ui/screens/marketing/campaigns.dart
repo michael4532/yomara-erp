@@ -722,10 +722,68 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
 
   Map<String, dynamic>? get _tpl => _waTemplates.where((t) => t['name'] == _waTemplate && (_waLang == null || t['language'] == _waLang)).firstOrNull;
 
+  // E-mail : adresse d'envoi (par défaut de la société, ou une boîte YoMail de la personne)
+  late int? _sender = (widget.initial['sender_account_id'] as num?)?.toInt();
+  Map<String, dynamic>? _senders;
+
   @override
   void initState() {
     super.initState();
     if (channel == 'whatsapp') _loadWa();
+    if (channel == 'email' && widget.campaign) _loadSenders();
+  }
+
+  Future<void> _loadSenders() async {
+    try {
+      final d = mkMap(await context.read<Session>().api.get('marketing/senders'));
+      if (mounted) setState(() => _senders = d);
+    } catch (_) {
+      // Pas de boîte YoMail : adresse par défaut seulement
+    }
+  }
+
+  Widget _senderField(BuildContext context) {
+    final hint = Theme.of(context).hintColor;
+    final s = _senders;
+    final accounts = [for (final a in (s?['accounts'] as List? ?? const [])) mkMap(a)];
+    final def = mkMap(s?['default']);
+    final known = _sender == null || accounts.any((a) => a['id'] == _sender);
+    final hourly = (s?['hourly'] as num?)?.toInt() ?? 150;
+    final n = int.tryParse('${_estimate ?? ''}') ?? 0;
+    final defLabel = def.isEmpty ? 'Adresse par défaut (non configurée)' : 'Adresse par défaut · ${def['email'] ?? def['label']}';
+    return Field(
+      label: tr('Envoyer depuis'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        DropdownButtonFormField<int?>(
+          initialValue: known ? _sender : null,
+          isExpanded: true,
+          items: [
+            DropdownMenuItem(value: null, child: Text(tr(defLabel), overflow: TextOverflow.ellipsis)),
+            for (final a in accounts)
+              DropdownMenuItem(
+                value: (a['id'] as num).toInt(),
+                child: Text(tr('${a['email']}${'${a['name'] ?? ''}'.isNotEmpty ? ' (${a['name']})' : ''}${a['shared'] == true ? ' · boîte partagée' : ''}'), overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (v) => setState(() => _sender = v),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          tr(_sender == null
+              ? 'Les réponses arrivent à l\'adresse de réponse de la société. Pour envoyer depuis votre propre adresse, ajoutez-la dans YoMail (un administrateur peut aussi vous partager une boîte).'
+              : 'Envoi par le serveur de votre boîte, $hourly e-mails par heure au maximum pour éviter le blocage ; les réponses arrivent dans votre boîte YoMail.'),
+          style: TextStyle(color: hint, fontSize: 12),
+        ),
+        if (_sender != null && n > hourly * 4)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('$n destinataires : l\'envoi prendra environ ${(n / hourly).ceil()} h depuis cette boîte. Pour une grosse liste, préférez l\'adresse par défaut.'),
+              style: const TextStyle(color: Colors.orange, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+      ]),
+    );
   }
 
   Future<void> _loadWa() async {
@@ -772,6 +830,7 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
         if (widget.campaign) 'list_ids': _lists.toList(),
         if (widget.campaign) 'segment_ids': _segments.toList(),
         if (widget.campaign && channel == 'email') 'ab': {..._ab, 'subject_b': _subjectB.text.trim()},
+        if (widget.campaign && channel == 'email') 'sender_account_id': _sender,
         'subject': _subject.text.trim(),
         'preheader': _preheader.text.trim(),
         'text': _text.text,
@@ -858,6 +917,7 @@ class ContentEditorState extends State<ContentEditor> with SingleTickerProviderS
         if (_estimate != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(tr('Destinataires estimés : $_estimate (après enregistrement)'), style: const TextStyle(fontWeight: FontWeight.w600))),
       ],
       if (channel == 'email') ...[
+        if (widget.campaign) _senderField(context),
         Field(label: tr('Objet'), child: TextField(controller: _subject, onChanged: (_) => setState(() {}))),
         Field(label: tr('Texte d\'aperçu (affiché après l\'objet)'), child: TextField(controller: _preheader, onChanged: (_) => setState(() {}))),
         VarsBar(onInsert: (v) => setState(() => insertVar(_subject, v))),

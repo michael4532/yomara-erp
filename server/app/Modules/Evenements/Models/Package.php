@@ -36,7 +36,7 @@ class Package extends Model
 
         return [
             'event_id' => ['required', 'uuid', Rule::exists('ev_events', 'id')->where('company_id', $c)->whereNull('deleted_at')],
-            'kind' => 'in:sponsor,option',
+            'kind' => 'in:sponsor,option,partner',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:2000',
             'price' => 'numeric|min:0',

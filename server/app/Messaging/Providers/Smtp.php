@@ -87,7 +87,9 @@ class Smtp implements Provider
             foreach ($m->headers as $k => $v) {
                 $email->getHeaders()->addTextHeader($k, $v);
             }
-            $sent = (new Mailer(static::transport($c)))->send($email);
+            // Boîte YoMail choisie comme expéditeur (campagne) : son propre serveur SMTP
+            $transport = ! static::$transportFactory && ($c['_transport'] ?? null) instanceof TransportInterface ? $c['_transport'] : static::transport($c);
+            $sent = (new Mailer($transport))->send($email);
 
             return SendResult::ok($email->generateMessageId());
         } catch (\Throwable $e) {

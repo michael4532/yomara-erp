@@ -208,4 +208,56 @@ class MarketingTest extends TestCase
         $this->assertSame('contact@boutique.ci', $sent->getReplyTo()[0]->getAddress());
         $this->api($this->token)->postJson('/api/messaging/test', ['channel' => 'email', 'to' => 'a@b.ci'])->assertStatus(422)->assertJsonFragment(['message' => 'Quota mensuel d\'e-mails du serveur de l\'ERP atteint.']);
     }
+
+    public function test_campaign_sent_from_a_personal_mailbox_with_hourly_pace(): void
+    {
+        $this->smtp();
+        $company = \App\Models\Company::where('name', 'Boutique Mode')->first();
+        $me = \App\Models\User::where('company_id', $company->id)->first();
+        $other = \App\Models\User::create(['company_id' => $company->id, 'name' => 'Koffi', 'email' => 'koffi@boutique.ci', 'password' => 'x']);
+        app()->instance('tenant', $company);
+        $Acc = \App\Modules\Mailbox\Models\Account::class;
+        $mine = $Acc::create(['user_id' => $me->id, 'provider' => 'imap', 'email' => 'awa@boutique.ci', 'display_name' => 'Awa Commerciale', 'status' => 'active', 'settings' => ['smtp_host' => 'mail.boutique.ci']]);
+        $shared = $Acc::create(['user_id' => null, 'shared_with' => [$me->id], 'provider' => 'imap', 'email' => 'events@boutique.ci', 'status' => 'active']);
+        $notMine = $Acc::create(['user_id' => $other->id, 'provider' => 'imap', 'email' => 'koffi@boutique.ci', 'status' => 'active']);
+        app()->forgetInstance('tenant');
+
+        $s = $this->api($this->token)->getJson('/api/marketing/senders')->assertOk()->json();
+        $this->assertSame('news@boutique.ci', $s['default']['email']);
+        $this->assertEqualsCanonicalizing(['awa@boutique.ci', 'events@boutique.ci'], collect($s['accounts'])->pluck('email')->all());
+
+        $list = $this->api($this->token)->getJson('/api/marketing/overview')->json('lists.0.id');
+        $rows = collect(range(1, 4))->map(fn ($i) => "Client{$i};client{$i}@mail.ci")->implode("\n");
+        $this->api($this->token)->postJson('/api/marketing/import', ['list_id' => $list, 'source' => 'text', 'text' => "Prénom;E-mail\n".$rows])->assertOk();
+        $base = ['name' => 'Invitation salon', 'kind' => 'newsletter', 'subject' => 'Bonjour {{prenom}}', 'blocks' => [['type' => 'text', 'html' => '<p>Venez nous voir</p>']], 'list_ids' => [$list]];
+        $this->api($this->token)->postJson('/api/marketing/campaigns', $base + ['sender_account_id' => $notMine->id])->assertStatus(422);
+        $c = $this->api($this->token)->postJson('/api/marketing/campaigns', $base + ['sender_account_id' => $mine->id])->assertCreated()->json();
+        $this->api($this->token)->getJson('/api/marketing/campaigns/'.$c['id'])->assertOk()->assertJsonPath('sender_email', 'awa@boutique.ci');
+        $this->api($this->token)->putJson('/api/marketing/campaigns/'.$c['id'], ['sender_account_id' => $notMine->id])->assertStatus(422);
+
+        // Cadence : 3 messages par heure depuis cette boîte, le reste repart plus tard
+        $company->update(['settings' => array_merge((array) $company->settings, ['marketing' => ['personal_hourly' => 3]])]);
+        \App\Models\MessagingLog::withoutGlobalScopes()->create(['company_id' => $company->id, 'channel' => 'email', 'provider' => 'mailbox:'.$mine->id, 'to' => 'x@mail.ci', 'status' => 'sent', 'context' => 'mail']);
+        $this->api($this->token)->postJson('/api/marketing/campaigns/'.$c['id'].'/send')->assertOk();
+        $mails = $this->mails->messages()->values();
+        $this->assertCount(2, $mails); // 3 par heure, 1 déjà envoyé
+        $this->assertSame('awa@boutique.ci', $mails[0]->getOriginalMessage()->getFrom()[0]->getAddress());
+        $this->assertSame('Awa Commerciale', $mails[0]->getOriginalMessage()->getFrom()[0]->getName());
+        $this->assertSame('awa@boutique.ci', $mails[0]->getOriginalMessage()->getReplyTo()[0]->getAddress());
+        $camp = \App\Modules\Marketing\Models\Campaign::withoutGlobalScopes()->find($c['id']);
+        $this->assertSame('sending', $camp->status);
+        $this->assertNotNull($camp->resume_at);
+        $this->assertSame(2, \App\Modules\Marketing\Models\CampaignMessage::where('campaign_id', $c['id'])->where('status', 'queued')->count());
+
+        // Une heure plus tard : reprise automatique par la tâche planifiée
+        $this->travel(61)->minutes();
+        Artisan::call('erp:marketing-dispatch');
+        $this->assertCount(4, $this->mails->messages());
+        $this->assertSame('sent', $camp->fresh()->status);
+
+        // Sans boîte choisie : adresse par défaut de la société
+        $d = $this->api($this->token)->postJson('/api/marketing/campaigns', $base)->assertCreated()->json();
+        $this->api($this->token)->postJson('/api/marketing/campaigns/'.$d['id'].'/test', ['to' => 'moi@boutique.ci'])->assertOk();
+        $this->assertSame('news@boutique.ci', $this->mails->messages()->values()->last()->getOriginalMessage()->getFrom()[0]->getAddress());
+    }
 }

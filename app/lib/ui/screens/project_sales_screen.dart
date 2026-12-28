@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/evenements.dart';
 import '../../core/local_db.dart';
 import '../../i18n/i18n.dart';
 import '../../state/session.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/contact_projects.dart';
+import '../widgets/event_goals.dart';
 import '../widgets/filter_bar.dart';
 import '../widgets/report_charts.dart';
 
@@ -125,6 +127,11 @@ class _ProjectSalesScreenState extends State<ProjectSalesScreen> {
               StatTile(label: tr('Ventes'), value: '$sales', icon: Icons.receipt_long_outlined, color: const Color(0xFF0EA5E9)),
               StatTile(label: tr('Vente moyenne'), value: money(sales == 0 ? 0 : ca / sales, cur), icon: Icons.shopping_basket_outlined, color: const Color(0xFF9333EA)),
             ]),
+            // Objectifs des événements du projet : chiffre d'affaires attendu, places restantes (stands, sponsors, partenaires)
+            if (_project != null && _project != '_none' && evEventsOfProject(_project!).isNotEmpty) ...[
+              const SizedBox(height: 12),
+              EventGoalsCard(goals: evGoals(evEventsOfProject(_project!)), currency: cur, title: 'Objectifs · ${pname(_project!)}'),
+            ],
             const SizedBox(height: 12),
             SectionCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

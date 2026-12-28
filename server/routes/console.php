@@ -70,6 +70,11 @@ Artisan::command('erp:marketing-dispatch', function () {
         }
         app()->forgetInstance('tenant');
     }
+    // Campagnes envoyées depuis une boîte personnelle : reprise une fois la cadence horaire retombée
+    foreach (\App\Modules\Marketing\Models\Campaign::withoutGlobalScopes()->where('status', 'sending')->whereNotNull('resume_at')->where('resume_at', '<=', now())->get() as $c) {
+        $c->update(['resume_at' => null]);
+        \App\Modules\Marketing\SendCampaignBatch::dispatch($c->id);
+    }
     // Tests A/B arrivés à échéance : envoi de l'objet gagnant au reste de la liste
     foreach (\App\Modules\Marketing\Models\Campaign::withoutGlobalScopes()->where('status', 'sending')->whereNotNull('ab')->get() as $c) {
         if (($c->ab['status'] ?? null) === 'testing' && now()->gte(\Carbon\Carbon::parse($c->ab['decide_at']))) {

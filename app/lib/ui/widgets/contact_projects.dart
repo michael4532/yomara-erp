@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/evenements.dart';
 import '../../core/json.dart';
 import '../../core/local_db.dart';
 import '../../core/sync_engine.dart';
@@ -510,6 +511,27 @@ class ProjectsDashCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(money(ca['${p['id']}'] ?? 0, cur), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                       Text(tr('${cl['${p['id']}']?.length ?? 0} client(s)'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                      // Objectifs des événements du projet : avancement et places restantes
+                      ...() {
+                        final ev = evEventsOfProject('${p['id']}');
+                        if (ev.isEmpty) return const <Widget>[];
+                        final g = evGoals(ev);
+                        if (g.isEmpty) return const <Widget>[];
+                        final left = [
+                          for (final l in g.lines)
+                            if (l.kind != 'option' && l.remaining != null) '${l.remaining} ${l.kind == 'stand' ? 'stand' : l.kind == 'sponsor' ? 'sponsor' : 'partenaire'}${(l.remaining ?? 0) > 1 ? 's' : ''}',
+                        ];
+                        return <Widget>[
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(value: g.progress, minHeight: 6, backgroundColor: projectColor(p).withValues(alpha: .15), color: projectColor(p)),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(tr('${(g.progress * 100).round()} % de ${money(g.expected, cur)} attendus'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          if (left.isNotEmpty) Text(tr('Restent : ${left.join(' · ')}'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                        ];
+                      }(),
                     ]),
                   ),
                 ),

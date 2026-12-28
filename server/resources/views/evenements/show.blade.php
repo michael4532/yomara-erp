@@ -73,7 +73,7 @@
           @php($p = $row['p'])
           <div class="pk">
             <div class="sp2">
-              <b>{{ $p->name }}</b>@if($p->kind === 'sponsor')<span class="badge">Sponsor</span>@endif
+              <b>{{ $p->name }}</b>@if($p->kind === 'sponsor')<span class="badge">Sponsor</span>@elseif($p->kind === 'partner')<span class="badge">Partenaire</span>@endif
               @if($row['left'] !== null)<small class="muted"> · {{ $row['left'] > 0 ? 'reste '.$row['left'] : 'complet' }}</small>@endif
               @if($p->description)<div class="muted">{{ $p->description }}</div>@endif
               @if($p->benefits)<ul class="ben">@foreach($p->benefits as $bn)<li>{{ $bn }}</li>@endforeach</ul>@endif

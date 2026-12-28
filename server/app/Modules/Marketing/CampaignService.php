@@ -50,7 +50,15 @@ class CampaignService
             throw new \DomainException('Le message est vide.');
         }
         $company = app('tenant');
-        if (! ($this->messaging->available($company)[$c->channel] ?? null)) {
+        if ($c->channel === 'email' && $c->sender_account_id) {
+            $acc = $this->senderAccount($c);
+            if (! $acc || ! \App\Modules\Mailbox\Models\Account::forUser((int) $c->user_id)->whereKey($acc->id)->exists()) {
+                throw new \DomainException('La boîte d\'envoi choisie n\'existe plus ou ne vous est plus attribuée : choisissez une autre adresse d\'envoi.');
+            }
+            if ($acc->provider === 'microsoft') {
+                throw new \DomainException('Les boîtes Microsoft 365 ne peuvent pas encore envoyer de campagnes : choisissez l\'adresse par défaut.');
+            }
+        } elseif (! ($this->messaging->available($company)[$c->channel] ?? null)) {
             throw new \DomainException('Le canal « '.$c->channel.' » n\'est pas configuré (Paramètres → Canaux d\'envoi).');
         }
         $recipients = $this->recipients($c);
@@ -125,15 +133,75 @@ class CampaignService
         return new Message(to: (string) $ct->phone, toName: $ct->full_name, text: $text, templateParams: [$ct->vars()['prenom'] ?: $ct->full_name]);
     }
 
+    /** Cadence par défaut d'une boîte personnelle (messages par heure) : au-delà, risque de blocage ou de spam. */
+    public const PERSONAL_HOURLY = 150;
+
+    /** Boîte YoMail d'envoi d'une campagne e-mail (null : adresse d'envoi par défaut de la société). */
+    public function senderAccount(Campaign $c): ?\App\Modules\Mailbox\Models\Account
+    {
+        if ($c->channel !== 'email' || ! $c->sender_account_id) {
+            return null;
+        }
+
+        return \App\Modules\Mailbox\Models\Account::withoutGlobalScopes()->where('company_id', $c->company_id)->whereKey($c->sender_account_id)->first();
+    }
+
+    public function hourlyCap(Company $company): int
+    {
+        return max(1, (int) $company->setting('marketing.personal_hourly', self::PERSONAL_HOURLY));
+    }
+
+    /** Envoi d'un message de campagne : par l'adresse par défaut, ou par la boîte personnelle choisie. */
+    protected function deliver(Company $company, Campaign $c, \App\Messaging\Message $msg, string $context, ?int $userId): \App\Messaging\SendResult
+    {
+        $acc = $this->senderAccount($c);
+        if (! $acc) {
+            if ($c->channel === 'email' && $c->sender_account_id) {
+                return \App\Messaging\SendResult::fail('La boîte d\'envoi choisie n\'existe plus : choisissez une autre adresse.');
+            }
+
+            return $this->messaging->send($company, $c->channel, $msg, $context, $userId);
+        }
+        if ($acc->provider === 'microsoft') {
+            return \App\Messaging\SendResult::fail('Les boîtes Microsoft 365 ne peuvent pas encore envoyer de campagnes : choisissez l\'adresse par défaut.');
+        }
+        try {
+            $transport = \App\Messaging\Providers\Smtp::$transportFactory ? null : (new \App\Modules\Mailbox\Drivers\ImapDriver)->transport($acc); // tests : transport factice
+            $msg->replyTo = $acc->email;
+            $r = (new \App\Messaging\Providers\Smtp)->send($msg, ['host' => 'mailbox', 'from_email' => $acc->email, 'from_name' => (string) ($acc->display_name ?: $company->name), '_transport' => $transport]);
+        } catch (\Throwable $e) {
+            $r = \App\Messaging\SendResult::fail(mb_substr($e->getMessage(), 0, 500));
+        }
+        \App\Models\MessagingLog::withoutGlobalScopes()->create([
+            'company_id' => $company->id, 'user_id' => $userId, 'channel' => 'email', 'provider' => 'mailbox:'.$acc->id,
+            'to' => mb_substr($msg->to, 0, 190), 'subject' => $msg->subject ? mb_substr($msg->subject, 0, 190) : null,
+            'status' => $r->ok ? 'sent' : 'failed', 'provider_id' => $r->id ? mb_substr($r->id, 0, 190) : null, 'error' => $r->error, 'context' => $context,
+        ]);
+
+        return $r;
+    }
+
     /** Envoie un lot ; renvoie le nombre restant. */
     public function sendBatch(Campaign $c): int
     {
         $company = Company::find($c->company_id);
         app()->instance('tenant', $company);
-        $batch = CampaignMessage::where('campaign_id', $c->id)->where('status', 'queued')->with('contact')->limit(self::BATCH)->get();
+        $limit = self::BATCH;
+        // Boîte personnelle : cadence limitée (messages de l'heure écoulée, toutes campagnes confondues)
+        if ($acc = $this->senderAccount($c)) {
+            $sentHour = \App\Models\MessagingLog::withoutGlobalScopes()->where('company_id', $company->id)->where('provider', 'mailbox:'.$acc->id)
+                ->where('created_at', '>=', now()->subHour())->count();
+            $limit = min($limit, $this->hourlyCap($company) - $sentHour);
+            if ($limit <= 0) {
+                $c->update(['resume_at' => now()->addMinutes(10)]);
+
+                return 0; // reprise par la tâche planifiée (erp:marketing-dispatch)
+            }
+        }
+        $batch = CampaignMessage::where('campaign_id', $c->id)->where('status', 'queued')->with('contact')->limit($limit)->get();
         foreach ($batch as $m) {
             try {
-                $res = $this->messaging->send($company, $c->channel, $this->build($company, $c, $m->contact, $m->token, $m->variant), 'campaign:'.$c->id, $c->user_id);
+                $res = $this->deliver($company, $c, $this->build($company, $c, $m->contact, $m->token, $m->variant), 'campaign:'.$c->id, $c->user_id);
                 $m->update($res->ok ? ['status' => 'sent', 'sent_at' => now(), 'error' => null] : ['status' => 'failed', 'error' => $res->error]);
             } catch (\Throwable $e) {
                 $m->update(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 1000)]);
@@ -186,6 +254,6 @@ class CampaignService
             $m->subject = '[TEST] '.$m->subject;
         }
 
-        return $this->messaging->send($company, $c->channel, $m, 'campaign-test:'.$c->id, auth()->id());
+        return $this->deliver($company, $c, $m, 'campaign-test:'.$c->id, auth()->id());
     }
 }

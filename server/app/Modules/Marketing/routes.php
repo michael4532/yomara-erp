@@ -9,6 +9,7 @@ Route::middleware('perm:marketing.view,marketing.manage')->group(function () {
     Route::get('contacts', [MarketingController::class, 'contacts']);
     Route::get('templates/{id}', [MarketingController::class, 'template']);
     Route::get('campaigns/{id}', [MarketingController::class, 'campaign']);
+    Route::get('senders', [MarketingController::class, 'senders']);
     Route::post('preview', [MarketingController::class, 'preview']);
     Route::get('layouts', [Studio::class, 'layouts']);
     Route::get('rss', [Studio::class, 'rss']);
