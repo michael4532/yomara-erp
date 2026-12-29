@@ -162,14 +162,21 @@ class LocalDb {
   /// Fermeture complète avant de quitter l'application (relance après une mise à jour).
   static Future<void> closeAll() async {
     try {
-      await closeTenant();
-      await meta.close();
+      // Disque lent : on n'attend pas indéfiniment (l'application paraissait « ne répond pas » avant de se fermer)
+      await (() async {
+        await closeTenant();
+        await meta.close();
+      })().timeout(const Duration(seconds: 8));
     } catch (_) {}
   }
 
   static Future<void> closeTenant() async {
-    for (final b in _boxes.values) {
-      await b.close();
+    // Société marquée fermée d'abord : plus aucune écriture ni synchronisation pendant la fermeture
+    _tenant = null;
+    for (final b in _boxes.values.toList()) {
+      try {
+        await b.close();
+      } catch (_) {}
     }
     _boxes.clear();
     await _shared?.close();
@@ -514,15 +521,17 @@ class _HiveBox extends LocalBox {
   _HiveBox(this._b);
   final Box<String> _b;
   @override
-  String? get(String id) => _b.get(id);
+  // Lectures tolérantes : pendant la fermeture (relance après mise à jour, déconnexion), un écran qui se
+  // redessine trouve une boîte vide au lieu de planter (« Box has already been closed »).
+  String? get(String id) => _b.isOpen ? _b.get(id) : null;
   @override
-  Iterable<String> get values => _b.values;
+  Iterable<String> get values => _b.isOpen ? _b.values : const <String>[];
   @override
-  Iterable<String> get keys => _b.keys.cast<String>();
+  Iterable<String> get keys => _b.isOpen ? _b.keys.cast<String>() : const <String>[];
   @override
-  int get length => _b.length;
+  int get length => _b.isOpen ? _b.length : 0;
   @override
-  bool containsKey(String id) => _b.containsKey(id);
+  bool containsKey(String id) => _b.isOpen && _b.containsKey(id);
   @override
   Future<void> put(String id, String value) => _b.put(id, value);
   @override
@@ -534,7 +543,7 @@ class _HiveBox extends LocalBox {
   @override
   Future<void> clear() => _b.clear();
   @override
-  ValueListenable<LocalBox> listenable() => _l ??= _HiveListenable(this, _b.listenable());
+  ValueListenable<LocalBox> listenable() => _l ?? (_b.isOpen ? (_l = _HiveListenable(this, _b.listenable())) : ValueNotifier<LocalBox>(this));
   _HiveListenable? _l;
   @override
   Future<void> close() => _b.close();
