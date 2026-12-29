@@ -9,6 +9,7 @@ import '../../i18n/i18n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/mail_html.dart';
+import '../navigation.dart' show UiPrefs;
 
 /// Modèles d'e-mails : texte des envois de documents (factures, devis…) et de la bienvenue des employés.
 /// [admin] : modèles par défaut de toutes les sociétés (super admin) ; sinon, ceux de la société.
@@ -24,6 +25,12 @@ class MailTemplatesScreen extends StatefulWidget {
 class _MailTemplatesScreenState extends State<MailTemplatesScreen> {
   List<Map<String, dynamic>>? _rows;
   Object? _error;
+  bool _grid = UiPrefs.flag('mailtpl_grid', fallback: true);
+
+  Future<void> _open(Map<String, dynamic> r) async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => _TemplateEditor(row: r, base: _base)));
+    if (changed == true) _load();
+  }
 
   String get _base => widget.admin ? 'admin/mail-templates' : 'mail-templates';
 
@@ -56,27 +63,151 @@ class _MailTemplatesScreenState extends State<MailTemplatesScreen> {
                       ? 'Texte par défaut de toutes les sociétés. Chaque société peut ensuite adapter le sien (Paramètres › Modèles d\'e-mails).'
                       : 'Le texte proposé quand vous envoyez une facture, un devis… et l\'e-mail reçu par chaque nouvel employé. Mise en page avec votre logo.',
                 ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                    segments: [
+                      ButtonSegment(value: false, icon: Tooltip(message: tr('Liste'), child: const Icon(Icons.view_list_rounded, size: 20))),
+                      ButtonSegment(value: true, icon: Tooltip(message: tr('Grille avec aperçus'), child: const Icon(Icons.grid_view_rounded, size: 19))),
+                    ],
+                    selected: {_grid},
+                    onSelectionChanged: (v) {
+                      setState(() => _grid = v.first);
+                      UiPrefs.setFlag('mailtpl_grid', _grid);
+                    },
+                  ),
+                ),
                 for (final g in rows.map((r) => '${r['group']}').toSet()) ...[
                   Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: Text(tr(g), style: const TextStyle(fontWeight: FontWeight.w700, color: YColors.muted))),
-                  for (final r in rows.where((r) => r['group'] == g))
-                    Card(
-                      child: ListTile(
-                        leading: Icon(r['key'] == 'employee_welcome' ? Icons.waving_hand_outlined : r['key'] == 'payment_received' ? Icons.verified_outlined : Icons.description_outlined, color: YColors.blue),
-                        title: Text(tr('${r['label']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(verbatim('${r['subject']}'), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (r['customized'] == true) StatusChip(tr('Personnalisé'), color: YColors.success),
-                          const Icon(Icons.chevron_right),
-                        ]),
-                        onTap: () async {
-                          final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => _TemplateEditor(row: r, base: _base)));
-                          if (changed == true) _load();
-                        },
+                  if (_grid)
+                    LayoutBuilder(builder: (context, c) {
+                      final cols = (c.maxWidth / 330).floor().clamp(1, 5);
+                      const gap = 14.0;
+                      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                      return Wrap(spacing: gap, runSpacing: gap, children: [
+                        for (final r in rows.where((r) => r['group'] == g)) SizedBox(width: w, child: _TemplateCard(row: r, onTap: () => _open(r))),
+                      ]);
+                    })
+                  else
+                    for (final r in rows.where((r) => r['group'] == g))
+                      Card(
+                        child: ListTile(
+                          leading: Icon(_iconFor(r), color: YColors.blue),
+                          title: Text(tr('${r['label']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(verbatim('${r['subject']}'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (r['customized'] == true) StatusChip(tr('Personnalisé'), color: YColors.success),
+                            const Icon(Icons.chevron_right),
+                          ]),
+                          onTap: () => _open(r),
+                        ),
                       ),
-                    ),
                 ],
               ]);
     return Scaffold(appBar: AppBar(title: Text(tr('Modèles d\'e-mails'))), body: body);
+  }
+}
+
+IconData _iconFor(Map r) => r['key'] == 'employee_welcome' ? Icons.waving_hand_outlined : r['key'] == 'payment_received' ? Icons.verified_outlined : Icons.description_outlined;
+
+/// Aperçu d'un modèle en miniature : un e-mail avec l'en-tête de la société, l'objet et le début du message
+/// (les variables {…} surlignées), sans charger de page HTML pour chaque modèle.
+class _TemplateCard extends StatelessWidget {
+  const _TemplateCard({required this.row, required this.onTap});
+
+  final Map<String, dynamic> row;
+  final VoidCallback onTap;
+
+  List<InlineSpan> _spans(String text, TextStyle base, Color accent) {
+    final out = <InlineSpan>[];
+    final re = RegExp(r'\{([a-z_]+)\}');
+    var i = 0;
+    for (final m in re.allMatches(text)) {
+      if (m.start > i) out.add(TextSpan(text: text.substring(i, m.start), style: base));
+      out.add(TextSpan(text: m.group(1)!.replaceAll('_', ' '), style: base.copyWith(color: accent, fontWeight: FontWeight.w700, backgroundColor: accent.withValues(alpha: .10))));
+      i = m.end;
+    }
+    if (i < text.length) out.add(TextSpan(text: text.substring(i), style: base));
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<Session>();
+    final company = '${s.bootstrap?['company']?['name'] ?? 'Votre société'}';
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final hint = Theme.of(context).hintColor;
+    const accent = YColors.blue;
+    final body = '${row['body'] ?? ''}'.trim();
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .6))),
+      child: InkWell(
+        onTap: onTap,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // Miniature de l'e-mail
+          Container(
+            height: 210,
+            color: dark ? const Color(0xFF1B2333) : const Color(0xFFEEF2F8),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+              child: Container(
+                color: dark ? const Color(0xFF111827) : Colors.white,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    color: accent,
+                    child: Row(children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5)),
+                        child: Text(company.isEmpty ? 'Y' : company.characters.first.toUpperCase(), style: const TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 11)),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(verbatim(company), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11.5))),
+                    ]),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text.rich(TextSpan(children: _spans('${row['subject'] ?? ''}', TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: dark ? Colors.white : const Color(0xFF0F172A)), accent)),
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 6),
+                        Expanded(
+                          child: ShaderMask(
+                            shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black, Colors.black, Colors.transparent], stops: [0, .7, 1]).createShader(r),
+                            blendMode: BlendMode.dstIn,
+                            child: Text.rich(TextSpan(children: _spans(body, TextStyle(fontSize: 11, height: 1.4, color: dark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)), accent)), overflow: TextOverflow.clip),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(children: [
+              Icon(_iconFor(row), color: accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text(tr('${row['label']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+              if (row['customized'] == true) StatusChip(tr('Personnalisé'), color: YColors.success) else Text(tr('Par défaut'), style: TextStyle(fontSize: 12, color: hint)),
+              const Icon(Icons.chevron_right, size: 18),
+            ]),
+          ),
+        ]),
+      ),
+    );
   }
 }
 

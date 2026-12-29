@@ -695,6 +695,7 @@ class _GedScreenState extends State<GedScreen> {
             if (cur != null && manage) _FolderMenu(folder: cur, onDeleted: () => _open(cur['parent_id'] as String?)),
           ]),
         ),
+        if (cur != null && '${cur['note'] ?? ''}'.trim().isNotEmpty) _FolderNote(folder: cur, manage: manage),
         Expanded(
           child: folders.isEmpty && inFolder.isEmpty
               ? (manage
@@ -721,7 +722,7 @@ class _GedScreenState extends State<GedScreen> {
                               ),
                               trailing: const Icon(Icons.chevron_right, size: 18),
                               title: Text(tr('${f['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                              subtitle: Text(tr('${gedFolderSummary('${f['id']}')}${f['access'] == 'private' ? ' · privé' : (f['access'] == 'roles' ? ' · restreint' : '')}'), style: const TextStyle(fontSize: 12)),
+                              subtitle: Text(tr('${gedFolderSummary('${f['id']}')}${f['access'] == 'private' ? ' · privé' : (f['access'] == 'roles' ? ' · restreint' : '')}${'${f['note'] ?? ''}'.trim().isNotEmpty ? ' · consignes' : ''}'), style: const TextStyle(fontSize: 12)),
                               onTap: () => _open('${f['id']}'),
                             ),
                           ),
@@ -1257,6 +1258,7 @@ class _FolderMenu extends StatelessWidget {
       onSelected: (v) async {
         if (v == 'edit') await editFolder(context, folder: folder);
         if (v == 'share' && context.mounted) await showShareDialog(context, folder: folder);
+        if (v == 'note' && context.mounted) await editFolderNote(context, folder);
         if (v == 'delete' && context.mounted && await confirm(context, tr('Supprimer le dossier ?'), tr('Le dossier doit être vide.'), danger: true) && context.mounted) {
           await context.read<SyncEngine>().remove('dc_folders', '${folder['id']}');
           onDeleted();
@@ -1264,10 +1266,96 @@ class _FolderMenu extends StatelessWidget {
       },
       itemBuilder: (_) => [
         PopupMenuItem(value: 'edit', child: Text(tr('Renommer, couleur, droits d\'accès'))),
+        PopupMenuItem(value: 'note', child: Text(tr('${folder['note'] ?? ''}'.trim().isEmpty ? 'Ajouter une note / des consignes' : 'Modifier la note / les consignes'))),
         PopupMenuItem(value: 'share', child: Text(tr('Partager le dossier par lien'))),
         if (folder['system_key'] == null) PopupMenuItem(value: 'delete', child: Text(tr('Supprimer le dossier'), style: TextStyle(color: YColors.danger))),
       ],
     );
+  }
+}
+
+/// Note / consignes du dossier, affichée en tête pour toutes les personnes qui y ont accès.
+class _FolderNote extends StatelessWidget {
+  const _FolderNote({required this.folder, required this.manage});
+
+  final Map<String, dynamic> folder;
+  final bool manage;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final by = folder['note_by'] as String?;
+    final at = folder['note_at'] as String?;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+      decoration: BoxDecoration(
+        color: YColors.yellow.withValues(alpha: dark ? .12 : .16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border(left: BorderSide(color: YColors.yellow, width: 4)),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.sticky_note_2_outlined, size: 20, color: Color(0xFFB7791F))),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Consignes du dossier'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+            const SizedBox(height: 4),
+            SelectableText('${folder['note']}', style: const TextStyle(fontSize: 13.5, height: 1.4)),
+            if (by != null || at != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(tr([if (by != null) 'Par $by', if (at != null) 'le ${dateTimeFr(at)}'].join(' ')), style: TextStyle(fontSize: 11.5, color: Theme.of(context).hintColor)),
+              ),
+          ]),
+        ),
+        if (manage) IconButton(tooltip: tr('Modifier la note'), visualDensity: VisualDensity.compact, onPressed: () => editFolderNote(context, folder), icon: const Icon(Icons.edit_outlined, size: 18)),
+      ]),
+    );
+  }
+}
+
+Future<void> editFolderNote(BuildContext context, Map<String, dynamic> folder) async {
+  final sync = context.read<SyncEngine>();
+  final ctl = TextEditingController(text: '${folder['note'] ?? ''}');
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => YAlertDialog(
+      title: Text(tr('Note du dossier « ${folder['name']} »')),
+      content: SizedBox(
+        width: 520,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr('Visible en tête du dossier par toutes les personnes qui y ont accès : consignes de classement, à qui s\'adresser, délais…'), style: TextStyle(fontSize: 12.5, color: Theme.of(d).hintColor)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: ctl,
+            autofocus: true,
+            minLines: 4,
+            maxLines: 10,
+            maxLength: 5000,
+            decoration: InputDecoration(hintText: tr('Ex. Déposez les montages finaux dans « Final ». Ne renommez pas les rushs.'), border: const OutlineInputBorder()),
+          ),
+        ]),
+      ),
+      actions: [
+        if ('${folder['note'] ?? ''}'.trim().isNotEmpty)
+          TextButton(
+            onPressed: () {
+              ctl.text = '';
+              Navigator.pop(d, true);
+            },
+            child: Text(tr('Retirer la note'), style: const TextStyle(color: YColors.danger)),
+          ),
+        TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Annuler'))),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('Enregistrer'))),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  try {
+    await sync.save('dc_folders', {'id': folder['id'], 'name': folder['name'], 'note': ctl.text.trim().isEmpty ? null : ctl.text.trim()});
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e), error: true);
   }
 }
 

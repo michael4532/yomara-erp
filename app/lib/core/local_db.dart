@@ -395,6 +395,9 @@ class LocalDb {
 
   static bool hasEntity(String entity) => _boxes.containsKey(entity);
 
+  /// Nombre d'enregistrements gardés sur l'appareil, par entité (diagnostic de performance)
+  static Map<String, int> counts() => {for (final e in _boxes.entries) e.key: e.value.length};
+
   static LocalBox box(String entity) {
     final b = _boxes[entity];
     if (b == null) throw StateError('Entité locale non ouverte : $entity');

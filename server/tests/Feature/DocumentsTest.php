@@ -294,4 +294,28 @@ class DocumentsTest extends TestCase
         $this->api($token)->getJson("/api/documents/files/{$doc['id']}/media")->assertStatus(422);
         $this->api($token)->get("/api/documents/files/{$doc['id']}/thumb")->assertNotFound();
     }
+
+    public function test_note_de_consignes_sur_un_dossier(): void
+    {
+        [, $admin, $token] = $this->makeCompany('Atin Notes');
+        $api = fn () => $this->api($token);
+        $push = fn (array $data, string $id) => $api()->postJson('/api/sync/push', ['mutations' => [['id' => $this->uuid(), 'op' => 'upsert', 'entity' => 'dc_folders', 'record_id' => $id, 'data' => $data]]])->assertOk()->json('results.0');
+        $api()->getJson('/api/sync/pull?cursor=0')->assertOk();
+        $id = $this->uuid();
+        $push(['name' => 'Vidéos SELAB'], $id);
+        // Note posée : l'auteur et la date viennent du serveur (pas du client)
+        $this->assertSame('applied', $push(['note' => "  Ne pas renommer les rushs.\nDéposer les montages dans « Final ».  ", 'note_by' => 'Pirate'], $id)['status']);
+        $f = \App\Modules\Documents\Models\Folder::find($id);
+        $this->assertSame("Ne pas renommer les rushs.\nDéposer les montages dans « Final ».", $f->note);
+        $this->assertSame($admin->name, $f->note_by);
+        $this->assertNotNull($f->note_at);
+        $row = collect($api()->getJson('/api/sync/pull?cursor=0')->json('changes.dc_folders.upserts'))->firstWhere('id', $id);
+        $this->assertSame($admin->name, $row['note_by']);
+        // Renommer sans toucher la note la garde ; note vidée : auteur effacé
+        $push(['name' => 'Vidéos SELAB 2027'], $id);
+        $this->assertNotNull($f->fresh()->note);
+        $push(['name' => 'Vidéos SELAB 2027', 'note' => ''], $id);
+        $this->assertNull($f->fresh()->note);
+        $this->assertNull($f->fresh()->note_by);
+    }
 }

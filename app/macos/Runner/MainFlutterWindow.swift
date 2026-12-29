@@ -11,6 +11,28 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    // Relance après une mise à jour : l'application est sandboxée, un script « open » lancé depuis elle
+    // ne survit pas toujours à sa fermeture. On demande à macOS (NSWorkspace) d'ouvrir une nouvelle
+    // instance, puis on quitte une fois qu'elle est lancée.
+    let relaunch = FlutterMethodChannel(name: "yomara/relaunch", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    relaunch.setMethodCallHandler { call, result in
+      if call.method == "available" { result(true); return }
+      guard call.method == "relaunch" else { result(FlutterMethodNotImplemented); return }
+      let config = NSWorkspace.OpenConfiguration()
+      config.createsNewApplicationInstance = true
+      config.activates = true
+      NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
+        DispatchQueue.main.async {
+          if let error = error {
+            result(FlutterError(code: "relaunch", message: error.localizedDescription, details: nil))
+          } else {
+            result(true)
+            NSApp.terminate(nil)
+          }
+        }
+      }
+    }
+
     super.awakeFromNib()
   }
 

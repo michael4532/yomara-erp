@@ -20,11 +20,11 @@ class Folder extends Model
 
     public static string $managePermission = 'documents.manage|documents.admin';
 
-    protected $fillable = ['parent_id', 'name', 'color', 'access', 'role_ids'];
+    protected $fillable = ['parent_id', 'name', 'color', 'access', 'role_ids', 'note'];
 
     protected function casts(): array
     {
-        return ['role_ids' => 'array', 'version' => 'integer', 'owner_id' => 'integer'];
+        return ['role_ids' => 'array', 'version' => 'integer', 'owner_id' => 'integer', 'note_at' => 'datetime'];
     }
 
     protected static function booted(): void
@@ -43,6 +43,7 @@ class Folder extends Model
             'access' => 'nullable|in:inherit,all,roles,private',
             'role_ids' => 'nullable|array',
             'role_ids.*' => 'integer',
+            'note' => 'nullable|string|max:5000',
         ];
     }
 
@@ -89,6 +90,15 @@ class Folder extends Model
         if ($creating) {
             $this->owner_id = $user?->id;
             $data['access'] = $access;
+        }
+        // Note / consignes du dossier : auteur et date tenus par le serveur
+        if (array_key_exists('note', $data)) {
+            $note = trim((string) $data['note']);
+            $data['note'] = $note === '' ? null : $note;
+            if ($data['note'] !== $this->note) {
+                $this->note_by = $data['note'] === null ? null : $user?->name;
+                $this->note_at = $data['note'] === null ? null : now();
+            }
         }
     }
 

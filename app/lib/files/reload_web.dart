@@ -83,4 +83,6 @@ void Function() onVisibilityChange(void Function() f) {
   return () => web.document.removeEventListener('visibilitychange', js);
 }
 
+bool macRestartUnavailable = false;
+
 Future<bool> restartApp({Future<void> Function()? beforeExit}) async => false;

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart' show MethodChannel;
+
 /// Applications natives : pas de rechargement de page (le serveur mis à jour est utilisé directement).
 bool reloadApp() => false;
 
@@ -19,6 +21,9 @@ void setReloadMarker(String v) {}
 bool get pageHidden => false;
 
 void Function() onVisibilityChange(void Function() f) => () {};
+
+/// Mac sans relais de relance (installation antérieure à la 1.0.24) : l'utilisateur quitte et rouvre lui-même.
+bool macRestartUnavailable = false;
 
 /// Ordinateur : relance l'application (pour appliquer une mise à jour téléchargée). Téléphone : impossible, renvoie faux.
 /// La base locale est fermée d'abord, et la nouvelle instance démarre après un court délai, une fois celle-ci quittée
@@ -40,9 +45,22 @@ Future<bool> restartApp({Future<void> Function()? beforeExit}) async {
                 "Start-Process ('shell:AppsFolder\\' + \$p.PackageFamilyName + '!' + \$id) } else { Start-Process -FilePath '$path' }"
           : "Start-Sleep -Seconds 2; Start-Process -FilePath '$path'";
       await Process.start('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', cmd], mode: ProcessStartMode.detached);
-    } else if (Platform.isMacOS && exe.contains('.app/')) {
-      final app = exe.substring(0, exe.indexOf('.app/') + 4);
-      await Process.start('/bin/sh', ['-c', 'sleep 2; open -n "\$0"', app], mode: ProcessStartMode.detached);
+    } else if (Platform.isMacOS) {
+      // Mac (application sandboxée) : c'est macOS qui ouvre la nouvelle instance, après fermeture de la base locale.
+      // Sans ce relais (anciennes installations), on ne quitte pas : un script de relance n'y survivait pas,
+      // l'application se fermait sans revenir. La mise à jour s'applique alors à la prochaine ouverture.
+      const ch = MethodChannel('yomara/relaunch');
+      try {
+        if (await ch.invokeMethod<bool>('available') != true) throw StateError('relance indisponible');
+      } catch (_) {
+        macRestartUnavailable = true; // on ne ferme rien : l'application reste utilisable
+        return false;
+      }
+      if (beforeExit != null) await beforeExit();
+      try {
+        await ch.invokeMethod<bool>('relaunch');
+      } catch (_) {}
+      exit(0); // base déjà fermée : on quitte dans tous les cas, l'utilisateur rouvre si macOS a refusé
     } else {
       await Process.start('/bin/sh', ['-c', 'sleep 2; exec "\$0"', exe], mode: ProcessStartMode.detached);
     }

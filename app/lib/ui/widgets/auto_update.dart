@@ -240,7 +240,10 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
   void _restartNow() {
     if (_busy) return;
     _busy = true;
-    restartApp(beforeExit: LocalDb.closeAll).then((ok) => _busy = false);
+    restartApp(beforeExit: LocalDb.closeAll).then((ok) {
+      _busy = false;
+      if (!ok && macRestartUnavailable && mounted) setState(() {});
+    });
   }
 
   @override
@@ -264,12 +267,16 @@ class _AutoUpdateState extends State<AutoUpdate> with WidgetsBindingObserver {
           child: InkWell(
             borderRadius: BorderRadius.circular(24),
             onTap: _restartNow,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.system_update_alt, size: 18, color: Colors.white),
-                SizedBox(width: 8),
-                Text('Mise à jour prête · Redémarrer maintenant', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+                const Icon(Icons.system_update_alt, size: 18, color: Colors.white),
+                const SizedBox(width: 8),
+                Text(
+                  // Mac d'une ancienne installation : pas de relance automatique possible
+                  macRestartUnavailable ? 'Mise à jour prête · Quittez (⌘ Q) puis rouvrez l\'application' : 'Mise à jour prête · Redémarrer maintenant',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+                ),
               ]),
             ),
           ),

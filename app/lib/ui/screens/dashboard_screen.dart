@@ -227,7 +227,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
-    final sync = context.watch<SyncEngine>();
+    // Seuls les incidents de synchronisation comptent ici : pas de reconstruction du tableau de bord à chaque synchronisation
+    context.select<SyncEngine, int>((s) => s.issues.length);
+    final sync = context.read<SyncEngine>();
     final width = MediaQuery.of(context).size.width;
     final pad = width < 700 ? 16.0 : 24.0;
     final all = _kpis;

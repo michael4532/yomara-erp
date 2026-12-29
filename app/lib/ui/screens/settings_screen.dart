@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'mail_templates_screen.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'agences_screen.dart';
 
 import '../../core/config.dart';
+import '../../core/perf.dart';
 import '../../core/vat.dart';
 import 'document_editor.dart' show paymentMethods;
 import 'doc_templates_screen.dart';
@@ -122,7 +124,19 @@ class SettingsScreen extends StatelessWidget {
                 icon: const Icon(Icons.restart_alt, size: 18),
                 label: Text(tr('Recharger les données')),
               ),
+              OutlinedButton.icon(onPressed: () => showPerfDialog(context), icon: const Icon(Icons.speed, size: 18), label: Text(tr('Performances de cet appareil'))),
             ],
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: Perf.light,
+            builder: (context, light, _) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: light,
+              onChanged: Perf.setLight,
+              secondary: const Icon(Icons.bolt_outlined),
+              title: Text(tr('Mode léger')),
+              subtitle: Text(tr('Pour un ordinateur modeste : sans animations, synchronisation toutes les minutes.')),
+            ),
           ),
         ],
       ),
@@ -1297,4 +1311,57 @@ class _UserCardState extends State<_UserCard> {
 
 Future<void> _userDialog(BuildContext context, [Map<String, dynamic>? user]) async {
   if (await openUserEditor(context, user: user)) _usersRefresh.value++;
+}
+
+/// Diagnostic de fluidité de cet appareil, avec conseils et rapport à copier pour le support.
+Future<void> showPerfDialog(BuildContext context) async {
+  await showDialog(
+    context: context,
+    builder: (c) => StatefulBuilder(builder: (c, set) {
+      final r = Perf.report();
+      final hints = Perf.hints();
+      return YAlertDialog(
+        title: Row(children: [const Icon(Icons.speed, color: YColors.blue), const SizedBox(width: 8), Expanded(child: Text(tr('Performances de cet appareil')))]),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              for (final h in hints)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: YColors.blue.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.lightbulb_outline, size: 18, color: YColors.blue),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(tr(h), style: const TextStyle(fontSize: 13))),
+                  ]),
+                ),
+              const SizedBox(height: 6),
+              for (final e in r.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(width: 170, child: Text(tr(e.key), style: TextStyle(color: Theme.of(c).hintColor, fontSize: 13))),
+                    Expanded(child: Text(tr(e.value), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: [for (final e in Perf.report().entries) '${e.key} : ${e.value}', '', ...hints].join('\n')));
+              toast(c, tr('Rapport copié.'));
+            },
+            icon: const Icon(Icons.copy, size: 18),
+            label: Text(tr('Copier le rapport')),
+          ),
+          TextButton(onPressed: () => set(() {}), child: Text(tr('Actualiser'))),
+          FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Fermer'))),
+        ],
+      );
+    }),
+  );
 }

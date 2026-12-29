@@ -10,6 +10,7 @@ import 'api_client.dart';
 import 'config.dart';
 import 'home_widgets.dart';
 import 'local_db.dart';
+import 'perf.dart';
 import 'records_offline.dart';
 import 'json.dart';
 
@@ -85,13 +86,21 @@ class SyncEngine extends ChangeNotifier {
     await sync();
   }
 
+  void _restartTimer() {
+    if (_stopped || _timer == null) return;
+    _timer?.cancel();
+    _timer = Timer.periodic(Perf.light.value ? const Duration(seconds: 60) : AppConfig.syncInterval, (_) => sync());
+  }
+
   int get pendingCount => (LocalDb.isOpen ? LocalDb.outbox().length : 0) + RecordsOffline.queued;
 
   void start() {
     _stopped = false;
     _loadIssues();
     _timer?.cancel();
-    _timer = Timer.periodic(AppConfig.syncInterval, (_) => sync());
+    _timer = Timer.periodic(Perf.light.value ? const Duration(seconds: 60) : AppConfig.syncInterval, (_) => sync());
+    Perf.light.removeListener(_restartTimer);
+    Perf.light.addListener(_restartTimer);
     _connSub?.cancel();
     _connSub = Connectivity().onConnectivityChanged.listen((results) {
       final hasNet = results.any((r) => r != ConnectivityResult.none);
@@ -234,6 +243,7 @@ class SyncEngine extends ChangeNotifier {
       return;
     }
     syncing = true;
+    final watch = Stopwatch()..start();
     _idle = Completer<void>();
     unawaited(RecordsOffline.refreshCount());
     notifyListeners();
@@ -245,6 +255,7 @@ class SyncEngine extends ChangeNotifier {
       online = true;
       lastError = null;
       lastSyncAt = DateTime.now();
+      Perf.lastSyncMs = watch.elapsedMilliseconds;
       LocalDb.state().put('last_sync_at', lastSyncAt!.toIso8601String());
       // Widgets d'écran d'accueil : chiffres du jour à jour après chaque synchronisation
       unawaited(HomeWidgets.refresh());
