@@ -86,6 +86,90 @@ class DocumentsController extends Controller
         return $this->svc->serve($v, $f->path, \App\Support\SafeDownload::headers($v?->mime ?? $f->mime, (string) $name, $r->boolean('inline')));
     }
 
+    public const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
+
+    public const MEDIA_EXT = ['mp4' => 'video/mp4', 'webm' => 'video/webm', 'mov' => 'video/mp4', 'm4v' => 'video/mp4', 'ogv' => 'video/ogg',
+        'mp3' => 'audio/mpeg', 'm4a' => 'audio/mp4', 'aac' => 'audio/aac', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'opus' => 'audio/ogg'];
+
+    /** Vignette JPEG (480 px) d'une image ou d'une vidéo, pour la grille des documents ; gardée en cache par version. */
+    public function thumb(Request $r, string $id)
+    {
+        $f = $this->file($r, $id);
+        $ext = strtolower((string) $f->extension);
+        $video = isset(self::MEDIA_EXT[$ext]) && str_starts_with(self::MEDIA_EXT[$ext], 'video/');
+        abort_unless(in_array($ext, self::IMAGE_EXT, true) || $video, 404);
+        $disk = Storage::disk('local');
+        $cache = 'cache/doc-thumbs/'.$f->id.'-'.$f->current_version.'.jpg';
+        $miss = 'cache/doc-thumbs/'.$f->id.'-'.$f->current_version.'.none';
+        abort_if($disk->exists($miss), 404);
+        if (! $disk->exists($cache)) {
+            $v = DocVersion::where('file_id', $f->id)->where('number', $f->current_version)->first();
+            $pool = app(\App\Storage\StoragePool::class);
+            $path = $v?->path ?? $f->path;
+            abort_unless($path && $pool->exists($v?->backend_id, $path), 404);
+            [$local, $temp] = $pool->localPath($v?->backend_id, $path);
+            try {
+                $jpg = $video ? \App\Support\Thumbnailer::videoFrame($local) : \App\Support\Thumbnailer::image($local);
+                if ($jpg === null) {
+                    $disk->put($miss, '1'); // pas de GD ni de ffmpeg sur ce serveur : l'appli garde l'icône
+
+                    abort(404);
+                }
+                $disk->put($cache, $jpg);
+            } finally {
+                if ($temp && is_file($local)) {
+                    @unlink($local);
+                }
+            }
+        }
+
+        return response()->file($disk->path($cache), ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=604800']);
+    }
+
+    /** Lecture d'une vidéo ou d'un son dans l'application : lien signé (2 h) vers un lecteur et vers le flux. */
+    public function media(Request $r, string $id)
+    {
+        $f = $this->file($r, $id);
+        abort_unless(isset(self::MEDIA_EXT[strtolower((string) $f->extension)]), 422, 'Ce fichier ne se lit pas dans le lecteur.');
+        $exp = now()->addHours(2);
+
+        // Liens relatifs : l'application les complète avec l'adresse du serveur qu'elle utilise (domaine propre, sous-domaine…)
+        return ['data' => [
+            'player' => \Illuminate\Support\Facades\URL::temporarySignedRoute('documents.player', $exp, ['id' => $f->id], false),
+            'stream' => \Illuminate\Support\Facades\URL::temporarySignedRoute('documents.stream', $exp, ['id' => $f->id], false),
+        ]];
+    }
+
+    /** Flux du fichier (lien signé) : lecture progressive, le serveur accepte les plages d'octets. */
+    public function stream(Request $r, string $id)
+    {
+        $f = DocFile::withoutGlobalScopes()->findOrFail($id);
+        $mime = self::MEDIA_EXT[strtolower((string) $f->extension)] ?? null;
+        abort_unless($mime, 404);
+        $v = DocVersion::withoutGlobalScopes()->where('file_id', $f->id)->where('number', $f->current_version)->first();
+        $ext = strtolower((string) $f->extension);
+
+        return $this->svc->serve($v, $f->path, ['Content-Type' => $mime, 'Cache-Control' => 'private, max-age=7200', 'X-Content-Type-Options' => 'nosniff', 'Content-Disposition' => 'inline; filename="media.'.$ext.'"'], $r);
+    }
+
+    /** Page du lecteur (lien signé) affichée dans l'application. */
+    public function player(Request $r, string $id)
+    {
+        $f = DocFile::withoutGlobalScopes()->findOrFail($id);
+        $mime = self::MEDIA_EXT[strtolower((string) $f->extension)] ?? null;
+        abort_unless($mime, 404);
+        $src = \Illuminate\Support\Facades\URL::temporarySignedRoute('documents.stream', now()->addHours(2), ['id' => $f->id], false);
+        $tag = str_starts_with($mime, 'audio/') ? 'audio' : 'video';
+        $name = e($f->name);
+        $html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$name.'</title>'
+            .'<style>html,body{margin:0;height:100%;background:#0b1220;color:#e2e8f0;font-family:system-ui,sans-serif}.w{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}'
+            .'video{max-width:100%;max-height:calc(100% - 40px);background:#000;outline:0}audio{width:min(560px,90%)}.n{font-size:14px;opacity:.75;padding:0 16px;text-align:center}</style></head>'
+            .'<body><div class="w"><'.$tag.' src="'.e($src).'" controls autoplay playsinline preload="metadata" controlslist="nodownload"></'.$tag.'><div class="n">'.$name.'</div></div></body></html>';
+
+        return response($html, 200, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex',
+            'X-Frame-Options' => 'SAMEORIGIN', 'Content-Security-Policy' => "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"]);
+    }
+
     public function versions(Request $r, string $id)
     {
         $f = $this->file($r, $id);

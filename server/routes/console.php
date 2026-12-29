@@ -102,6 +102,19 @@ Artisan::command('erp:marketing-dispatch', function () {
     $this->info("$n campagne(s) lancée(s).");
 })->purpose('Lance les campagnes programmées');
 
+Artisan::command('erp:marketing-purge', function () {
+    // Corbeille du marketing : campagnes et modèles supprimés depuis plus de 30 jours effacés définitivement
+    $limit = now()->subDays(\App\Modules\Marketing\Models\Campaign::TRASH_DAYS);
+    $c = 0;
+    foreach (\App\Modules\Marketing\Models\Campaign::withoutGlobalScopes()->whereNotNull('deleted_at')->where('deleted_at', '<', $limit)->get() as $camp) {
+        \App\Modules\Marketing\Models\CampaignMessage::withoutGlobalScopes()->where('campaign_id', $camp->id)->delete();
+        $camp->forceDelete();
+        $c++;
+    }
+    $t = \App\Modules\Marketing\Models\Template::withoutGlobalScopes()->whereNotNull('deleted_at')->where('deleted_at', '<', $limit)->forceDelete();
+    $this->info("$c campagne(s) et $t modèle(s) supprimé(s) définitivement.");
+})->purpose('Vide la corbeille du marketing (plus de 30 jours)');
+
 Artisan::command('erp:marketing-birthdays', function () {
     $n = 0;
     foreach (\App\Models\Company::where('status', '!=', 'suspended')->get() as $company) {
@@ -195,6 +208,7 @@ Schedule::command('erp:subscription-reminders')->dailyAt('08:40');
 Schedule::command('erp:license-check')->everySixHours()->withoutOverlapping();
 Schedule::command('erp:marketing-dispatch')->everyMinute()->withoutOverlapping();
 Schedule::command('erp:marketing-birthdays')->dailyAt('08:00');
+Schedule::command('erp:marketing-purge')->dailyAt('03:40');
 Schedule::command('erp:interventions-contracts')->dailyAt('05:30');
 Schedule::command('erp:fidelite-expire')->dailyAt('02:30');
 Artisan::command('erp:signature-maintenance', function () {

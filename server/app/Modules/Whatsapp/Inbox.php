@@ -325,6 +325,38 @@ class Inbox
     public const SAFE_EXT = ['jpg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'txt', 'csv', 'zip',
         'mp3', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'amr', 'wav', 'mp4', '3gp', 'mov', 'webm'];
 
+    /**
+     * Import d'une discussion exportée depuis le téléphone dans la conversation du numéro donné.
+     * $me : nom de l'expéditeur côté entreprise (ses messages deviennent « envoyés ») ; les doublons sont ignorés.
+     */
+    public function importExport(Company $c, ChatExport $x, string $phone, ?string $name, ?string $me): array
+    {
+        @set_time_limit(300);
+        $added = $files = $dupes = 0;
+        foreach ($x->messages as $m) {
+            $id = 'exp:'.substr(sha1($phone.'|'.$m['at']->format('Y-m-d H:i:s').'|'.$m['sender'].'|'.$m['body'].'|'.$m['file']), 0, 40);
+            $type = ChatExport::typeFor($m['file']);
+            $msg = $this->archive($c, ['phone' => $phone, 'name' => $name, 'id' => $id, 'direction' => $me !== null && $m['sender'] === $me ? 'out' : 'in',
+                'type' => $type, 'body' => $m['body'] !== '' ? $m['body'] : null, 'file' => $m['file'], 'at' => $m['at']]);
+            if (! $msg) {
+                $dupes++;
+
+                continue;
+            }
+            $added++;
+            if ($m['file'] !== null && isset($x->files[$m['file']])) {
+                $mime = ChatExport::mimeFor($m['file']);
+                $msg->forceFill(['media_path' => $this->storeFile($c, $x->files[$m['file']], $mime, $m['file']), 'media_mime' => $mime])->saveQuietly();
+                $files++;
+            } elseif ($m['file'] !== null) {
+                $msg->forceFill(['body' => trim(($msg->body ?? '').' [fichier '.$m['file'].' non inclus dans l\'export]')])->saveQuietly();
+            }
+        }
+        $conv = $this->conversation($c, $phone, $name);
+
+        return ['messages' => $added, 'files' => $files, 'duplicates' => $dupes, 'conversation_id' => $conv->id];
+    }
+
     public function storeFile(Company $c, string $bytes, ?string $mime, ?string $name): string
     {
         $ext = strtolower(pathinfo((string) $name, PATHINFO_EXTENSION)) ?: (explode('/', explode(';', (string) $mime)[0])[1] ?? 'bin');

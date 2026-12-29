@@ -79,14 +79,36 @@ class TemplatesTab extends StatelessWidget {
     }
   }
 
+  Future<void> _trash(BuildContext context, Map<String, dynamic> t) async {
+    if (!await confirm(context, tr('Mettre le modèle à la corbeille ?'), tr('« ${t['name']} » reste ${mkMap(data['trash'])['days'] ?? 30} jours dans la corbeille (onglet Campagnes › Corbeille), puis est supprimé définitivement.'),
+            ok: tr('Supprimer'), danger: true) ||
+        !context.mounted) {
+      return;
+    }
+    try {
+      await context.read<Session>().api.delete('marketing/templates/${t['id']}');
+      if (context.mounted) toast(context, tr('Modèle mis à la corbeille.'));
+      reload();
+    } catch (e) {
+      if (context.mounted) toast(context, errorText(e), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final templates = mkList(data['templates']);
+    final trashed = mkList(mkMap(data['trash'])['templates']).length;
     return ListView(padding: const EdgeInsets.fromLTRB(24, 16, 24, 24), children: [
       Row(children: [
         Expanded(child: Text(tr('Modèles réutilisables pour vos campagnes, automatisations et propositions commerciales.'), style: TextStyle(color: Theme.of(context).hintColor))),
         if (canManage) FilledButton.tonalIcon(onPressed: () => _create(context), icon: const Icon(Icons.add), label: Text(tr('Modèle'))),
       ]),
+      if (trashed > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(tr('$trashed modèle${trashed > 1 ? 's' : ''} dans la corbeille : retrouvez-${trashed > 1 ? 'les' : 'le'} dans Campagnes › Corbeille pour ${trashed > 1 ? 'les' : 'le'} restaurer.'),
+              style: TextStyle(fontSize: 12.5, color: Theme.of(context).hintColor)),
+        ),
       const SizedBox(height: 12),
       Wrap(spacing: 14, runSpacing: 14, children: [
         for (final t in templates)
@@ -124,6 +146,20 @@ class TemplatesTab extends StatelessWidget {
                         Icon(channelIcons[t['channel']], color: YColors.blue, size: 18),
                         const SizedBox(width: 6),
                         Expanded(child: Text(tr('${t['name']}'), style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        if (canManage)
+                          SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: PopupMenuButton<String>(
+                              padding: EdgeInsets.zero,
+                              iconSize: 18,
+                              tooltip: tr('Actions'),
+                              onSelected: (_) => _trash(context, t),
+                              itemBuilder: (_) => [
+                                PopupMenuItem(value: 'trash', child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.delete_outline, color: YColors.danger), title: Text(tr('Mettre à la corbeille')))),
+                              ],
+                            ),
+                          ),
                       ]),
                       const SizedBox(height: 4),
                       Text(tr('${t['subject'] ?? mkChannelLabels[t['channel']]}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
@@ -185,7 +221,7 @@ class _TemplateScreenState extends State<TemplateScreen> {
             IconButton(
               tooltip: tr('Supprimer'),
               onPressed: () async {
-                if (!await confirm(context, tr('Supprimer ce modèle ?'), '${_t!['name']}', danger: true, ok: tr('Supprimer'))) return;
+                if (!await confirm(context, tr('Mettre ce modèle à la corbeille ?'), tr('« ${_t!['name']} » reste 30 jours dans la corbeille, puis est supprimé définitivement.'), danger: true, ok: tr('Supprimer'))) return;
                 await api.delete('marketing/templates/${widget.id}');
                 if (context.mounted) Navigator.pop(context);
               },

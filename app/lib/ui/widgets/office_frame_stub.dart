@@ -16,11 +16,14 @@ bool get officeEmbedded => Platform.isAndroid || Platform.isIOS || Platform.isMa
 Future<WebViewEnvironment?> _windowsEnvironment() => windowsWebViewEnvironment();
 
 class OfficeFrame extends StatefulWidget {
-  const OfficeFrame({super.key, required this.url, this.onClose, this.onSaved});
+  const OfficeFrame({super.key, required this.url, this.onClose, this.onSaved, this.inDialog = false});
 
   final String url;
   final VoidCallback? onClose;
   final VoidCallback? onSaved;
+
+  /// Affiché dans une fenêtre : il reste cliquable tant qu'aucune autre fenêtre ne s'ouvre par-dessus.
+  final bool inDialog;
 
   @override
   State<OfficeFrame> createState() => _OfficeFrameState();

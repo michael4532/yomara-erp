@@ -8,11 +8,12 @@ import '../../i18n/i18n.dart';
 import 'y_dropdown.dart';
 
 /// Bouton « Ajouter au rapport » : note l'activité (avec commentaire et temps passé) dans le rapport de la semaine.
-Future<void> addToReport(BuildContext context, {required String title, String? module, String? type, String? id, String? details}) async {
+Future<bool> addToReport(BuildContext context, {required String title, String? module, String? type, String? id, String? details, DateTime? date}) async {
   final s = context.read<Session>();
   final t = TextEditingController(text: title);
   final d = TextEditingController(text: details ?? '');
-  var day = DateTime.now();
+  var day = date ?? DateTime.now();
+  if (day.isBefore(DateTime.now().subtract(const Duration(days: 60)))) day = DateTime.now();
   var minutes = 0;
   final ok = await showDialog<bool>(
     context: context,
@@ -68,20 +69,44 @@ Future<void> addToReport(BuildContext context, {required String title, String? m
       ),
     ),
   );
-  if (ok != true || !context.mounted) return;
+  if (ok != true || !context.mounted) return false;
   try {
     final r = await RecordsOffline.send(s.api, 'POST', 'activite/entries', {
       'title': t.text.trim(), if (d.text.trim().isNotEmpty) 'details': d.text.trim(), 'date': isoDate(day), if (minutes > 0) 'minutes': minutes,
       'source_module': ?module, 'source_type': ?type, 'source_id': ?id,
     }, 'Activité « ${t.text.trim()} »');
-    if (!context.mounted) return;
-    if ((r as Map)['offline'] == true) return toast(context, tr('Pas de connexion : activité notée sur l\'appareil, ajoutée au rapport au retour du réseau.'));
+    if (!context.mounted) return true;
+    if ((r as Map)['offline'] == true) {
+      toast(context, tr('Pas de connexion : activité notée sur l\'appareil, ajoutée au rapport au retour du réseau.'));
+      return true;
+    }
     final sent = r['data']?['report_already_sent'] == true;
     toast(context, sent ? 'Ajouté. Le rapport de cette période est déjà envoyé : l\'activité figurera dans la période suivante si vous changez la date.' : 'Ajouté à votre rapport d\'activité.');
+    return true;
   } catch (e) {
     if (context.mounted) toast(context, errorText(e), error: true);
+    return false;
   }
 }
+
+/// Plusieurs tâches d'un coup dans le rapport d'activité (sans fenêtre de saisie). Renvoie le nombre ajouté.
+Future<int> addTasksToReport(BuildContext context, List<({String title, String id, DateTime date})> tasks) async {
+  final api = context.read<Session>().api;
+  var n = 0;
+  for (final t in tasks) {
+    try {
+      await RecordsOffline.send(api, 'POST', 'activite/entries', {'title': t.title, 'date': isoDate(t.date), 'source_module': 'todo', 'source_type': 'todo', 'source_id': t.id}, 'Activité « ${t.title} »');
+      n++;
+    } catch (e) {
+      if (context.mounted) toast(context, errorText(e), error: true);
+      break;
+    }
+  }
+  return n;
+}
+
+/// Tâches de « Ma journée » déjà ajoutées au rapport (gardé sur l'appareil, pour ne pas les ajouter deux fois)
+final reportedTodos = ValueNotifier<Set<String>>(<String>{});
 
 /// Bouton prêt à l'emploi (rien si le module n'est pas actif).
 class AddToReportButton extends StatelessWidget {

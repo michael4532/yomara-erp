@@ -287,6 +287,44 @@ class InboxController extends Controller
         return ['data' => $r, 'message' => $r['messages'] ? "{$r['messages']} message(s) récupéré(s) dans {$r['chats']} conversation(s)." : 'Aucun nouveau message à récupérer.'];
     }
 
+    /**
+     * Discussion exportée depuis WhatsApp (.txt ou .zip avec médias) : sans « me », renvoie un aperçu (participants, période) ;
+     * avec « me » (ou « none »), importe dans la conversation du numéro.
+     */
+    public function uploadHistory(Request $r)
+    {
+        $d = $r->validate(['file' => 'required|file|max:204800', 'phone' => 'nullable|string|max:30', 'name' => 'nullable|string|max:190', 'me' => 'nullable|string|max:120']);
+        $f = $r->file('file');
+        $ext = strtolower($f->getClientOriginalExtension());
+        abort_unless(in_array($ext, ['txt', 'zip'], true), 422, 'Choisissez le fichier .txt ou .zip exporté depuis WhatsApp.');
+        try {
+            $x = ChatExport::fromUpload($f->getRealPath(), $f->getClientOriginalName());
+        } catch (\DomainException $e) {
+            return $this->fail($e);
+        }
+        if (! $x->messages) {
+            return response()->json(['message' => 'Aucun message reconnu dans ce fichier. Exportez la discussion depuis WhatsApp (Plus › Exporter la discussion).'], 422);
+        }
+        // Nom proposé : celui de l'export (« Discussion WhatsApp avec Awa.txt »)
+        $guess = preg_match('/(?:avec|with)\s+(.+?)(?:\.(?:txt|zip))?$/iu', $f->getClientOriginalName(), $g) ? trim($g[1]) : null;
+        if (! isset($d['me'])) {
+            return ['data' => ['senders' => $x->senders(), 'count' => count($x->messages), 'files' => count($x->files), 'name' => $guess,
+                'from' => $x->messages[0]['at']->toDateString(), 'to' => end($x->messages)['at']->toDateString()]];
+        }
+        $phone = Phone::digits((string) ($d['phone'] ?? ''));
+        abort_unless($phone, 422, 'Indiquez le numéro WhatsApp de la personne.');
+        $me = $d['me'] === 'none' ? null : $d['me'];
+        $other = collect($x->senders())->pluck('name')->first(fn ($n) => $n !== $me);
+        $res = $this->inbox->importExport(app('tenant'), $x, $phone, $d['name'] ?? $other ?? $guess, $me);
+        $conv = Conversation::find($res['conversation_id']);
+        if ($conv && ! $conv->assigned_to) {
+            $conv->forceFill(['assigned_to' => $r->user()->id])->save();
+        }
+
+        return ['data' => $res + ['conversation' => $conv ? self::convRow($conv->fresh(), $this->users()) : null],
+            'message' => "{$res['messages']} message(s) importé(s)".($res['files'] ? " dont {$res['files']} fichier(s)" : '').($res['duplicates'] ? ", {$res['duplicates']} déjà présent(s)" : '').'.'];
+    }
+
     public function syncTemplates()
     {
         try {

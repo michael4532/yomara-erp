@@ -44,6 +44,20 @@ class MarketingController extends Controller
             'campaigns' => Campaign::latest('id')->limit(200)->get()->map(fn ($c) => $c->only(['id', 'name', 'kind', 'channel', 'subject', 'status', 'scheduled_at', 'sent_at', 'stats', 'list_ids', 'created_at'])
                 + ['status_label' => Campaign::STATUSES[$c->status] ?? $c->status, 'kind_label' => Campaign::KINDS[$c->kind] ?? $c->kind]),
             'contacts_total' => Contact::count(),
+            // Contacts joignables par canal (adresse présente, non désinscrits, canal autorisé)
+            'reach' => ['email' => Contact::reachable(Contact::query(), 'email')->count(), 'sms' => Contact::reachable(Contact::query(), 'sms')->count(),
+                'whatsapp' => Contact::reachable(Contact::query(), 'whatsapp')->count()],
+            // Corbeille : campagnes et modèles supprimés, gardés 30 jours
+            'trash' => [
+                'campaigns' => Campaign::onlyTrashed()->latest('deleted_at')->limit(200)->get()->map(fn ($c) => $c->only(['id', 'name', 'kind', 'channel', 'status', 'sent_at', 'stats', 'created_at', 'deleted_at'])
+                    + ['status_label' => Campaign::STATUSES[$c->status] ?? $c->status, 'kind_label' => Campaign::KINDS[$c->kind] ?? $c->kind, 'purge_at' => $c->deleted_at?->copy()->addDays(Campaign::TRASH_DAYS)->toDateString()]),
+                'templates' => Template::onlyTrashed()->latest('deleted_at')->limit(200)->get(['id', 'name', 'channel', 'subject', 'deleted_at'])
+                    ->map(fn ($t) => $t->toArray() + ['purge_at' => $t->deleted_at?->copy()->addDays(Template::TRASH_DAYS)->toDateString()]),
+                'days' => Campaign::TRASH_DAYS,
+            ],
+            'projects' => \Illuminate\Support\Facades\Schema::hasTable('ct_projects')
+                ? \Illuminate\Support\Facades\DB::table('ct_projects')->where('company_id', $company->id)->whereNull('deleted_at')->where('active', true)->orderBy('name')->get(['id', 'name', 'color'])
+                : [],
             'channels' => $this->messaging->available($company),
             'kinds' => Campaign::KINDS,
             'block_types' => EmailRenderer::BLOCK_TYPES,
@@ -56,13 +70,20 @@ class MarketingController extends Controller
 
     public function storeList(Request $r)
     {
-        return response()->json(MkList::create($r->validate(['name' => 'required|string|max:120', 'description' => 'nullable|string|max:255'])), 201);
+        $d = $r->validate(['name' => 'required|string|max:120', 'description' => 'nullable|string|max:255', 'channel' => 'nullable|in:email,sms,whatsapp', 'contact_ids' => 'nullable|array|max:20000', 'contact_ids.*' => 'integer']);
+        $l = MkList::create(collect($d)->except('contact_ids')->all());
+        // Liste faite d'une sélection de contacts (ex. pour lancer une campagne à ces personnes)
+        if (! empty($d['contact_ids'])) {
+            $l->contacts()->syncWithoutDetaching(Contact::whereIn('id', $d['contact_ids'])->pluck('id')->all());
+        }
+
+        return response()->json($l->loadCount('contacts'), 201);
     }
 
     public function updateList(Request $r, int $id)
     {
         $l = MkList::findOrFail($id);
-        $l->update($r->validate(['name' => 'sometimes|string|max:120', 'description' => 'nullable|string|max:255']));
+        $l->update($r->validate(['name' => 'sometimes|string|max:120', 'description' => 'nullable|string|max:255', 'channel' => 'nullable|in:email,sms,whatsapp']));
 
         return $l;
     }
@@ -104,7 +125,7 @@ class MarketingController extends Controller
             'email' => 'nullable|email|max:190', 'phone' => 'nullable|string|max:40', 'tags' => 'nullable|string|max:190',
             'list_ids' => 'nullable|array', 'list_ids.*' => ['integer', Rule::exists('mk_lists', 'id')->where('company_id', app('tenant')->id)],
             'unsubscribed_email' => 'nullable|boolean', 'unsubscribed_sms' => 'nullable|boolean', 'unsubscribed_whatsapp' => 'nullable|boolean',
-            'birthday' => 'nullable|date', 'city' => 'nullable|string|max:120', 'fields' => 'nullable|array', 'fields.*' => 'nullable|string|max:500',
+            'birthday' => 'nullable|date', 'channels' => ['nullable', 'string', 'max:40', 'regex:/^(email|sms|whatsapp)(,(email|sms|whatsapp))*$/'], 'city' => 'nullable|string|max:120', 'fields' => 'nullable|array', 'fields.*' => 'nullable|string|max:500',
         ];
     }
 
@@ -112,7 +133,7 @@ class MarketingController extends Controller
     {
         $oldTags = $c->exists ? $c->tagList() : [];
         $oldLists = $c->exists ? $c->lists()->pluck('mk_lists.id')->all() : [];
-        $c->fill(collect($d)->only(['first_name', 'last_name', 'company_name', 'email', 'phone', 'tags', 'birthday', 'city', 'fields'])->all());
+        $c->fill(collect($d)->only(['first_name', 'last_name', 'company_name', 'email', 'phone', 'tags', 'birthday', 'city', 'fields', 'channels'])->all());
         foreach (['email', 'sms', 'whatsapp'] as $ch) {
             if (array_key_exists('unsubscribed_'.$ch, $d)) {
                 $c->{'unsubscribed_'.$ch.'_at'} = $d['unsubscribed_'.$ch] ? ($c->{'unsubscribed_'.$ch.'_at'} ?? now()) : null;
@@ -256,7 +277,9 @@ class MarketingController extends Controller
             'partner_type' => 'nullable|in:prospect,customer,supplier,both,all',
             'project_id' => ['nullable', 'uuid', \App\Support\TenantRef::of('ct_projects')],
             'salesperson_id' => 'nullable|integer',
+            'only_channel' => 'nullable|in:email,sms,whatsapp',
         ]);
+        $only = $d['only_channel'] ?? null;
         $list = MkList::findOrFail($d['list_id']);
         $rows = [];
         // Accès au mailing donné seulement par une équipe de projet : uniquement les contacts de ces projets
@@ -336,6 +359,15 @@ class MarketingController extends Controller
         }
         @set_time_limit(600);
         foreach ($rows as $row) {
+            // Import « SMS / WhatsApp uniquement » : l'e-mail n'est pas repris ; « e-mail uniquement » : le téléphone non plus
+            if ($only) {
+                if ($only === 'email') {
+                    unset($row['phone']);
+                } else {
+                    unset($row['email']);
+                }
+                $row['channels'] = $only;
+            }
             if (empty($row['email']) && empty($row['phone'])) {
                 $skipped++;
 
@@ -343,6 +375,9 @@ class MarketingController extends Controller
             }
             if ($c = $this->find($row['email'] ?? null, $row['phone'] ?? null)) {
                 $updated++;
+                if ($only && $c->channels && ! in_array($only, explode(',', $c->channels), true)) {
+                    $c->forceFill(['channels' => $c->channels.','.$only])->saveQuietly(); // déjà limité à un autre canal : on ajoute celui-ci
+                }
             } else {
                 $c = Contact::create($row);
                 $added++;
@@ -412,11 +447,26 @@ class MarketingController extends Controller
         return $t;
     }
 
-    public function destroyTemplate(int $id)
+    /** Modèle mis à la corbeille (supprimé définitivement après 30 jours). */
+    public function destroyTemplate(Request $r, int $id)
     {
-        Template::findOrFail($id)->delete();
+        $t = Template::withTrashed()->findOrFail($id);
+        if ($t->trashed() || $r->boolean('force')) {
+            $t->forceDelete();
 
-        return ['ok' => true];
+            return ['ok' => true, 'deleted' => 'forever'];
+        }
+        $t->delete();
+
+        return ['ok' => true, 'deleted' => 'trash'];
+    }
+
+    public function restoreTemplate(int $id)
+    {
+        $t = Template::onlyTrashed()->findOrFail($id);
+        $t->restore();
+
+        return $t;
     }
 
     // ---------- Campagnes ----------
@@ -536,16 +586,35 @@ class MarketingController extends Controller
         return response()->json($c, 201);
     }
 
-    public function destroyCampaign(int $id)
+    /** Campagne mise à la corbeille (supprimée définitivement après 30 jours) ; dans la corbeille, suppression définitive. */
+    public function destroyCampaign(Request $r, int $id)
     {
-        $c = Campaign::findOrFail($id);
+        $c = Campaign::withTrashed()->findOrFail($id);
         if ($c->status === 'sending') {
             return $this->fail('Annulez d\'abord l\'envoi en cours.');
         }
-        CampaignMessage::where('campaign_id', $c->id)->delete();
+        if ($c->trashed() || $r->boolean('force')) {
+            CampaignMessage::where('campaign_id', $c->id)->delete();
+            $c->forceDelete();
+
+            return ['ok' => true, 'deleted' => 'forever'];
+        }
+        if ($c->status === 'scheduled') {
+            $c->status = 'draft'; // une campagne programmée mise à la corbeille ne part pas
+            $c->scheduled_at = null;
+            $c->save();
+        }
         $c->delete();
 
-        return ['ok' => true];
+        return ['ok' => true, 'deleted' => 'trash'];
+    }
+
+    public function restoreCampaign(int $id)
+    {
+        $c = Campaign::onlyTrashed()->findOrFail($id);
+        $c->restore();
+
+        return $c;
     }
 
     public function send(Request $r, int $id)

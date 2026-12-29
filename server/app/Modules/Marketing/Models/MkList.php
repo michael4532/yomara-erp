@@ -12,7 +12,7 @@ class MkList extends Model
 
     protected $table = 'mk_lists';
 
-    protected $fillable = ['name', 'description'];
+    protected $fillable = ['name', 'description', 'channel'];
 
     public function contacts(): BelongsToMany
     {

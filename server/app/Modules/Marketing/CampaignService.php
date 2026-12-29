@@ -23,7 +23,6 @@ class CampaignService
     /** Destinataires : contacts des listes et segments choisis, joignables sur le canal, confirmés et non désinscrits. */
     public function recipients(Campaign $c)
     {
-        $field = $c->channel === 'email' ? 'email' : 'phone';
         $segments = Segment::whereIn('id', $c->segment_ids ?: [0])->get();
 
         return Contact::where(function ($w) use ($c, $segments) {
@@ -32,9 +31,7 @@ class CampaignService
                 $w->orWhere(fn ($x) => Segment::apply($x, $seg->match, (array) $seg->conditions));
             }
         })
-            ->where(fn ($q) => $q->whereNull('opt_in')->orWhere('opt_in', '!=', 'pending'))
-            ->whereNotNull($field)->where($field, '!=', '')
-            ->whereNull('unsubscribed_'.$c->channel.'_at')
+            ->tap(fn ($q) => Contact::reachable($q, $c->channel))
             ->get()->unique(fn ($ct) => $c->channel === 'email' ? $ct->email : preg_replace('/\D/', '', (string) $ct->phone))->values();
     }
 

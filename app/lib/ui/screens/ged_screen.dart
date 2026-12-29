@@ -19,7 +19,7 @@ import '../widgets/upload_tray.dart';
 import '../widgets/yo_chat_kit.dart' show YoDropOverlay, YoRingAvatar;
 import '../widgets/office_frame.dart';
 import '../widgets/pdf_viewer.dart';
-import '../navigation.dart' show ShellNav;
+import '../navigation.dart' show ShellNav, UiPrefs;
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
@@ -85,9 +85,9 @@ String _gedKind(String? ext) => switch ((ext ?? '').toLowerCase()) {
   'doc' || 'docx' || 'odt' || 'rtf' || 'txt' || 'md' => 'word',
   'xls' || 'xlsx' || 'ods' || 'csv' => 'excel',
   'ppt' || 'pptx' || 'odp' => 'slides',
-  'jpg' || 'jpeg' || 'png' || 'gif' || 'webp' || 'heic' => 'image',
-  'mp4' || 'mov' || 'avi' => 'video',
-  'mp3' || 'wav' || 'm4a' || 'ogg' => 'audio',
+  'jpg' || 'jpeg' || 'png' || 'gif' || 'webp' || 'heic' || 'bmp' => 'image',
+  'mp4' || 'mov' || 'avi' || 'webm' || 'm4v' || 'mkv' || 'ogv' => 'video',
+  'mp3' || 'wav' || 'm4a' || 'ogg' || 'aac' || 'opus' => 'audio',
   'zip' || 'rar' || '7z' => 'archive',
   _ => 'other',
 };
@@ -145,10 +145,64 @@ Future<void> openOffice(BuildContext context, String url) async {
   ));
 }
 
-/// Ouvre un document : Word / Excel dans l'éditeur en ligne, PDF dans la visionneuse, image à l'écran, autre format enregistré.
+/// Vidéos et sons lus dans l'application (lecteur du serveur, lecture progressive)
+const gedMediaExt = {'mp4', 'webm', 'mov', 'm4v', 'ogv', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus'};
+const gedImageExt = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'};
+const _gedThumbExt = {...gedImageExt, 'mp4', 'webm', 'mov', 'm4v', 'ogv', 'avi', 'mkv'};
+
+bool gedIsVideo(String? ext) => _gedKind(ext) == 'video';
+
+/// Lecteur vidéo / audio : page du serveur (lien signé de 2 h) affichée dans l'application.
+Future<void> gedPlay(BuildContext context, Map f) async {
+  final String url;
+  try {
+    final api = context.read<Session>().api;
+    final r = await api.get('documents/files/${f['id']}/media');
+    final p = '${r['data']['player']}';
+    url = p.startsWith('http') ? p : '${api.baseUrl.replaceAll(RegExp(r'/+$'), '')}$p';
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e), error: true);
+    return;
+  }
+  if (!context.mounted) return;
+  final audio = _gedKind('${f['extension']}') == 'audio';
+  final size = MediaQuery.sizeOf(context);
+  await showDialog(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: .82),
+    builder: (d) => Dialog(
+      backgroundColor: const Color(0xFF0B1220),
+      insetPadding: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: SizedBox(
+        width: audio ? 620 : (size.width * .92).clamp(320, 1280).toDouble(),
+        height: audio ? 260 : (size.height * .86).clamp(260, 860).toDouble(),
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+            child: Row(children: [
+              Icon(audio ? Icons.audiotrack : Icons.movie_outlined, color: Colors.white70, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(tr('${f['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+              IconButton(tooltip: tr('Télécharger'), onPressed: () => gedSave(context, f), icon: const Icon(Icons.download_outlined, color: Colors.white70)),
+              IconButton(tooltip: tr('Fermer'), onPressed: () => Navigator.pop(d), icon: const Icon(Icons.close, color: Colors.white)),
+            ]),
+          ),
+          Expanded(child: OfficeFrame(url: url, inDialog: true, onClose: () => Navigator.pop(d))),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// Ouvre un document : Word / Excel dans l'éditeur en ligne, PDF dans la visionneuse, image à l'écran, vidéo et son dans le lecteur, autre format enregistré.
 Future<void> gedOpen(BuildContext context, Map f, {int? version}) async {
   if (version == null && gedOfficeExt.contains('${f['extension'] ?? ''}'.toLowerCase())) {
     return gedOffice(context, file: f);
+  }
+  if (version == null && gedMediaExt.contains('${f['extension'] ?? ''}'.toLowerCase())) {
+    return gedPlay(context, f);
   }
   final bytes = await _download(context, f, version: version);
   if (bytes == null || !context.mounted) return;
@@ -166,13 +220,24 @@ Future<void> gedOpen(BuildContext context, Map f, {int? version}) async {
             } catch (_) {}
           }
         : null);
-  } else if (['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) {
+  } else if (gedImageExt.contains(ext)) {
     await showDialog(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: .82),
       builder: (d) => Dialog(
+        backgroundColor: const Color(0xFF0B1220),
+        insetPadding: const EdgeInsets.all(16),
+        clipBehavior: Clip.antiAlias,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(title: Text(tr('${f['name']}')), trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(d))),
-          Flexible(child: InteractiveViewer(child: Image.memory(Uint8List.fromList(bytes)))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+            child: Row(children: [
+              Expanded(child: Text(tr('${f['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+              IconButton(tooltip: tr('Télécharger'), onPressed: () => gedSave(context, f), icon: const Icon(Icons.download_outlined, color: Colors.white70)),
+              IconButton(tooltip: tr('Fermer'), onPressed: () => Navigator.pop(d), icon: const Icon(Icons.close, color: Colors.white)),
+            ]),
+          ),
+          Flexible(child: InteractiveViewer(maxScale: 6, child: Image.memory(Uint8List.fromList(bytes)))),
         ]),
       ),
     );
@@ -248,6 +313,7 @@ class _GedScreenState extends State<GedScreen> {
   String? _folder;
   String _mode = 'browse'; // browse, search, trash, expiring
   bool _dropHover = false;
+  bool _grid = UiPrefs.flag('ged_grid');
   bool _refreshing = false;
 
   /// Recharge les dossiers et fichiers depuis le serveur (utile si un collègue vient d'ajouter un document).
@@ -363,6 +429,19 @@ class _GedScreenState extends State<GedScreen> {
                     '${u['files']} document(s) · société : ${gedSize(u['used'] as num)} sur ${gedSize(u['quota'] as num)}',
                   ].join(' · '),
             actions: [
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: [
+                  ButtonSegment(value: false, icon: Tooltip(message: tr('Liste'), child: const Icon(Icons.view_list_rounded, size: 20))),
+                  ButtonSegment(value: true, icon: Tooltip(message: tr('Grille'), child: const Icon(Icons.grid_view_rounded, size: 19))),
+                ],
+                selected: {_grid},
+                onSelectionChanged: (v) {
+                  setState(() => _grid = v.first);
+                  UiPrefs.setFlag('ged_grid', _grid);
+                },
+              ),
               IconButton.outlined(
                 tooltip: tr('Actualiser'),
                 onPressed: _refreshing ? null : _refresh,
@@ -504,6 +583,18 @@ class _GedScreenState extends State<GedScreen> {
     ]);
   }
 
+  /// Fichiers en liste ou en grille de vignettes (choix gardé sur l'appareil)
+  Widget _files(List<Map<String, dynamic>> rows, bool manage, {bool showPath = false}) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    if (!_grid) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final f in rows) _FileTile(file: f, manage: manage, showPath: showPath)]);
+    return LayoutBuilder(builder: (context, c) {
+      final cols = (c.maxWidth / 210).floor().clamp(2, 8);
+      const gap = 12.0;
+      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+      return Wrap(spacing: gap, runSpacing: gap, children: [for (final f in rows) SizedBox(width: w, child: _FileCard(file: f, manage: manage, showPath: showPath))]);
+    });
+  }
+
   Widget _main(BuildContext context, bool manage, bool wide) {
     final allFiles = LocalDb.all('dc_files');
     int? shownCount;
@@ -559,7 +650,7 @@ class _GedScreenState extends State<GedScreen> {
               ? EmptyState(icon: Icons.filter_alt_off_outlined, title: tr('Aucun document ne correspond aux filtres'))
               : rows.isEmpty
               ? EmptyState(icon: Icons.event_available, title: tr('Aucune échéance proche'), message: tr('Indiquez une date d\'échéance sur vos contrats, assurances, agréments ou titres : vous serez prévenu 30 jours, 7 jours et le jour même.'))
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [for (final f in rows) _FileTile(file: f, manage: manage, showPath: true)]),
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [_files(rows, manage, showPath: true)]),
         ),
       ]);
     } else if (_mode == 'shared') {
@@ -570,7 +661,7 @@ class _GedScreenState extends State<GedScreen> {
         Expanded(
           child: rows.isEmpty
               ? EmptyState(icon: Icons.folder_shared_outlined, title: tr('Rien de partagé avec vous'), message: tr('Quand un collègue vous partage un document, il apparaît ici et vous êtes prévenu.'))
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [for (final f in rows) _FileTile(file: f, manage: manage, showPath: false)]),
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [_files(rows, manage)]),
         ),
       ]);
     } else if (_mode == 'search') {
@@ -587,7 +678,7 @@ class _GedScreenState extends State<GedScreen> {
                   ? EmptyState(icon: Icons.filter_alt_off_outlined, title: tr('Aucun résultat ne correspond aux filtres'))
                   : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
                       if (_results!.first['offline'] == true) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Hors ligne : recherche limitée aux noms et mots-clés.'), style: TextStyle(color: Theme.of(context).hintColor))),
-                      for (final (r, f) in hits) _FileTile(file: f, manage: manage, showPath: true, snippet: r['in_content'] == true ? r['snippet'] as String? : null),
+                      if (_grid) _files([for (final (_, f) in hits) f], manage, showPath: true) else for (final (r, f) in hits) _FileTile(file: f, manage: manage, showPath: true, snippet: r['in_content'] == true ? r['snippet'] as String? : null),
                     ]);
     } else {
       final filtering = _f.values.any((v) => v != null) || _period != null;
@@ -639,7 +730,7 @@ class _GedScreenState extends State<GedScreen> {
                   if (folders.isNotEmpty && files.isNotEmpty) const SizedBox(height: 14),
                   if (filtering && files.isEmpty && inFolder.isNotEmpty)
                     Padding(padding: const EdgeInsets.all(16), child: Text(tr('Aucun fichier de ce dossier ne correspond aux filtres.'), style: TextStyle(color: Theme.of(context).hintColor))),
-                  for (final f in files) _FileTile(file: f, manage: manage),
+                  _files(files, manage),
                 ]),
         ),
       ]);
@@ -714,6 +805,204 @@ class _FileTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Vignette d'une image ou d'une vidéo (créée par le serveur, gardée en mémoire) ; à défaut, l'icône du format.
+class GedThumb extends StatefulWidget {
+  const GedThumb({super.key, required this.file, this.fit = BoxFit.cover});
+
+  final Map file;
+  final BoxFit fit;
+
+  static final _cache = <String, Uint8List?>{};
+  static final _pending = <String, Future<Uint8List?>>{};
+  static int _running = 0;
+  static final _queue = <Completer<void>>[];
+
+  /// Au plus 4 vignettes demandées en même temps (le serveur les fabrique à la première demande)
+  static Future<T> _limit<T>(Future<T> Function() f) async {
+    if (_running >= 4) {
+      final c = Completer<void>();
+      _queue.add(c);
+      await c.future;
+    }
+    _running++;
+    try {
+      return await f();
+    } finally {
+      _running--;
+      if (_queue.isNotEmpty) _queue.removeAt(0).complete();
+    }
+  }
+
+  static void _remember(String k, Uint8List? b) {
+    if (_cache.length >= 300) _cache.remove(_cache.keys.first); // mémoire bornée
+    _cache[k] = b;
+  }
+
+  @override
+  State<GedThumb> createState() => _GedThumbState();
+}
+
+class _GedThumbState extends State<GedThumb> {
+  Uint8List? _img;
+
+  String get _key => '${widget.file['id']}:${widget.file['current_version']}:${widget.file['size']}';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(GedThumb old) {
+    super.didUpdateWidget(old);
+    if ('${old.file['id']}:${old.file['current_version']}:${old.file['size']}' != _key) {
+      _img = null;
+      _load();
+    }
+  }
+
+  void _load() {
+    final ext = '${widget.file['extension'] ?? ''}'.toLowerCase();
+    if (!_gedThumbExt.contains(ext)) return;
+    final k = _key;
+    if (GedThumb._cache.containsKey(k)) {
+      _img = GedThumb._cache[k];
+      return;
+    }
+    final api = context.read<Session>().api;
+    final fut = GedThumb._pending[k] ??= () async {
+      try {
+        final b = await GedThumb._limit(() => api.download('documents/files/${widget.file['id']}/thumb'));
+        return b.isEmpty ? null : Uint8List.fromList(b);
+      } catch (_) {
+        return null; // hors ligne, ou serveur sans outil vidéo : l'icône reste
+      }
+    }();
+    fut.then((b) {
+      GedThumb._pending.remove(k);
+      GedThumb._remember(k, b);
+      if (mounted && k == _key) setState(() => _img = b);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = widget.file['extension'] as String?;
+    final color = gedColor(ext);
+    return Stack(fit: StackFit.expand, children: [
+      if (_img != null)
+        Image.memory(_img!, fit: widget.fit, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink())
+      else
+        Container(
+          color: color.withValues(alpha: .10),
+          alignment: Alignment.center,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(gedIcon(ext), color: color, size: 40),
+            const SizedBox(height: 6),
+            Text((ext ?? '').toUpperCase(), style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 11, letterSpacing: .6)),
+          ]),
+        ),
+      if ((gedIsVideo(ext) || _gedKind(ext) == 'audio') && _img == null)
+        Positioned(
+          right: 8,
+          bottom: 8,
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 18),
+          ),
+        ),
+      if ((gedIsVideo(ext) || _gedKind(ext) == 'audio') && _img != null)
+        Center(
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: .85), width: 1.5)),
+            child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 30),
+          ),
+        ),
+    ]);
+  }
+}
+
+class _FileCard extends StatelessWidget {
+  const _FileCard({required this.file, required this.manage, this.showPath = false});
+
+  final Map<String, dynamic> file;
+  final bool manage;
+  final bool showPath;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = file;
+    final exp = gedExpiry(f);
+    final hint = Theme.of(context).hintColor;
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .6))),
+      child: InkWell(
+        onTap: () => gedOpen(context, f),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AspectRatio(
+            aspectRatio: 4 / 3,
+            child: Stack(fit: StackFit.expand, children: [
+              GedThumb(file: f),
+              Positioned(
+                top: 6,
+                left: 6,
+                child: Row(children: [
+                  if (f['locked'] == true) const _Badge(icon: Icons.lock),
+                  if ((f['shared_count'] as num? ?? 0) > 0 || f['shared_role'] != null) const _Badge(icon: Icons.people_alt_outlined),
+                  if ((f['current_version'] as num? ?? 1) > 1) _Badge(text: 'v${f['current_version']}'),
+                  if (exp == 'past' || exp == 'soon') _Badge(icon: Icons.event_busy, color: exp == 'past' ? YColors.danger : YColors.warning),
+                ]),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 0, 6),
+            child: Row(children: [
+              Icon(gedIcon(f['extension'] as String?), color: gedColor(f['extension'] as String?), size: 16),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr('${f['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text(
+                    [if (showPath) gedPath(f['folder_id'] as String?).isEmpty ? 'Racine' : gedPath(f['folder_id'] as String?), gedSize(f['size'] as num?), dateFr('${f['updated_at'] ?? ''}'.split('T').first)].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: hint),
+                  ),
+                ]),
+              ),
+              _FileMenu(file: f, manage: manage),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({this.icon, this.text, this.color});
+
+  final IconData? icon;
+  final String? text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(color: (color ?? Colors.black).withValues(alpha: color == null ? .55 : .9), borderRadius: BorderRadius.circular(8)),
+        child: icon != null ? Icon(icon, size: 13, color: Colors.white) : Text(text ?? '', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+      );
 }
 
 class _FileMenu extends StatelessWidget {

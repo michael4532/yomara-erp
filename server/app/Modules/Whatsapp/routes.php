@@ -11,6 +11,7 @@ Route::middleware('perm:whatsapp.use,whatsapp.manage')->group(function () {
     Route::put('conversations/{id}', [C::class, 'update'])->whereNumber('id');
     Route::post('conversations/{id}/messages', [C::class, 'send'])->whereNumber('id');
     Route::post('conversations/{id}/partner', [C::class, 'createPartner'])->whereNumber('id');
+    Route::post('history/upload', [C::class, 'uploadHistory'])->middleware('throttle:30,1');
     Route::post('quick-replies', [C::class, 'storeQuick']);
     Route::put('quick-replies/{id}', [C::class, 'updateQuick'])->whereNumber('id');
     Route::delete('quick-replies/{id}', [C::class, 'destroyQuick'])->whereNumber('id');

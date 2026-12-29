@@ -102,6 +102,79 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
     }
   }
 
+  /// Discussion exportée depuis le téléphone (WhatsApp › Plus › Exporter la discussion), .txt ou .zip avec médias.
+  Future<void> _importExport({Map<String, dynamic>? into}) async {
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['txt', 'zip']);
+    if (picked.isEmpty || !mounted) return;
+    final f = picked.first;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
+    Map<String, dynamic> p;
+    try {
+      p = asMap((await api.uploadForm('whatsapp/history/upload', {}, 'file', bytes, f.name))['data']);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+      return;
+    }
+    if (!mounted) return;
+    final senders = [for (final x in (p['senders'] as List? ?? const [])) asMap(x)];
+    final phone = TextEditingController(text: into == null ? '' : '+${into['phone']}');
+    final name = TextEditingController(text: '${into?['name'] ?? p['name'] ?? (senders.length > 1 ? senders[0]['name'] : '')}');
+    // Côté entreprise : par défaut le participant qui n'est pas le contact (le second des deux)
+    String me = senders.length >= 2 ? '${senders[1]['name']}' : 'none';
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => YAlertDialog(
+          title: Row(children: [const Icon(Icons.history, color: _waGreen), const SizedBox(width: 8), Expanded(child: Text(tr('Importer une discussion')))]),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: _waGreen.withValues(alpha: .08), borderRadius: BorderRadius.circular(12)),
+                  child: Text(tr('${p['count']} message(s) du ${dateFr(p['from'])} au ${dateFr(p['to'])}${(p['files'] as num? ?? 0) > 0 ? ' · ${p['files']} fichier(s) joint(s)' : ''}'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(height: 12),
+                TextField(controller: phone, enabled: into == null, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Numéro WhatsApp du contact *'), hintText: '+225 07 00 00 00 00')),
+                const SizedBox(height: 8),
+                TextField(controller: name, decoration: InputDecoration(labelText: tr('Nom du contact'))),
+                const SizedBox(height: 14),
+                Text(tr('Qui écrivait pour l\'entreprise ?'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(tr('Ses messages apparaîtront comme envoyés, ceux des autres comme reçus.'), style: TextStyle(fontSize: 12, color: Theme.of(c).hintColor)),
+                RadioGroup<String>(
+                  groupValue: me,
+                  onChanged: (v) => set(() => me = v ?? me),
+                  child: Column(children: [
+                    for (final x in senders) RadioListTile<String>(contentPadding: EdgeInsets.zero, dense: true, value: '${x['name']}', title: Text(tr('${x['name']}')), subtitle: Text(tr('${x['count']} message(s)'))),
+                    RadioListTile<String>(contentPadding: EdgeInsets.zero, dense: true, value: 'none', title: Text(tr('Personne (tout est reçu)'))),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Annuler'))),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: _waGreen), onPressed: () => Navigator.pop(c, true), child: Text(tr('Importer'))),
+          ],
+        ),
+      ),
+    );
+    if (go != true || !mounted) return;
+    try {
+      final r = asMap(await api.uploadForm('whatsapp/history/upload', {'phone': phone.text.trim(), 'name': name.text.trim(), 'me': me}, 'file', bytes, f.name));
+      if (!mounted) return;
+      toast(context, tr('${r['message'] ?? 'Discussion importée.'}'));
+      await _loadList(silent: true);
+      final conv = r['data'] is Map ? (r['data'] as Map)['conversation'] : null;
+      if (conv is Map && mounted) _open(asMap(conv));
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    }
+  }
+
   Future<void> _open(Map<String, dynamic> c) async {
     setState(() {
       _openId = c['id'] as int;
@@ -283,6 +356,7 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
                 ]),
               ),
               IconButton(tooltip: tr('Nouvelle conversation'), color: Colors.white, icon: const Icon(Icons.add_comment_outlined), onPressed: _newConversation),
+              IconButton(tooltip: tr('Importer une discussion exportée du téléphone'), color: Colors.white, icon: const Icon(Icons.history), onPressed: () => _importExport()),
               if (_info!['can_manage'] == true) IconButton(tooltip: tr('Paramètres'), color: Colors.white, icon: const Icon(Icons.settings_outlined), onPressed: _settings),
             ]),
           ),
@@ -480,6 +554,7 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
               if (v == 'info') setState(() => _showInfo = !_showInfo);
               if (v == 'partner') await _createPartner();
               if (v == 'call') await safeLaunchUrl(Uri.parse('tel:+${c['phone']}'));
+              if (v == 'history') await _importExport(into: c);
             },
             itemBuilder: (_) => [
               PopupMenuItem(value: 'info', child: Text(tr('Fiche du contact'))),
@@ -487,6 +562,7 @@ class _WhatsappScreenState extends State<WhatsappScreen> {
               PopupMenuItem(value: 'pending', child: Text(tr('Mettre en attente'))),
               PopupMenuItem(value: 'unread', child: Text(tr('Marquer comme non lue'))),
               PopupMenuItem(value: 'call', child: Text(tr('Appeler'))),
+              PopupMenuItem(value: 'history', child: Text(tr('Importer l\'historique exporté du téléphone'))),
             ],
           ),
         ]),

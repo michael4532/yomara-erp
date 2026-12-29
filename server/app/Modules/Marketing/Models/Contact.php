@@ -13,7 +13,7 @@ class Contact extends Model
 
     protected $table = 'mk_contacts';
 
-    protected $fillable = ['first_name', 'last_name', 'company_name', 'email', 'phone', 'tags', 'source', 'partner_id', 'lead_id', 'unsubscribed_email_at', 'unsubscribed_sms_at', 'unsubscribed_whatsapp_at', 'birthday', 'city', 'fields', 'score', 'opt_in', 'consent_at', 'consent_ip', 'last_activity_at'];
+    protected $fillable = ['first_name', 'last_name', 'company_name', 'email', 'phone', 'tags', 'source', 'partner_id', 'lead_id', 'unsubscribed_email_at', 'unsubscribed_sms_at', 'unsubscribed_whatsapp_at', 'birthday', 'city', 'fields', 'score', 'opt_in', 'consent_at', 'consent_ip', 'last_activity_at', 'channels'];
 
     protected $appends = ['full_name'];
 
@@ -47,7 +47,25 @@ class Contact extends Model
 
     public function unsubscribed(string $channel): bool
     {
-        return (bool) $this->{'unsubscribed_'.$channel.'_at'};
+        return (bool) $this->{'unsubscribed_'.$channel.'_at'} || ! $this->allows($channel);
+    }
+
+    /** Canaux autorisés (vide : tous) — ex. un contact importé « SMS uniquement » ne reçoit ni e-mail ni WhatsApp. */
+    public function allows(string $channel): bool
+    {
+        $c = trim((string) $this->channels);
+
+        return $c === '' || in_array($channel, explode(',', $c), true);
+    }
+
+    /** Requête : contacts joignables sur un canal (adresse présente, non désinscrits, canal autorisé, confirmés). */
+    public static function reachable(\Illuminate\Database\Eloquent\Builder $q, string $channel): \Illuminate\Database\Eloquent\Builder
+    {
+        $field = $channel === 'email' ? 'email' : 'phone';
+
+        return $q->whereNotNull($field)->where($field, '!=', '')->whereNull('unsubscribed_'.$channel.'_at')
+            ->where(fn ($w) => $w->whereNull('channels')->orWhere('channels', '')->orWhere('channels', 'like', '%'.$channel.'%'))
+            ->where(fn ($w) => $w->whereNull('opt_in')->orWhere('opt_in', '!=', 'pending'));
     }
 
     public function vars(): array

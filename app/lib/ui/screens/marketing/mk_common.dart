@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
-import '../messaging_settings_screen.dart' show channelLabels;
+import '../messaging_settings_screen.dart' show channelLabels, channelIcons;
 
 export '../messaging_settings_screen.dart' show channelLabels, channelIcons;
 import '../../../i18n/i18n.dart';
@@ -106,4 +106,67 @@ class MkKpi extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Couleur de chaque canal (pastilles, avatars, compteurs).
+const mkChannelColors = {'email': Color(0xFF3B82F6), 'sms': Color(0xFFF59E0B), 'whatsapp': Color(0xFF25D366)};
+
+/// Pastille ronde colorée du canal.
+class MkChannelAvatar extends StatelessWidget {
+  const MkChannelAvatar(this.channel, {super.key, this.size = 42});
+
+  final String? channel;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = mkChannelColors[channel] ?? YColors.blue;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: c.withValues(alpha: .14), borderRadius: BorderRadius.circular(size * .32)),
+      child: Icon(channelIcons[channel] ?? Icons.campaign_outlined, color: c, size: size * .52),
+    );
+  }
+}
+
+/// Puce de filtre façon YoChat (arrondie, compteur).
+class MkPill extends StatelessWidget {
+  const MkPill({super.key, required this.label, required this.selected, required this.onTap, this.count, this.icon, this.color});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final int? count;
+  final IconData? icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = color ?? YColors.blue;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: selected ? accent : (dark ? Colors.white.withValues(alpha: .06) : Colors.white),
+      shape: StadiumBorder(side: BorderSide(color: selected ? accent : Theme.of(context).dividerColor.withValues(alpha: .7))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 16, color: selected ? Colors.white : accent), const SizedBox(width: 6)],
+            Text(tr(label), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: selected ? Colors.white : null)),
+            if (count != null) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                decoration: BoxDecoration(color: selected ? Colors.white.withValues(alpha: .25) : accent.withValues(alpha: .12), borderRadius: BorderRadius.circular(99)),
+                child: Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: selected ? Colors.white : accent)),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
 }

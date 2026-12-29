@@ -11,6 +11,7 @@ import '../../state/session.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'add_to_report.dart';
 import '../../i18n/i18n.dart';
 import '../../core/json.dart';
 
@@ -1616,6 +1617,44 @@ class _DoneSection extends StatelessWidget {
               ],
             ),
           ),
+          if (_canReport(context))
+            ValueListenableBuilder<Set<String>>(
+              valueListenable: reportedTodos,
+              builder: (context, _, _) {
+                final todo = sorted.where((t) => !_reported().contains('${t['id']}')).toList();
+                if (todo.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                    child: Row(children: [
+                      const Icon(Icons.assignment_turned_in, size: 16, color: YColors.success),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(tr('Toutes les tâches terminées sont dans votre rapport.'), style: TextStyle(fontSize: 12.5, color: hint))),
+                    ]),
+                  );
+                }
+                return Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.post_add, size: 18),
+                      label: Text(tr('Ajouter ${todo.length == 1 ? 'la tâche terminée' : 'les ${todo.length} tâches terminées'} au rapport')),
+                      onPressed: () async {
+                        if (!await confirm(context, tr('Ajouter au rapport ?'),
+                            tr('${todo.length} tâche${todo.length > 1 ? 's' : ''} terminée${todo.length > 1 ? 's' : ''} ${todo.length > 1 ? 'seront ajoutées' : 'sera ajoutée'} à votre rapport d\'activité en brouillon, chacune à sa date de fin. Vous pourrez les modifier avant l\'envoi.'),
+                            ok: tr('Ajouter')) ||
+                            !context.mounted) {
+                          return;
+                        }
+                        final n = await addTasksToReport(context, [for (final t in todo) (title: '${t['title']}', id: '${t['id']}', date: _todoDay(t))]);
+                        _markReported([for (final t in todo.take(n)) '${t['id']}']);
+                        if (n > 0 && context.mounted) toast(context, tr('$n tâche${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} au rapport d\'activité.'));
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
           const SizedBox(height: 4),
           for (final t in shown) _TodoTile(t: t, doneAt: _at(t)),
           if (sorted.length > _preview)
@@ -1638,6 +1677,30 @@ class _DoneSection extends StatelessWidget {
     );
   }
 }
+
+// Tâches ajoutées au rapport d'activité : marquées sur l'appareil
+bool _reportedLoaded = false;
+Set<String> _reported() {
+  if (!_reportedLoaded) {
+    _reportedLoaded = true;
+    reportedTodos.value = UiPrefs.list('todo_reported').toSet();
+  }
+  return reportedTodos.value;
+}
+
+void _markReported(Iterable<String> ids) {
+  final v = {..._reported(), ...ids};
+  final keep = v.length > 400 ? v.skip(v.length - 400).toSet() : v;
+  reportedTodos.value = keep;
+  UiPrefs.save('todo_reported', keep.toList());
+}
+
+bool _canReport(BuildContext context) {
+  final s = context.read<Session>();
+  return s.hasModule('activite') && s.can('activite.use');
+}
+
+DateTime _todoDay(Map<String, dynamic> t) => (t['done_at'] == null ? null : DateTime.tryParse('${t['done_at']}')?.toLocal()) ?? DateTime.now();
 
 Color _hexColor(String h) {
   final v = int.tryParse(h.replaceAll('#', ''), radix: 16);
@@ -1730,12 +1793,34 @@ class _TodoTile extends StatelessWidget {
                   ),
                 ],
               ),
-        trailing: IconButton(
-          onPressed: () => md.patch(t, {'important': t['important'] != true}),
-          icon: Icon(
-            t['important'] == true ? Icons.star : Icons.star_border,
-            color: t['important'] == true ? YColors.yellow : hint,
-          ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_canReport(context))
+              ValueListenableBuilder<Set<String>>(
+                valueListenable: reportedTodos,
+                builder: (context, _, _) {
+                  final inReport = _reported().contains('${t['id']}');
+                  return IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: tr(inReport ? 'Déjà dans le rapport (ajouter encore)' : 'Ajouter au rapport'),
+                    onPressed: () async {
+                      final ok = await addToReport(context, title: '${t['title']}', module: 'todo', type: 'todo', id: '${t['id']}', date: _todoDay(t));
+                      if (ok) _markReported(['${t['id']}']);
+                    },
+                    icon: Icon(inReport ? Icons.assignment_turned_in : Icons.post_add, size: 21, color: inReport ? YColors.success : hint),
+                  );
+                },
+              ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: () => md.patch(t, {'important': t['important'] != true}),
+              icon: Icon(
+                t['important'] == true ? Icons.star : Icons.star_border,
+                color: t['important'] == true ? YColors.yellow : hint,
+              ),
+            ),
+          ],
         ),
       ),
     );

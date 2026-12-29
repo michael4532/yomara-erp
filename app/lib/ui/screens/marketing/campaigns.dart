@@ -18,7 +18,7 @@ import '../../widgets/y_dropdown.dart';
 // Liste des campagnes
 // ======================================================================
 
-class CampaignsTab extends StatelessWidget {
+class CampaignsTab extends StatefulWidget {
   const CampaignsTab({super.key, required this.data, required this.reload, required this.canManage});
 
   final Map<String, dynamic> data;
@@ -26,66 +26,203 @@ class CampaignsTab extends StatelessWidget {
   final bool canManage;
 
   @override
+  State<CampaignsTab> createState() => _CampaignsTabState();
+}
+
+class _CampaignsTabState extends State<CampaignsTab> {
+  String _view = 'all'; // all, draft, scheduled, sent, trash
+  String? _channel;
+  String _q = '';
+
+  ApiClient get _api => context.read<Session>().api;
+
+  Future<void> _open(Map<String, dynamic> c) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CampaignScreen(id: c['id'] as int, overview: widget.data)));
+    widget.reload();
+  }
+
+  Future<void> _act(String what, Map<String, dynamic> c) async {
+    try {
+      switch (what) {
+        case 'duplicate':
+          await _api.post('marketing/campaigns/${c['id']}/duplicate', {});
+          if (mounted) toast(context, tr('Copie créée dans les brouillons.'));
+        case 'trash':
+          if (!await confirm(context, tr('Mettre à la corbeille ?'), tr('« ${c['name']} » reste ${widget.data['trash']?['days'] ?? 30} jours dans la corbeille, puis est supprimée définitivement.'), ok: tr('Supprimer'), danger: true)) return;
+          await _api.delete('marketing/campaigns/${c['id']}');
+          if (mounted) toast(context, tr('Campagne mise à la corbeille.'));
+        case 'restore':
+          await _api.post('marketing/campaigns/${c['id']}/restore', {});
+          if (mounted) toast(context, tr('Campagne restaurée.'));
+        case 'forever':
+          if (!await confirm(context, tr('Supprimer définitivement ?'), tr('« ${c['name']} » et ses statistiques seront effacées. Cette action est irréversible.'), ok: tr('Supprimer'), danger: true)) return;
+          await _api.delete('marketing/campaigns/${c['id']}');
+        case 'restore_tpl':
+          await _api.post('marketing/templates/${c['id']}/restore', {});
+          if (mounted) toast(context, tr('Modèle restauré.'));
+        case 'forever_tpl':
+          if (!await confirm(context, tr('Supprimer définitivement ?'), tr('Le modèle « ${c['name']} » sera effacé. Cette action est irréversible.'), ok: tr('Supprimer'), danger: true)) return;
+          await _api.delete('marketing/templates/${c['id']}');
+      }
+      await widget.reload();
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    }
+  }
+
+  bool _match(Map<String, dynamic> c) =>
+      (_channel == null || c['channel'] == _channel) && (_q.isEmpty || '${c['name']} ${c['subject'] ?? ''} ${c['kind_label'] ?? ''}'.toLowerCase().contains(_q.toLowerCase()));
+
+  @override
   Widget build(BuildContext context) {
+    final data = widget.data;
     final campaigns = mkList(data['campaigns']);
+    final trash = mkMap(data['trash']);
+    final trashC = mkList(trash['campaigns']);
+    final trashT = mkList(trash['templates']);
     final sent = campaigns.where((c) => c['status'] == 'sent').toList();
     final rates = sent.map((c) => mkMap(c['stats'])['open_rate']).whereType<num>().toList();
     final avgOpen = rates.isEmpty ? null : rates.reduce((a, b) => a + b) / rates.length;
     final messages = sent.fold<int>(0, (s, c) => s + ((mkMap(c['stats'])['sent'] as num?)?.toInt() ?? 0));
-    final channels = mkMap(data['channels']);
-
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final counts = {
+      'all': campaigns.length,
+      'draft': campaigns.where((c) => c['status'] == 'draft').length,
+      'scheduled': campaigns.where((c) => c['status'] == 'scheduled' || c['status'] == 'sending').length,
+      'sent': campaigns.where((c) => c['status'] == 'sent' || c['status'] == 'cancelled').length,
+      'trash': trashC.length + trashT.length,
+    };
+    final shown = (_view == 'trash'
+            ? trashC
+            : campaigns.where((c) => switch (_view) {
+                  'draft' => c['status'] == 'draft',
+                  'scheduled' => c['status'] == 'scheduled' || c['status'] == 'sending',
+                  'sent' => c['status'] == 'sent' || c['status'] == 'cancelled',
+                  _ => true,
+                }))
+        .where(_match)
+        .toList();
+    final pad = narrow ? 16.0 : 24.0;
     return RefreshIndicator(
-      onRefresh: reload,
-      child: ListView(padding: EdgeInsets.fromLTRB(MediaQuery.sizeOf(context).width < 700 ? 16 : 24, 16, MediaQuery.sizeOf(context).width < 700 ? 16 : 24, 24), children: [
+      onRefresh: widget.reload,
+      child: ListView(padding: EdgeInsets.fromLTRB(pad, 16, pad, 24), children: [
         KpiWrap(spacing: 10, minTile: 200, children: [
-          KpiBox(child: MkKpi('Contacts', number(data['contacts_total'] as num?), Icons.people_outline)),
           KpiBox(child: MkKpi('Campagnes envoyées', '${sent.length}', Icons.campaign_outlined)),
-          KpiBox(child: MkKpi('Messages envoyés', number(messages), Icons.send_outlined)),
-          KpiBox(child: MkKpi('Taux d\'ouverture moyen', avgOpen == null ? '—' : '${avgOpen.toStringAsFixed(1)} %', Icons.drafts_outlined)),
-          KpiBox(child: MkKpi('Automatisations actives', '${data['automations_active'] ?? 0}', Icons.account_tree_outlined)),
+          KpiBox(child: MkKpi('Messages envoyés', number(messages), Icons.send_outlined, color: YColors.success)),
+          KpiBox(child: MkKpi('Taux d\'ouverture moyen', avgOpen == null ? '—' : '${avgOpen.toStringAsFixed(1)} %', Icons.drafts_outlined, color: YColors.warning)),
+          KpiBox(child: MkKpi('Automatisations actives', '${data['automations_active'] ?? 0}', Icons.account_tree_outlined, color: const Color(0xFF8B5CF6))),
         ]),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final v in const [('all', 'Toutes', Icons.inbox_outlined), ('draft', 'Brouillons', Icons.edit_note), ('scheduled', 'Programmées', Icons.schedule), ('sent', 'Publiées', Icons.done_all), ('trash', 'Corbeille', Icons.delete_outline)])
+            MkPill(label: v.$2, icon: v.$3, count: counts[v.$1], selected: _view == v.$1, color: v.$1 == 'trash' ? YColors.danger : null, onTap: () => setState(() => _view = v.$1)),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(width: narrow ? double.infinity : 300, child: SearchField(hint: tr('Rechercher une campagne'), onChanged: (v) => setState(() => _q = v.trim()))),
           for (final ch in ['email', 'sms', 'whatsapp'])
-            Chip(
-              avatar: Icon(channels[ch] != null ? Icons.check_circle : Icons.cancel_outlined, size: 18, color: channels[ch] != null ? YColors.success : YColors.muted),
-              label: Text(tr('${mkChannelLabels[ch]} · ${channels[ch] == null ? 'non configuré' : (mkProviderNames[channels[ch]] ?? channels[ch])}')),
+            FilterChip(
+              avatar: Icon(channelIcons[ch], size: 16, color: mkChannelColors[ch]),
+              label: Text(tr(mkChannelLabels[ch]!)),
+              selected: _channel == ch,
+              onSelected: (v) => setState(() => _channel = v ? ch : null),
             ),
         ]),
         const SizedBox(height: 12),
-        if (campaigns.isEmpty)
-          EmptyState(icon: Icons.campaign_outlined, title: tr('Aucune campagne'), message: tr('Créez votre première newsletter, promotion ou proposition commerciale.'))
-        else
-          Card(
-            child: Column(children: [
-              for (final c in campaigns) ...[
-                ListTile(
-                  leading: CircleAvatar(backgroundColor: YColors.blue.withValues(alpha: .1), child: Icon(channelIcons[c['channel']], color: YColors.blue)),
-                  title: Text(tr('${c['name']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(tr([
-                    c['kind_label'],
-                    if (c['status'] == 'scheduled') 'programmée le ${dateTimeFr(c['scheduled_at'])}',
-                    if (c['sent_at'] != null) 'envoyée le ${dateTimeFr(c['sent_at'])}',
-                    if (c['status'] == 'draft') 'créée le ${dateFr(c['created_at'])}',
-                  ].join(' · '))),
-                  trailing: Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    if (mkMap(c['stats'])['sent'] != null && MediaQuery.of(context).size.width > 800) ...[
-                      _Mini('Envoyés', '${mkMap(c['stats'])['sent']}'),
-                      if (c['channel'] == 'email') _Mini('Ouverture', mkMap(c['stats'])['open_rate'] == null ? '—' : '${mkMap(c['stats'])['open_rate']} %'),
-                      _Mini('Clics', '${mkMap(c['stats'])['clicked'] ?? 0}'),
-                    ],
-                    StatusChip('${c['status_label']}', color: mkStatusColors[c['status']] ?? YColors.muted),
-                  ]),
-                  onTap: () async {
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CampaignScreen(id: c['id'] as int, overview: data)));
-                    reload();
-                  },
-                ),
-                const Divider(height: 1),
-              ],
+        if (_view == 'trash')
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: YColors.danger.withValues(alpha: .06), borderRadius: BorderRadius.circular(14)),
+            child: Row(children: [
+              const Icon(Icons.auto_delete_outlined, color: YColors.danger),
+              const SizedBox(width: 10),
+              Expanded(child: Text(tr('Les campagnes et modèles supprimés restent ${trash['days'] ?? 30} jours dans la corbeille : vous pouvez les restaurer, puis ils sont effacés automatiquement.'), style: const TextStyle(fontSize: 13))),
             ]),
           ),
+        if (shown.isEmpty && !(_view == 'trash' && trashT.isNotEmpty))
+          EmptyState(
+            icon: _view == 'trash' ? Icons.delete_outline : Icons.campaign_outlined,
+            title: tr(switch (_view) { 'trash' => 'La corbeille est vide', 'draft' => 'Aucun brouillon', 'scheduled' => 'Aucune campagne programmée', 'sent' => 'Aucune campagne publiée', _ => campaigns.isEmpty ? 'Aucune campagne' : 'Aucune campagne ne correspond' }),
+            message: campaigns.isEmpty && _view == 'all' ? tr('Créez votre première newsletter, promotion ou relance WhatsApp.') : null,
+          )
+        else
+          for (final c in shown) _CampaignCard(c: c, trash: _view == 'trash', canManage: widget.canManage, onOpen: _view == 'trash' ? null : () => _open(c), onAction: (a) => _act(a, c)),
+        if (_view == 'trash' && trashT.isNotEmpty) ...[
+          Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: Text(tr('Modèles supprimés'), style: const TextStyle(fontWeight: FontWeight.w800))),
+          for (final t in trashT.where(_match))
+            _CampaignCard(c: {...t, 'kind_label': 'Modèle'}, trash: true, template: true, canManage: widget.canManage, onAction: (a) => _act(a == 'restore' ? 'restore_tpl' : 'forever_tpl', t)),
+        ],
       ]),
+    );
+  }
+}
+
+class _CampaignCard extends StatelessWidget {
+  const _CampaignCard({required this.c, required this.trash, required this.canManage, required this.onAction, this.onOpen, this.template = false});
+
+  final Map<String, dynamic> c;
+  final bool trash, canManage, template;
+  final VoidCallback? onOpen;
+  final void Function(String) onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = mkMap(c['stats']);
+    final hint = Theme.of(context).hintColor;
+    final wide = MediaQuery.sizeOf(context).width > 820;
+    final info = trash
+        ? [c['kind_label'], if (c['deleted_at'] != null) 'supprimé le ${dateFr('${c['deleted_at']}'.split('T').first)}', if (c['purge_at'] != null) 'effacé définitivement le ${dateFr(c['purge_at'])}']
+        : [
+            c['kind_label'],
+            if (c['status'] == 'scheduled') 'programmée le ${dateTimeFr(c['scheduled_at'])}',
+            if (c['sent_at'] != null) 'publiée le ${dateTimeFr(c['sent_at'])}',
+            if (c['status'] == 'draft') 'créée le ${dateFr(c['created_at'])}',
+          ];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .5))),
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+          child: Row(children: [
+            MkChannelAvatar(c['channel'] as String?),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('${c['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(height: 2),
+                Text(tr(info.where((e) => e != null && '$e'.isNotEmpty).join(' · ')), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: hint)),
+              ]),
+            ),
+            if (!trash && st['sent'] != null && wide) ...[
+              _Mini('Envoyés', '${st['sent']}'),
+              const SizedBox(width: 16),
+              if (c['channel'] == 'email') ...[_Mini('Ouverture', st['open_rate'] == null ? '—' : '${st['open_rate']} %'), const SizedBox(width: 16)],
+              _Mini('Clics', '${st['clicked'] ?? 0}'),
+              const SizedBox(width: 16),
+            ],
+            if (!trash && !template) StatusChip('${c['status_label']}', color: mkStatusColors[c['status']] ?? YColors.muted),
+            if (trash && canManage) ...[
+              TextButton.icon(onPressed: () => onAction('restore'), icon: const Icon(Icons.restore, size: 18), label: Text(tr('Restaurer'))),
+              IconButton(tooltip: tr('Supprimer définitivement'), onPressed: () => onAction('forever'), icon: const Icon(Icons.delete_forever_outlined, color: YColors.danger)),
+            ],
+            if (!trash && canManage)
+              PopupMenuButton<String>(
+                tooltip: tr('Actions'),
+                onSelected: onAction,
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'duplicate', child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.content_copy), title: Text(tr('Dupliquer')))),
+                  if (c['status'] != 'sending')
+                    PopupMenuItem(value: 'trash', child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.delete_outline, color: YColors.danger), title: Text(tr('Mettre à la corbeille')))),
+                ],
+              ),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -124,10 +261,11 @@ const _emailStarts = [
   _StartOption('html', 'HTML personnalisé', 'Coller ou importer votre propre code', Icons.code),
 ];
 
-Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Future<void> Function() reload) async {
-  final name = TextEditingController();
+/// Nouvelle campagne ; [listIds] et [channel] préremplis quand on la lance depuis une liste ou une sélection de contacts.
+Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Future<void> Function() reload, {List<int>? listIds, String? presetChannel, String? name}) async {
+  final nameCtl = TextEditingController(text: name ?? '');
   var kind = 'newsletter';
-  var channel = 'email';
+  var channel = presetChannel ?? 'email';
   var start = 'layout';
   Map<String, dynamic>? layout;
   int? template;
@@ -146,7 +284,7 @@ Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Fu
             : const [_StartOption('blank', 'Message vierge', 'Écrire le message', Icons.edit_note), _StartOption('template', 'Mes modèles', 'Un modèle de message', Icons.bookmark_outline)];
         if (!starts.any((s) => s.key == start)) start = 'blank';
         return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
-          Field(label: tr('Nom de la campagne'), child: TextField(controller: name, autofocus: true, decoration: InputDecoration(hintText: tr('Ex. Promotion de novembre')))),
+          Field(label: tr('Nom de la campagne'), child: TextField(controller: nameCtl, autofocus: true, decoration: InputDecoration(hintText: tr('Ex. Promotion de novembre')))),
           Row(children: [
             Expanded(
               child: Field(
@@ -213,7 +351,7 @@ Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Fu
           const SizedBox(height: 16),
           SaveButton(
             onPressed: () async {
-              if (name.text.trim().isEmpty) {
+              if (nameCtl.text.trim().isEmpty) {
                 toast(c, tr('Donnez un nom à la campagne.'), error: true);
                 return;
               }
@@ -224,9 +362,10 @@ Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Fu
               }
               try {
                 final r = mkMap(await api.post('marketing/campaigns', {
-                  'name': name.text.trim(),
+                  'name': nameCtl.text.trim(),
                   'kind': kind,
                   'channel': channel,
+                  if (listIds != null && listIds.isNotEmpty && start != 'copy') 'list_ids': listIds,
                   if (start == 'layout' && channel == 'email') 'layout': layout?['key'],
                   if (start == 'template') 'template_id': ?template,
                   if (start == 'copy') 'copy_of': ?copyOf,

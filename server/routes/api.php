@@ -26,6 +26,10 @@ Route::get('ping', [AuthController::class, 'ping']);
 // Discussions : fichier d'un message (lien signé pour le lecteur audio et les images)
 Route::get('discussions/files/{id}', [\App\Modules\Discussions\DiscussionsController::class, 'file'])->whereNumber('id')->middleware('signed')->name('discussions.file');
 
+// Documents : lecteur vidéo / audio et flux (liens signés de 2 h, pour la lecture dans l'application)
+Route::get('documents/play/{id}', [\App\Modules\Documents\DocumentsController::class, 'player'])->whereUuid('id')->middleware('signed:relative')->name('documents.player');
+Route::get('documents/stream/{id}', [\App\Modules\Documents\DocumentsController::class, 'stream'])->whereUuid('id')->middleware('signed:relative')->name('documents.stream');
+
 // Sites connectés : visites et formulaires envoyés par le script des sites, API serveur avec clé secrète
 Route::prefix('sc')->group(function () {
     $sc = \App\Modules\SitesConnectes\PublicTrackerController::class;

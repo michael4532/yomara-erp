@@ -33,9 +33,11 @@ Route::middleware('perm:marketing.manage')->group(function () {
     Route::post('templates', [MarketingController::class, 'storeTemplate']);
     Route::put('templates/{id}', [MarketingController::class, 'updateTemplate']);
     Route::delete('templates/{id}', [MarketingController::class, 'destroyTemplate']);
+    Route::post('templates/{id}/restore', [MarketingController::class, 'restoreTemplate']);
     Route::post('campaigns', [MarketingController::class, 'storeCampaign']);
     Route::put('campaigns/{id}', [MarketingController::class, 'updateCampaign']);
     Route::delete('campaigns/{id}', [MarketingController::class, 'destroyCampaign']);
+    Route::post('campaigns/{id}/restore', [MarketingController::class, 'restoreCampaign']);
     Route::post('campaigns/{id}/duplicate', [MarketingController::class, 'duplicate']);
     Route::post('campaigns/{id}/send', [MarketingController::class, 'send']);
     Route::post('campaigns/{id}/cancel', [MarketingController::class, 'cancel']);

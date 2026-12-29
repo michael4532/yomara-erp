@@ -260,4 +260,38 @@ class DocumentsTest extends TestCase
         \App\Modules\Documents\DocumentAccess::flush();
         $this->assertNull($files($J)->firstWhere('id', $f['id']));
     }
+
+    public function test_vignettes_et_lecture_video_dans_l_application(): void
+    {
+        Storage::fake('local');
+        [$company, $admin, $token] = $this->makeCompany('Atin Médias');
+        $this->api($token)->getJson('/api/sync/pull?cursor=0')->assertOk();
+        // Une image : vignette JPEG de 480 px au plus
+        $img = imagecreatetruecolor(1200, 800);
+        imagefill($img, 0, 0, imagecolorallocate($img, 20, 120, 200));
+        ob_start();
+        imagepng($img);
+        $png = ob_get_clean();
+        $pic = $this->api($token)->post('/api/documents/files', ['file' => UploadedFile::fake()->createWithContent('stand.png', $png)])->assertCreated()->json('data');
+        $t = $this->api($token)->get("/api/documents/files/{$pic['id']}/thumb")->assertOk();
+        $this->assertSame('image/jpeg', $t->headers->get('Content-Type'));
+        [$w] = getimagesizefromstring($t->streamedContent());
+        $this->assertSame(480, $w);
+
+        // Une vidéo : lien signé vers le lecteur et le flux (lecture par plages d'octets)
+        $mp4 = str_repeat('0123456789', 1000);
+        $vid = $this->api($token)->post('/api/documents/files', ['file' => UploadedFile::fake()->createWithContent('Reportage SELAB.mp4', $mp4)])->assertCreated()->json('data');
+        $links = $this->api($token)->getJson("/api/documents/files/{$vid['id']}/media")->assertOk()->json('data');
+        $this->assertStringStartsWith('/api/documents/play/', $links['player']);
+        $this->get($links['player'])->assertOk()->assertSee('<video', false)->assertSee('Reportage SELAB.mp4');
+        $part = $this->withHeaders(['Range' => 'bytes=0-9'])->get($links['stream']);
+        $part->assertStatus(206);
+        $this->assertSame('video/mp4', $part->headers->get('Content-Type'));
+        $this->assertSame('0123456789', $part->streamedContent());
+        // Sans signature : refusé ; un PDF ne passe pas par le lecteur
+        $this->get(strtok($links['stream'], '?'))->assertForbidden();
+        $doc = $this->api($token)->post('/api/documents/files', ['file' => UploadedFile::fake()->createWithContent('note.pdf', $this->pdf('Note'))])->assertCreated()->json('data');
+        $this->api($token)->getJson("/api/documents/files/{$doc['id']}/media")->assertStatus(422);
+        $this->api($token)->get("/api/documents/files/{$doc['id']}/thumb")->assertNotFound();
+    }
 }

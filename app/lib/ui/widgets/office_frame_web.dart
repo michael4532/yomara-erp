@@ -13,11 +13,14 @@ bool get officeEmbedded => true;
 int _seq = 0;
 
 class OfficeFrame extends StatefulWidget {
-  const OfficeFrame({super.key, required this.url, this.onClose, this.onSaved});
+  const OfficeFrame({super.key, required this.url, this.onClose, this.onSaved, this.inDialog = false});
 
   final String url;
   final VoidCallback? onClose;
   final VoidCallback? onSaved;
+
+  /// Affiché dans une fenêtre : il reste cliquable tant qu'aucune autre fenêtre ne s'ouvre par-dessus.
+  final bool inDialog;
 
   @override
   State<OfficeFrame> createState() => _OfficeFrameState();
@@ -27,6 +30,7 @@ class _OfficeFrameState extends State<OfficeFrame> {
   late final String _type = 'yomara-office-${_seq++}';
   late final web.HTMLIFrameElement _frame;
   JSFunction? _listener;
+  late final int _depth = widget.inDialog ? popupDepth.value : 0;
 
   @override
   void initState() {
@@ -34,7 +38,8 @@ class _OfficeFrameState extends State<OfficeFrame> {
     AutoUpdate.hold.value++; // pas de rechargement automatique pendant la modification
     _frame = web.HTMLIFrameElement()
       ..src = widget.url
-      ..allow = 'clipboard-read; clipboard-write; fullscreen'
+      ..allow = 'clipboard-read; clipboard-write; fullscreen; autoplay'
+      ..allowFullscreen = true
       ..style.border = '0'
       ..style.width = '100%'
       ..style.height = '100%'
@@ -66,5 +71,5 @@ class _OfficeFrameState extends State<OfficeFrame> {
   @override
   Widget build(BuildContext context) => HtmlElementView(viewType: _type);
 
-  void _guard() => _frame.style.pointerEvents = popupDepth.value > 0 ? 'none' : 'auto';
+  void _guard() => _frame.style.pointerEvents = popupDepth.value > _depth ? 'none' : 'auto';
 }

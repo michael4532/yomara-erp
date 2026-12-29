@@ -4,11 +4,15 @@ namespace App\Modules\Marketing\Models;
 
 use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Campaign extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, SoftDeletes;
+
+    /** Jours passés dans la corbeille avant la suppression définitive */
+    public const TRASH_DAYS = 30;
 
     protected $table = 'mk_campaigns';
 
