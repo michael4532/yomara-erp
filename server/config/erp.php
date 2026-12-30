@@ -16,6 +16,8 @@ return [
     'version' => '0.99.157',
 
     // Modèles premium de campagne (e-mail, SMS, WhatsApp) vendus à l'unité dans Marketing › Modèles premium (F CFA)
+    // Programmes du serveur (vides : recherche dans /usr/bin, /usr/local/bin…). Lus ici pour rester valables avec « config:cache ».
+    'bin' => ['gs' => env('ERP_BIN_GS'), 'qpdf' => env('ERP_BIN_QPDF'), 'ffmpeg' => env('FFMPEG_PATH', env('ERP_BIN_FFMPEG'))],
     'marketing' => ['premium_price' => (float) env('ERP_MARKETING_PREMIUM_PRICE', 5000)],
 
     // Discussions d'équipe : durée d'attente d'une connexion temps réel (secondes ; 0 = rafraîchissement simple)

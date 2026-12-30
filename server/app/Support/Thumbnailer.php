@@ -52,7 +52,7 @@ class Thumbnailer
 
     protected static function ffmpeg(): ?string
     {
-        foreach ([(string) env('FFMPEG_PATH', ''), '/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/homebrew/bin/ffmpeg'] as $p) {
+        foreach ([(string) config('erp.bin.ffmpeg', ''), '/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/homebrew/bin/ffmpeg'] as $p) {
             if ($p !== '' && @is_executable($p)) {
                 return $p;
             }

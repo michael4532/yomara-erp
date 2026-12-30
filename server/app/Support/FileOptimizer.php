@@ -243,7 +243,7 @@ class FileOptimizer
         if (array_key_exists($name, $found)) {
             return $found[$name];
         }
-        $env = env('ERP_BIN_'.strtoupper($name));
+        $env = config('erp.bin.'.$name);
         foreach (array_filter([$env, '/usr/bin/'.$name, '/usr/local/bin/'.$name, '/bin/'.$name]) as $p) {
             if (@is_file($p) && @is_executable($p)) {
                 return $found[$name] = $p;
