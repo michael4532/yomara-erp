@@ -4,6 +4,8 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import '../../widgets/web_view_guard.dart';
+
 bool get htmlFrameSupported => true;
 
 int _seq = 0;
@@ -42,5 +44,8 @@ class _HtmlFrameState extends State<HtmlFrame> {
   }
 
   @override
-  Widget build(BuildContext context) => HtmlElementView(viewType: _type);
+  Widget build(BuildContext context) {
+    guardWebView(context, _frame);
+    return HtmlElementView(viewType: _type);
+  }
 }

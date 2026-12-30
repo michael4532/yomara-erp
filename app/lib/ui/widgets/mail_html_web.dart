@@ -5,6 +5,8 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import 'web_view_guard.dart';
+
 import 'mail_html_dark.dart';
 import 'popup_guard.dart';
 
@@ -126,6 +128,7 @@ class _MailHtmlState extends State<MailHtml> {
 
   @override
   Widget build(BuildContext context) {
+    guardWebView(context, _frame);
     final view = HtmlElementView(viewType: _type);
     return widget.scroll == null ? view : SizedBox(height: _height, child: view);
   }

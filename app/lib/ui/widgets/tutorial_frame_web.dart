@@ -3,6 +3,8 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import 'web_view_guard.dart';
+
 import 'popup_guard.dart';
 
 int _seq = 0;
@@ -55,5 +57,8 @@ class _TutorialFrameState extends State<TutorialFrame> {
   void _guard() => _frame.style.pointerEvents = popupDepth.value > _depth ? 'none' : 'auto';
 
   @override
-  Widget build(BuildContext context) => HtmlElementView(viewType: _type);
+  Widget build(BuildContext context) {
+    guardWebView(context, _frame);
+    return HtmlElementView(viewType: _type);
+  }
 }
