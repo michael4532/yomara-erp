@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import '../../core/chunked_upload.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1049,10 +1050,33 @@ class _ConversationViewState extends State<_ConversationView> {
     if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
   });
 
+  /// Gros fichier en cours d'envoi (vidéo…) : progression affichée au-dessus de la saisie.
+  final _bigProgress = ValueNotifier<(String, double)?>(null);
+
   Future<void> _upload(List<int> bytes, String name, {String kind = 'file', int? duration, String caption = ''}) async {
-    if (bytes.length > 25 * 1024 * 1024) return toast(context, tr('Fichier trop lourd (25 Mo au plus).'), error: true);
+    if (bytes.length > 2048 * 1024 * 1024) return toast(context, tr('Fichier trop lourd (2 Go au plus).'), error: true);
     setState(() => _sending = true);
     try {
+      if (bytes.length > chunkThreshold) {
+        // Vidéo, archive… : envoi par morceaux de 4 Mo, repris tout seul si le réseau coupe
+        final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+        _bigProgress.value = (name, 0);
+        final r = await chunkedUpload(context.read<Session>().api,
+            init: 'discussions/conversations/${widget.id}/uploads',
+            fields: {'name': name, if (_reply != null) 'reply_to': _reply!['id'], if (caption.trim().isNotEmpty) 'body': caption.trim()},
+            base: 'discussions/uploads',
+            size: data.length,
+            read: (a, b) async => Uint8List.sublistView(data, a, b),
+            onProgress: (p) => _bigProgress.value = (name, p));
+        if (!mounted) return;
+        setState(() {
+          _msgs.add(asMap(r['data']));
+          _reply = null;
+        });
+        _jumpBottom();
+        widget.onChanged(quiet: true);
+        return;
+      }
       final r = await context.read<Session>().api.uploadForm(
         'discussions/conversations/${widget.id}/messages',
         {'kind': kind, 'duration': ?duration?.toString(), if (_reply != null) 'reply_to': '${_reply!['id']}', if (caption.trim().isNotEmpty) 'body': caption.trim()},
@@ -1069,6 +1093,7 @@ class _ConversationViewState extends State<_ConversationView> {
     } catch (e) {
       if (mounted) toast(context, errorText(e), error: true);
     } finally {
+      _bigProgress.value = null;
       if (mounted) setState(() => _sending = false);
     }
   }
@@ -1573,6 +1598,29 @@ class _ConversationViewState extends State<_ConversationView> {
                       ),
                     ),
                   ),
+                ),
+              ),
+              Positioned(
+                left: 16,
+                right: 70,
+                bottom: 12,
+                child: ValueListenableBuilder<(String, double)?>(
+                  valueListenable: _bigProgress,
+                  builder: (context, p, _) => p == null
+                      ? const SizedBox.shrink()
+                      : Material(
+                          elevation: 3,
+                          borderRadius: BorderRadius.circular(12),
+                          color: Theme.of(context).colorScheme.surface,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(tr('Envoi de « ${p.$1} » · ${(p.$2 * 100).floor()} %'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                              const SizedBox(height: 6),
+                              ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: p.$2, minHeight: 6)),
+                            ]),
+                          ),
+                        ),
                 ),
               ),
               Positioned.fill(child: YoDropOverlay(visible: _dropHover)),

@@ -6,6 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'dart:typed_data';
+
+import '../../core/api_client.dart';
+import '../../core/chunked_upload.dart';
 import '../../core/file_cache.dart';
 import '../../core/local_db.dart';
 import '../../core/sync_engine.dart';
@@ -255,11 +259,40 @@ Future<void> gedSave(BuildContext context, Map f) async {
 }
 
 /// Dépôt d'un ou plusieurs fichiers (connexion nécessaire).
+/// Fichier à envoyer : lu en entier (petit fichier) ou par tranches (gros fichier, sans tout charger en mémoire).
+typedef GedPick = ({String name, Future<int?> Function() length, Future<Uint8List> Function() readAsBytes, Future<Uint8List> Function(int start, int end)? readRange});
+
+const gedChunkThreshold = chunkThreshold;
+
+Future<Uint8List> _collect(Stream<List<int>> s) async {
+  final b = BytesBuilder(copy: false);
+  await for (final c in s) {
+    b.add(c);
+  }
+  return b.takeBytes();
+}
+
+/// Envoi par morceaux vers Documents ; renvoie le document créé.
+Future<Map<String, dynamic>> gedUploadChunked(ApiClient api, {required String name, required int size, required Future<Uint8List> Function(int start, int end) read,
+        Map<String, dynamic> fields = const {}, void Function(double progress)? onProgress}) async =>
+    asMap((await chunkedUpload(api, init: 'documents/uploads', fields: {'name': name, ...fields}, base: 'documents/uploads', size: size, read: read, onProgress: onProgress))['data']);
+
 Future<int> gedUpload(BuildContext context, {String? folderId, Map<String, dynamic> extra = const {}, List<DroppedFile>? dropped}) async {
   // Fichiers glissés-déposés, sinon choix dans l'explorateur
-  final picked = dropped != null
-      ? [for (final (name, read) in dropped) (name: name, readAsBytes: read)]
-      : [for (final f in await FilePicker.pickFiles()) (name: f.name, readAsBytes: () async => Uint8List.fromList(await f.readAsBytes()))];
+  final List<GedPick> picked = dropped != null
+      ? [
+          for (final (name, read) in dropped)
+            (name: name, length: () async => null, readAsBytes: () async => Uint8List.fromList(await read()), readRange: null),
+        ]
+      : [
+          for (final f in await FilePicker.pickFiles())
+            (
+              name: f.name,
+              length: () => f.length(),
+              readAsBytes: () async => Uint8List.fromList(await f.readAsBytes()),
+              readRange: (int a, int b) => _collect(f.xFile.openRead(a, b)),
+            ),
+        ];
   if (picked.isEmpty || !context.mounted) return 0;
   final api = context.read<Session>().api;
   final sync = context.read<SyncEngine>();
@@ -274,12 +307,24 @@ Future<int> gedUpload(BuildContext context, {String? folderId, Map<String, dynam
     final item = items[i];
     final name = f.name;
     try {
-      final bytes = await f.readAsBytes();
-      item.size = bytes.length;
-      await api.uploadFormProgress('documents/files', {'folder_id': folderId, ...extra}, 'file', bytes, name, (sent, total) {
-        item.progress = total == 0 ? 0 : (sent / total).clamp(0, .99);
+      final size = await f.length();
+      final fields = {'folder_id': folderId, ...extra};
+      void progress(double p) {
+        item.progress = p;
         tray.update();
-      });
+      }
+      if (size != null && size > gedChunkThreshold && f.readRange != null) {
+        item.size = size;
+        await gedUploadChunked(api, name: name, size: size, read: f.readRange!, fields: fields, onProgress: progress);
+      } else {
+        final bytes = await f.readAsBytes();
+        item.size = bytes.length;
+        if (bytes.length > gedChunkThreshold) {
+          await gedUploadChunked(api, name: name, size: bytes.length, read: (a, b) async => Uint8List.sublistView(bytes, a, b), fields: fields, onProgress: progress);
+        } else {
+          await api.uploadFormProgress('documents/files', fields, 'file', bytes, name, (sent, total) => progress(total == 0 ? 0 : (sent / total).clamp(0, .99)));
+        }
+      }
       item
         ..progress = 1
         ..done = true;

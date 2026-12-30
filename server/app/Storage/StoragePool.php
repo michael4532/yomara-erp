@@ -59,6 +59,50 @@ class StoragePool
             : 'Tous les stockages de la plateforme sont pleins. Prévenez l\'éditeur.');
     }
 
+    /**
+     * Gros fichier déjà sur le disque (envoi par morceaux) : déplacé sans être chargé en mémoire.
+     * Stockage du serveur en priorité ; stockage externe seulement s'il tient en mémoire (≤ 200 Mo).
+     */
+    public function putLocalFile(string $path, string $file, string $mime = 'application/octet-stream'): ?int
+    {
+        $size = (int) filesize($file);
+        $disk = Storage::disk('local');
+        $move = function () use ($disk, $path, $file) {
+            $dest = $disk->path($path);
+            @mkdir(dirname($dest), 0775, true);
+            if (! @rename($file, $dest) && ! (@copy($file, $dest) && @unlink($file) !== null)) {
+                throw new \RuntimeException('Copie du fichier impossible.');
+            }
+        };
+        if (! self::enabled()) {
+            $move();
+
+            return null;
+        }
+        foreach (StorageBackend::where('is_active', true)->orderBy('priority')->orderBy('id')->get() as $b) {
+            if ($b->capacity_mb && $b->used_bytes + $size > $b->capacity_mb * 1048576 * self::MARGIN) {
+                continue;
+            }
+            if (! $b->isLocal() && $size > 200 * 1048576) {
+                continue;
+            }
+            try {
+                $b->isLocal() ? $move() : $this->client($b)->put($path, (string) file_get_contents($file), $mime);
+                $b->increment('used_bytes', $size);
+
+                return $b->id;
+            } catch (\Throwable $e) {
+                $b->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 480), 'last_error_at' => now()])->saveQuietly();
+            }
+        }
+        if (! StorageBackend::where('is_active', true)->exists()) {
+            $move();
+
+            return null;
+        }
+        throw new \DomainException('Aucun stockage n\'a accepté ce gros fichier. Réessayez dans un instant ou prévenez l\'éditeur.');
+    }
+
     public function get(?int $backendId, string $path): string
     {
         $b = $backendId && self::enabled() ? StorageBackend::find($backendId) : null;

@@ -102,6 +102,40 @@ class DiscussionsController extends Controller
         return response()->json(['data' => $this->svc->send($c, $r->user(), $v, $r->file('file'))], 201);
     }
 
+    // ---------------------------------------------------------------- gros fichiers (vidéos…) envoyés par morceaux
+
+    public function uploadInit(Request $r, string $id)
+    {
+        $c = $this->svc->conversation($id, $r->user());
+        $v = $r->validate(['name' => 'required|string|max:250', 'size' => 'required|integer|min:1|max:'.((int) config('erp.chat.max_upload_mb', 2048) * 1048576),
+            'body' => 'nullable|string|max:10000', 'reply_to' => 'nullable|integer'], ['size.max' => 'Fichier trop lourd ('.config('erp.chat.max_upload_mb', 2048).' Mo au plus).']);
+
+        return response()->json(\App\Support\ChunkedUpload::init('chat', $r->user()->id, $v + ['conversation_id' => $c->id]), 201);
+    }
+
+    public function uploadChunk(Request $r, string $uid)
+    {
+        $v = $r->validate(['offset' => 'required|integer|min:0', 'chunk' => 'required|file|max:8192']);
+
+        return \App\Support\ChunkedUpload::append('chat', $uid, $r->user()->id, (int) $v['offset'], $r->file('chunk')->get());
+    }
+
+    public function uploadComplete(Request $r, string $uid)
+    {
+        $done = \App\Support\ChunkedUpload::finish('chat', $uid, $r->user()->id);
+        if (! is_array($done)) {
+            return $done;
+        }
+        [$meta, $part] = $done;
+        try {
+            $c = $this->svc->conversation($meta['conversation_id'], $r->user());
+
+            return response()->json(['data' => $this->svc->send($c, $r->user(), ['kind' => 'file', 'body' => $meta['body'] ?? null, 'reply_to' => $meta['reply_to'] ?? null], null, ['path' => $part, 'name' => $meta['name']])], 201);
+        } finally {
+            \App\Support\ChunkedUpload::forget('chat', $uid);
+        }
+    }
+
     public function edit(Request $r, int $mid)
     {
         $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->whereNull('deleted_at')->first();

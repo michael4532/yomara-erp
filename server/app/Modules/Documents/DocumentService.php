@@ -61,6 +61,8 @@ class DocumentService
         return [
             'quota_mb' => $base + $this->extraMb($company),
             'max_file_mb' => (int) config('erp.documents_max_file_mb', 50),
+            // Envoi par morceaux (vidéos, archives…) : sans passer par la mémoire du serveur
+            'max_upload_mb' => (int) config('erp.documents_max_upload_mb', 2048),
             'trash_days' => 30,
             'expiry_notices' => [30, 7, 0],
         ];
@@ -203,6 +205,69 @@ class DocumentService
             } finally {
                 @unlink($tmp);
             }
+            $file->refreshSearch();
+            $file->save();
+
+            return $file->fresh();
+        });
+    }
+
+    /**
+     * Dépôt d'un fichier déjà sur le disque du serveur (envoi par morceaux). Petit fichier : dépôt habituel (compression…) ;
+     * gros fichier : déplacé tel quel, jamais chargé en mémoire. Le fichier temporaire est consommé.
+     */
+    public function storePath(Company $company, ?User $user, string $tmp, string $originalName, ?string $folderId, array $meta = []): DocFile
+    {
+        $size = (int) filesize($tmp);
+        if ($size <= 40 * 1048576) {
+            try {
+                return $this->store($company, $user, (string) file_get_contents($tmp), $originalName, $folderId, $meta);
+            } finally {
+                @unlink($tmp);
+            }
+        }
+        $originalName = trim(str_replace(['/', '\\', "\0"], '-', $originalName)) ?: 'document';
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        if (in_array($ext, self::BLOCKED, true) || str_starts_with($originalName, '.')) {
+            throw new \DomainException('Ce type de fichier n\'est pas autorisé.');
+        }
+        $s = $this->settings($company);
+        if ($size > $s['max_upload_mb'] * 1048576) {
+            throw new \DomainException('Fichier trop lourd ('.self::human($s['max_upload_mb'] * 1048576).' maximum).');
+        }
+        $u = $this->usage($company);
+        if ($u['used'] + $size > $u['quota']) {
+            throw new \DomainException('Espace de stockage de la société plein ('.self::human($u['quota']).'). Videz la corbeille, supprimez d\'anciennes versions ou ajoutez de l\'espace (Documents › Espace de stockage).');
+        }
+        if (! DocumentAccess::canSee($user, $folderId)) {
+            throw new \DomainException('Vous n\'avez pas accès à ce dossier.');
+        }
+        if ($folderId && ! Folder::find($folderId)) {
+            throw new \DomainException('Dossier introuvable.');
+        }
+        $sha = (string) hash_file('sha256', $tmp);
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'application/octet-stream';
+
+        return DB::transaction(function () use ($company, $user, $tmp, $size, $sha, $mime, $originalName, $ext, $folderId, $meta) {
+            $file = new DocFile;
+            $file->id = (string) Str::uuid();
+            $file->company_id = $company->id;
+            $file->owner_id = $user?->id;
+            $file->folder_id = $folderId;
+            $path = 'documents/'.$company->id.'/'.$file->id.'/v1-'.Str::random(6).($ext ? '.'.$ext : '');
+            $backend = app(\App\Storage\StoragePool::class)->putLocalFile($path, $tmp, $mime);
+            $v = new DocVersion(['file_id' => $file->id, 'number' => 1, 'path' => $path, 'name' => mb_substr($originalName, 0, 200), 'mime' => $mime, 'size' => $size,
+                'sha256' => $sha, 'user_id' => $user?->id, 'backend_id' => $backend, 'comment' => null]);
+            $v->company_id = $company->id;
+            $v->save();
+            $file->fill(array_intersect_key($meta, array_flip(['description', 'tags', 'partner_id', 'employee_id', 'expires_at'])));
+            $file->name = mb_substr($meta['name'] ?? $originalName, 0, 200);
+            $file->source_type = $meta['source_type'] ?? null;
+            $file->source_id = $meta['source_id'] ?? null;
+            if ($ext && ! str_ends_with(mb_strtolower($file->name), '.'.$ext)) {
+                $file->name .= '.'.$ext;
+            }
+            $file->forceFill(['path' => $path, 'mime' => $mime, 'extension' => $ext ?: null, 'size' => $size, 'sha256' => $sha, 'current_version' => 1]);
             $file->refreshSearch();
             $file->save();
 

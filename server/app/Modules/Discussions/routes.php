@@ -18,6 +18,9 @@ Route::post('conversations/{id}/members', [C::class, 'addMembers'])->whereUuid('
 Route::delete('conversations/{id}/members/{uid}', [C::class, 'removeMember'])->whereUuid('id')->whereNumber('uid');
 Route::get('conversations/{id}/messages', [C::class, 'messages'])->whereUuid('id');
 Route::post('conversations/{id}/messages', [C::class, 'send'])->whereUuid('id')->middleware('throttle:120,1');
+Route::post('conversations/{id}/uploads', [C::class, 'uploadInit'])->whereUuid('id')->middleware('throttle:60,1');
+Route::post('uploads/{uid}', [C::class, 'uploadChunk'])->whereUuid('uid')->middleware('throttle:1200,1');
+Route::post('uploads/{uid}/complete', [C::class, 'uploadComplete'])->whereUuid('uid')->middleware('throttle:60,1');
 Route::post('conversations/{id}/read', [C::class, 'read'])->whereUuid('id');
 Route::post('conversations/{id}/meet', [C::class, 'meet'])->whereUuid('id')->middleware('throttle:20,1');
 Route::put('messages/{mid}', [C::class, 'edit'])->whereNumber('mid');

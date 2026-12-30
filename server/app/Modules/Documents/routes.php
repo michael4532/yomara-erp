@@ -20,6 +20,9 @@ Route::middleware('perm:documents.manage,documents.admin')->group(function () {
     Route::post('office/new', [\App\Modules\Documents\OfficeController::class, 'create']);
     Route::get('roles', [DocumentsController::class, 'roles']);
     Route::post('files', [DocumentsController::class, 'upload']);
+    Route::post('uploads', [DocumentsController::class, 'uploadInit'])->middleware('throttle:60,1');
+    Route::post('uploads/{id}', [DocumentsController::class, 'uploadChunk'])->whereUuid('id')->middleware('throttle:1200,1');
+    Route::post('uploads/{id}/complete', [DocumentsController::class, 'uploadComplete'])->whereUuid('id')->middleware('throttle:60,1');
     Route::post('files/{id}/version', [DocumentsController::class, 'newVersion'])->whereUuid('id');
     Route::post('files/{id}/versions/{number}/restore', [DocumentsController::class, 'restoreVersion'])->whereUuid('id')->whereNumber('number');
     Route::get('trash', [DocumentsController::class, 'trash']);

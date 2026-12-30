@@ -240,7 +240,7 @@ class ChatService
     }
 
     /** Nouveau message (texte, vocal, photo, fichier ou réunion) : les autres membres sont prévenus sur leur téléphone. */
-    public function send(object $c, User $me, array $d, ?\Illuminate\Http\UploadedFile $file = null): array
+    public function send(object $c, User $me, array $d, ?\Illuminate\Http\UploadedFile $file = null, ?array $big = null): array
     {
         $kind = $d['kind'] ?? 'text';
         $row = ['company_id' => $this->companyId(), 'conversation_id' => $c->id, 'user_id' => $me->id, 'kind' => $kind, 'body' => isset($d['body']) ? trim((string) $d['body']) : null,
@@ -263,6 +263,19 @@ class ChatService
             if ($kind === 'audio') {
                 $row['duration'] = min(3600, max(0, (int) ($d['duration'] ?? 0)));
             }
+        } elseif ($big) {
+            // Gros fichier reçu par morceaux : déplacé tel quel (jamais chargé en mémoire)
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($big['path']) ?: 'application/octet-stream';
+            $ext = strtolower(pathinfo($big['name'], PATHINFO_EXTENSION) ?: 'bin');
+            abort_if(in_array($ext, ['php', 'phtml', 'phar', 'exe', 'sh', 'bat', 'cmd', 'js', 'html', 'htm', 'svg'], true), 422, 'Type de fichier non accepté.');
+            abort_if((bool) preg_match('#^(text/html|image/svg|application/xhtml|text/xml|application/xml|text/javascript|application/javascript|application/x-httpd-php|text/x-php|application/x-php)#i', $mime), 422, 'Type de fichier non accepté.');
+            $path = 'chat/'.$this->companyId().'/'.$c->id.'/'.Str::random(24).'.'.$ext;
+            $dest = Storage::disk('local')->path($path);
+            @mkdir(dirname($dest), 0775, true);
+            $size = (int) filesize($big['path']);
+            abort_unless(@rename($big['path'], $dest) || (@copy($big['path'], $dest) && @unlink($big['path']) !== null), 500, 'Copie du fichier impossible.');
+            $row += ['file_path' => $path, 'file_name' => mb_substr($big['name'], 0, 250), 'file_size' => $size, 'mime' => mb_substr($mime, 0, 100)];
+            $row['kind'] = preg_match('#^image/(jpeg|png|gif|webp|bmp|heic|heif)$#', $mime) ? 'image' : 'file';
         } else {
             abort_if(in_array($kind, ['audio', 'image', 'file'], true), 422, 'Fichier manquant.');
             abort_if($kind === 'text' && ($row['body'] ?? '') === '', 422, 'Message vide.');

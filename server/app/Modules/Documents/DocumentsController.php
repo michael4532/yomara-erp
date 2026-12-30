@@ -64,6 +64,109 @@ class DocumentsController extends Controller
         return response()->json(['data' => $f->toSyncArray()], 201);
     }
 
+    // ---------------------------------------------------------------- envoi par morceaux (gros fichiers)
+
+    /** Dossier temporaire des envois en cours (purgé après 24 h). */
+    protected function chunkDir(): string
+    {
+        $dir = storage_path('app/uploads-tmp/'.app('tenant')->id);
+        @mkdir($dir, 0775, true);
+        foreach (glob($dir.'/*') ?: [] as $old) {
+            if (@filemtime($old) < time() - 86400) {
+                @unlink($old);
+            }
+        }
+
+        return $dir;
+    }
+
+    /** Début d'un envoi par morceaux : contrôles (taille, espace, dossier) avant le premier octet. */
+    public function uploadInit(Request $r)
+    {
+        $v = $r->validate([
+            'name' => 'required|string|max:200', 'size' => 'required|integer|min:1', 'folder_id' => 'nullable|uuid', 'description' => 'nullable|string|max:5000',
+            'tags' => 'nullable|string', 'partner_id' => ['nullable', 'uuid', \App\Support\TenantRef::of('partners')], 'employee_id' => ['nullable', 'uuid', \App\Support\TenantRef::of('rh_employees')], 'expires_at' => 'nullable|date',
+            'source_type' => 'nullable|string|max:30', 'source_id' => 'nullable|string|max:64',
+        ]);
+        $c = app('tenant');
+        $s = $this->svc->settings($c);
+        if ($v['size'] > $s['max_upload_mb'] * 1048576) {
+            return $this->fail(new \DomainException('Fichier trop lourd ('.DocumentService::human($s['max_upload_mb'] * 1048576).' maximum).'));
+        }
+        $u = $this->svc->usage($c);
+        if ($u['used'] + $v['size'] > $u['quota']) {
+            return $this->fail(new \DomainException('Espace de stockage de la société plein ('.DocumentService::human($u['quota']).').'));
+        }
+        if (! DocumentAccess::canSee($r->user(), $v['folder_id'] ?? null)) {
+            return $this->fail(new \DomainException('Vous n\'avez pas accès à ce dossier.'));
+        }
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $dir = $this->chunkDir();
+        file_put_contents($dir.'/'.$id.'.json', json_encode($v + ['user_id' => $r->user()->id]));
+        touch($dir.'/'.$id.'.part');
+
+        return response()->json(['id' => $id, 'chunk' => 4 * 1048576, 'received' => 0], 201);
+    }
+
+    protected function chunkMeta(Request $r, string $id): array
+    {
+        $dir = $this->chunkDir();
+        $meta = is_file($dir.'/'.$id.'.json') ? json_decode((string) file_get_contents($dir.'/'.$id.'.json'), true) : null;
+        abort_unless(is_array($meta) && (int) $meta['user_id'] === $r->user()->id, 404, 'Envoi introuvable ou expiré : recommencez.');
+
+        return [$meta, $dir.'/'.$id.'.part'];
+    }
+
+    /** Un morceau, à la position indiquée ; renvoyé si déjà reçu (reprise après coupure). */
+    public function uploadChunk(Request $r, string $id)
+    {
+        [$meta, $part] = $this->chunkMeta($r, $id);
+        $v = $r->validate(['offset' => 'required|integer|min:0', 'chunk' => 'required|file|max:8192'], ['chunk.uploaded' => 'Morceau interrompu : nouvel essai.']);
+        clearstatcache(true, $part);
+        $have = (int) filesize($part);
+        if ($v['offset'] > $have) {
+            return response()->json(['message' => 'Morceau manquant.', 'received' => $have], 409);
+        }
+        $data = $r->file('chunk')->get();
+        if ($v['offset'] + strlen($data) > (int) $meta['size']) {
+            return response()->json(['message' => 'Taille annoncée dépassée.', 'received' => $have], 422);
+        }
+        $h = fopen($part, 'c+b');
+        flock($h, LOCK_EX);
+        ftruncate($h, $v['offset']);
+        fseek($h, $v['offset']);
+        fwrite($h, $data);
+        fflush($h);
+        flock($h, LOCK_UN);
+        fclose($h);
+        clearstatcache(true, $part);
+
+        return ['received' => (int) filesize($part)];
+    }
+
+    /** Dernier morceau reçu : le document est créé (le gros fichier n'est jamais chargé en mémoire). */
+    public function uploadComplete(Request $r, string $id)
+    {
+        [$meta, $part] = $this->chunkMeta($r, $id);
+        clearstatcache(true, $part);
+        if ((int) filesize($part) !== (int) $meta['size']) {
+            return response()->json(['message' => 'Fichier incomplet : reprenez l\'envoi.', 'received' => (int) filesize($part)], 409);
+        }
+        if (isset($meta['tags'])) {
+            $meta['tags'] = array_values(array_filter(array_map('trim', is_array($t = json_decode($meta['tags'], true)) ? $t : explode(',', $meta['tags']))));
+        }
+        try {
+            $f = $this->svc->storePath(app('tenant'), $r->user(), $part, $meta['name'], $meta['folder_id'] ?? null, array_diff_key($meta, ['user_id' => 1, 'size' => 1, 'name' => 1]));
+        } catch (\DomainException $e) {
+            return $this->fail($e);
+        } finally {
+            @unlink(dirname($part).'/'.$id.'.json');
+            @unlink($part);
+        }
+
+        return response()->json(['data' => $f->toSyncArray()], 201);
+    }
+
     public function newVersion(Request $r, string $id)
     {
         $f = $this->file($r, $id);
