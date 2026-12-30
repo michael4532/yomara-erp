@@ -248,7 +248,7 @@ class DocumentsController extends Controller
         }
 
         return ['data' => $q->get()->filter(fn ($s) => DocumentAccess::canSee($r->user(), $s->folder_id ?? DocFile::find($s->file_id)?->folder_id))
-            ->map(fn ($s) => $s->toArray() + ['url' => $s->url(), 'active' => $s->active()])->values()];
+            ->map(fn ($s) => $s->toArray() + ['url' => $s->url(), 'direct_url' => $s->directUrl(), 'active' => $s->active()])->values()];
     }
 
     public function share(Request $r)
@@ -263,7 +263,7 @@ class DocumentsController extends Controller
         }
         $s = $this->svc->share($r->user(), $file, $folder, $v);
 
-        return response()->json(['data' => $s->toArray() + ['url' => $s->url(), 'active' => true]], 201);
+        return response()->json(['data' => $s->toArray() + ['url' => $s->url(), 'direct_url' => $s->directUrl(), 'active' => true]], 201);
     }
 
     public function revoke(Request $r, int $id)

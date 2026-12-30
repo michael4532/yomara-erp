@@ -318,4 +318,36 @@ class DocumentsTest extends TestCase
         $this->assertNull($f->fresh()->note);
         $this->assertNull($f->fresh()->note_by);
     }
+
+    public function test_lien_direct_d_une_image_partagee_pour_un_modele_html(): void
+    {
+        Storage::fake('local');
+        [, , $token] = $this->makeCompany('Atin Direct');
+        $api = fn () => $this->api($token);
+        $api()->getJson('/api/sync/pull?cursor=0')->assertOk();
+        $img = imagecreatetruecolor(60, 40);
+        ob_start();
+        imagepng($img);
+        $png = ob_get_clean();
+        $pic = $api()->post('/api/documents/files', ['file' => UploadedFile::fake()->createWithContent('Bannière SELAB.png', $png)])->assertCreated()->json('data');
+        $sh = $api()->postJson('/api/documents/shares', ['file_id' => $pic['id']])->assertCreated()->json('data');
+        $this->assertStringEndsWith('/img/'.rawurlencode('Bannière SELAB.png'), $sh['direct_url']);
+        $path = parse_url($sh['direct_url'], PHP_URL_PATH);
+        // L'image elle-même, affichable par un autre site ou une messagerie, plusieurs fois sans consommer de téléchargement
+        for ($i = 0; $i < 3; $i++) {
+            $res = $this->get($path)->assertOk();
+            $this->assertSame('image/png', $res->headers->get('Content-Type'));
+            $this->assertSame('cross-origin', $res->headers->get('Cross-Origin-Resource-Policy'));
+            $this->assertStringStartsWith('inline', $res->headers->get('Content-Disposition'));
+        }
+        $this->assertSame($png, $res->streamedContent());
+        $this->assertSame(0, \App\Modules\Documents\Models\DocShare::withoutGlobalScopes()->find($sh['id'])->downloads);
+        // Protégé par mot de passe : pas de lien direct
+        $pw = $api()->postJson('/api/documents/shares', ['file_id' => $pic['id'], 'password' => 'akwaba26'])->assertCreated()->json('data');
+        $this->assertNull($pw['direct_url']);
+        $this->get(parse_url($pw['url'], PHP_URL_PATH).'/img')->assertNotFound();
+        // Lien révoqué : l'image ne s'affiche plus
+        $api()->deleteJson("/api/documents/shares/{$sh['id']}")->assertOk();
+        $this->get($path)->assertNotFound();
+    }
 }

@@ -258,6 +258,8 @@ Route::middleware('throttle:portal')->group(function () {
     Route::get('d/{token}/apercu/{file}', [$c, 'preview']);
     Route::get('d/{token}/zip', [$c, 'zip'])->middleware('throttle:20,10');
 });
+// Lien direct d'une image partagée (pour l'intégrer dans un e-mail, un modèle HTML ou un site) : beaucoup de lectures possibles
+Route::middleware('throttle:1200,1')->get('d/{token}/img/{name?}', [\App\Modules\Documents\ShareController::class, 'direct'])->where('name', '[^/]*');
 
 // Documents (GED) : éditeur Word / Excel / PowerPoint en ligne
 Route::middleware('throttle:portal')->get('office/{token}', [\App\Modules\Documents\OfficeController::class, 'page'])->where('token', '[A-Za-z0-9]{40}');

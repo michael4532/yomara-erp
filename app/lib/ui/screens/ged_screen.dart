@@ -1729,6 +1729,34 @@ class _ShareDialogState extends State<_ShareDialog> {
                             ),
                         ]),
                       ),
+                    // Lien direct (image, vidéo, PDF) : à mettre dans un modèle HTML, un e-mail ou un site
+                    for (final r in _active.where((r) => '${r['direct_url'] ?? ''}'.isNotEmpty))
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                        decoration: BoxDecoration(color: YColors.blue.withValues(alpha: .06), borderRadius: BorderRadius.circular(12)),
+                        child: Row(children: [
+                          const Icon(Icons.code, color: YColors.blue, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(tr('Lien direct du fichier'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              Text(tr('À utiliser dans un modèle HTML, un e-mail ou un site (balise <img>). Le lien de partage ouvre une page, pas l\'image.'),
+                                  style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                              const SizedBox(height: 2),
+                              Text(verbatim('${r['direct_url']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                            ]),
+                          ),
+                          IconButton(tooltip: tr('Copier le lien direct'), icon: const Icon(Icons.copy), onPressed: () => _copy('${r['direct_url']}')),
+                          IconButton(tooltip: tr('Copier la balise <img>'), icon: const Icon(Icons.integration_instructions_outlined), onPressed: () => _copy('<img src="${r['direct_url']}" alt="${title.replaceAll('"', '')}" style="max-width:100%;height:auto;border:0">')),
+                        ]),
+                      ),
+                    if (_active.every((r) => '${r['direct_url'] ?? ''}'.isEmpty) && _active.any((r) => r['has_password'] == true) && widget.file != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(tr('Pour intégrer ce fichier dans un modèle HTML ou un e-mail, créez un lien sans mot de passe : un lien protégé ne peut pas s\'afficher dans une page.'),
+                            style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                      ),
                   ],
                 ]),
               ),

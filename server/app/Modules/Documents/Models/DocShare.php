@@ -27,6 +27,20 @@ class DocShare extends Model
         return (bool) $this->password_hash;
     }
 
+    /** Lien direct du fichier (balise <img> d'un e-mail ou d'un modèle HTML) : fichier seul, image ou média, sans mot de passe. */
+    public function directUrl(): ?string
+    {
+        if (! $this->file_id || $this->password_hash) {
+            return null;
+        }
+        $f = DocFile::withoutGlobalScopes()->find($this->file_id);
+        if (! $f || ! isset(\App\Modules\Documents\ShareController::DIRECT[strtolower((string) $f->extension)])) {
+            return null;
+        }
+
+        return $this->url().'/img/'.rawurlencode((string) $f->name);
+    }
+
     public function url(): string
     {
         return rtrim(config('app.url'), '/').'/d/'.$this->token;

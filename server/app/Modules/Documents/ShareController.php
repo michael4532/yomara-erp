@@ -77,6 +77,37 @@ class ShareController extends Controller
         return $res;
     }
 
+    /** Types qu'on peut intégrer directement dans une page ou un e-mail (lien public sans mot de passe) */
+    public const DIRECT = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp',
+        'mp4' => 'video/mp4', 'webm' => 'video/webm', 'mp3' => 'audio/mpeg', 'pdf' => 'application/pdf'];
+
+    /**
+     * Lien direct d'un fichier partagé (image surtout) : le fichier lui-même, affiché dans le navigateur, utilisable dans
+     * une balise <img> d'un modèle HTML ou d'un e-mail. Seulement pour un fichier partagé seul, sans mot de passe ;
+     * les affichages ne comptent pas comme des téléchargements.
+     */
+    public function direct(Request $r, string $token, ?string $name = null)
+    {
+        [, $s] = $this->ctx($token);
+        abort_unless($s->file_id && ! $s->password_hash && $s->active(), 404);
+        $f = DocFile::find($s->file_id);
+        $mime = self::DIRECT[strtolower((string) $f?->extension)] ?? null;
+        abort_unless($f && $f->path && $mime, 404);
+        $v = \App\Modules\Documents\Models\DocVersion::where('file_id', $f->id)->where('number', $f->current_version)->first();
+        $n = str_replace(['"', "\n", "\r"], '', (string) $f->name);
+
+        return app(\App\Modules\Documents\DocumentService::class)->serve($v, $f->path, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="'.$n.'"; filename*=UTF-8\'\''.rawurlencode($n),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cross-Origin-Resource-Policy' => 'cross-origin', // affichable depuis un autre site ou une messagerie
+            'Access-Control-Allow-Origin' => '*',
+            'Cache-Control' => 'public, max-age=86400',
+            'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+            'X-Robots-Tag' => 'noindex',
+        ], $r);
+    }
+
     /** Fichier d'une version : chemin local (copie temporaire si stockage distant). */
     protected function local(DocFile $f): ?array
     {
