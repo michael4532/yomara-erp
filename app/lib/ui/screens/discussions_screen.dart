@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -852,13 +853,44 @@ class _ConversationViewState extends State<_ConversationView> {
     ChatLive.rev.addListener(_fetchNew);
     ChatWall.changed.addListener(_repaint);
     _poll = Timer.periodic(const Duration(seconds: 30), (_) => _fetchNew()); // filet de sécurité
+    // Ordinateur : la zone de saisie est prête dès l'ouverture de la discussion, et une touche tapée ailleurs
+    // dans la discussion (après un clic sur un message, par exemple) arrive dans la zone de saisie.
+    // Sur téléphone, on n'ouvre pas le clavier tout seul.
+    if (!_touchFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) _focus.requestFocus();
+      });
+      HardwareKeyboard.instance.addHandler(_typeAnywhere);
+    }
     _scroll.addListener(() {
       if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 80 && _older && !_loading) _loadOlder();
     });
   }
 
+  static bool get _touchFirst => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Touche tapée alors que le curseur n'est dans aucun champ : on la met dans la zone de saisie.
+  bool _typeAnywhere(KeyEvent e) {
+    if (!mounted || e is! KeyDownEvent || _focus.hasFocus || _rec != null || _searching) return false;
+    final ch = e.character;
+    if (ch == null || ch.isEmpty || ch.runes.any((r) => r < 32 || r == 127)) return false;
+    final kb = HardwareKeyboard.instance;
+    if (kb.isControlPressed || kb.isMetaPressed || kb.isAltPressed) return false;
+    // Un autre champ a le curseur (recherche, fenêtre…) ou une fenêtre est ouverte par-dessus : on ne touche à rien
+    final primary = FocusManager.instance.primaryFocus?.context;
+    if (primary != null && (primary.widget is EditableText || primary.findAncestorWidgetOfExactType<EditableText>() != null)) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    _focus.requestFocus();
+    final v = _text.value;
+    final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
+    _text.value = TextEditingValue(text: v.text.replaceRange(sel.start, sel.end, ch), selection: TextSelection.collapsed(offset: sel.start + ch.length));
+    setState(() {}); // bouton Envoyer
+    return true;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_typeAnywhere);
     _unpaste?.call();
     _poll?.cancel();
     ChatLive.rev.removeListener(_fetchNew);
