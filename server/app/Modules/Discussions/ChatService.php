@@ -275,7 +275,10 @@ class ChatService
             $size = (int) filesize($big['path']);
             abort_unless(@rename($big['path'], $dest) || (@copy($big['path'], $dest) && @unlink($big['path']) !== null), 500, 'Copie du fichier impossible.');
             $row += ['file_path' => $path, 'file_name' => mb_substr($big['name'], 0, 250), 'file_size' => $size, 'mime' => mb_substr($mime, 0, 100)];
-            $row['kind'] = preg_match('#^image/(jpeg|png|gif|webp|bmp|heic|heif)$#', $mime) ? 'image' : 'file';
+            $row['kind'] = $kind === 'audio' ? 'audio' : (preg_match('#^image/(jpeg|png|gif|webp|bmp|heic|heif)$#', $mime) ? 'image' : 'file');
+            if ($kind === 'audio') {
+                $row['duration'] = min(3600, max(0, (int) ($d['duration'] ?? 0)));
+            }
         } else {
             abort_if(in_array($kind, ['audio', 'image', 'file'], true), 422, 'Fichier manquant.');
             abort_if($kind === 'text' && ($row['body'] ?? '') === '', 422, 'Message vide.');
@@ -295,6 +298,40 @@ class ChatService
         }
 
         return $out;
+    }
+
+    /**
+     * Transfert d'un message (texte, photo, fichier, vocal) vers d'autres conversations dont on est membre.
+     * Le fichier est recopié : il reste disponible même si l'original est supprimé. Renvoie le nombre de conversations servies.
+     */
+    public function forward(int $mid, User $me, array $convIds, ?string $comment = null): int
+    {
+        $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', $this->companyId())->whereNull('deleted_at')->first();
+        abort_unless($m && $this->member($m->conversation_id, $me->id), 404);
+        abort_if(in_array($m->kind, ['system', 'meet'], true), 422, 'Ce message ne peut pas être transféré.');
+        $n = 0;
+        foreach (array_unique($convIds) as $cid) {
+            $c = DB::table('chat_conversations')->where('id', $cid)->where('company_id', $this->companyId())->first();
+            if (! $c || ! $this->member($cid, $me->id)) {
+                continue;
+            }
+            if ($comment !== null && trim($comment) !== '') {
+                $this->send($c, $me, ['kind' => 'text', 'body' => $comment]);
+            }
+            $meta = ['forwarded' => true];
+            if ($m->file_path && Storage::disk('local')->exists($m->file_path)) {
+                $tmp = tempnam(sys_get_temp_dir(), 'fwd');
+                copy(Storage::disk('local')->path($m->file_path), $tmp);
+                $this->send($c, $me, ['kind' => $m->kind, 'body' => $m->body, 'duration' => $m->duration, 'meta' => $meta], null, ['path' => $tmp, 'name' => $m->file_name ?: 'fichier']);
+            } elseif ((string) $m->body !== '') {
+                $this->send($c, $me, ['kind' => 'text', 'body' => $m->body, 'meta' => $meta]);
+            } else {
+                continue;
+            }
+            $n++;
+        }
+
+        return $n;
     }
 
     /**

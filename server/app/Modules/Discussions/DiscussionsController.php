@@ -136,6 +136,13 @@ class DiscussionsController extends Controller
         }
     }
 
+    public function forward(Request $r, int $mid)
+    {
+        $v = $r->validate(['conversation_ids' => 'required|array|min:1|max:20', 'conversation_ids.*' => 'uuid', 'body' => 'nullable|string|max:10000']);
+
+        return ['sent' => $this->svc->forward($mid, $r->user(), $v['conversation_ids'], $v['body'] ?? null)];
+    }
+
     public function edit(Request $r, int $mid)
     {
         $m = DB::table('chat_messages')->where('id', $mid)->where('company_id', app('tenant')->id)->whereNull('deleted_at')->first();

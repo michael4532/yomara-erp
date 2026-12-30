@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import '../../core/chunked_upload.dart';
 import 'package:flutter/services.dart';
@@ -1290,6 +1291,7 @@ class _ConversationViewState extends State<_ConversationView> {
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
       items: [
         PopupMenuItem(value: 'reply', child: Text(tr('Répondre'))),
+        if (m['kind'] != 'meet') PopupMenuItem(value: 'forward', child: Text(tr('Transférer / partager'))),
         if ((m['body'] ?? '') != '') PopupMenuItem(value: 'copy', child: Text(tr('Copier'))),
         if (mine && m['kind'] == 'text') PopupMenuItem(value: 'edit', child: Text(tr('Modifier'))),
         if (mine && (m['kind'] == 'image' || m['kind'] == 'file'))
@@ -1306,6 +1308,8 @@ class _ConversationViewState extends State<_ConversationView> {
       case 'reply':
         setState(() => (_reply = m, _editing = null));
         _focus.requestFocus();
+      case 'forward':
+        await forwardChatMessage(context, m, from: widget.id);
       case 'copy':
         Clipboard.setData(ClipboardData(text: '${m['body']}'));
         toast(context, tr('Copié.'));
@@ -1365,6 +1369,12 @@ class _ConversationViewState extends State<_ConversationView> {
           delivered: toDouble(m['id']).toInt() <= _deliveredUpTo,
           onMenu: (o) => _messageMenu(m, o),
           onReplyTap: null,
+          onSwipeReply: m['id'] is num
+              ? () {
+                  setState(() => (_reply = m, _editing = null));
+                  _focus.requestFocus();
+                }
+              : null,
         ),
       );
       if (prev == null || prev.day != d.day || prev.month != d.month || prev.year != d.year) {
@@ -1880,6 +1890,7 @@ class _Bubble extends StatelessWidget {
     this.delivered = false,
     required this.onMenu,
     this.onReplyTap,
+    this.onSwipeReply,
     this.group = false,
     this.onWall = false,
     this.showAvatar = false,
@@ -1892,6 +1903,9 @@ class _Bubble extends StatelessWidget {
   Color get _nameColor => _nameColors[(toDouble(m['user_id']).toInt()) % _nameColors.length];
   final void Function(Offset at) onMenu;
   final VoidCallback? onReplyTap;
+
+  /// Glisser la bulle vers la gauche ou la droite : répondre (comme WhatsApp)
+  final VoidCallback? onSwipeReply;
 
   @override
   Widget build(BuildContext context) {
@@ -2044,6 +2058,15 @@ class _Bubble extends StatelessWidget {
                 ('${m['user_name'] ?? 'Membre'}'),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: _nameColor),
               ),
+            if (!deleted && asMap(m['meta'])['forwarded'] == true)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.shortcut_rounded, size: 14, color: fg.withValues(alpha: .7)),
+                  const SizedBox(width: 3),
+                  Text(tr('Transféré'), style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12, color: fg.withValues(alpha: .7))),
+                ]),
+              ),
             if (r.isNotEmpty)
               Container(
                 margin: const EdgeInsets.only(top: 4, bottom: 6),
@@ -2084,7 +2107,9 @@ class _Bubble extends StatelessWidget {
         ),
       ),
     );
-    final withMenu = deleted || m['kind'] == 'system' ? bubble : YoHoverMenu(mine: mine, onMenu: onMenu, child: bubble);
+    final withMenu = deleted || m['kind'] == 'system'
+        ? bubble
+        : _SwipeReply(onReply: onSwipeReply, child: YoHoverMenu(mine: mine, onMenu: onMenu, child: bubble));
     // Groupes : la bulle photo de l'auteur au pied de sa série de messages (son nom en tête), comme Telegram
     if (group && !mine) {
       return Row(
@@ -2811,4 +2836,146 @@ class _HeadButton extends StatelessWidget {
       icon: Icon(icon, size: 21),
     ),
   );
+}
+
+
+/// Bulle qu'on fait glisser à gauche ou à droite pour y répondre : la flèche apparaît, un petit retour haptique au seuil.
+class _SwipeReply extends StatefulWidget {
+  const _SwipeReply({required this.child, this.onReply});
+
+  final Widget child;
+  final VoidCallback? onReply;
+
+  @override
+  State<_SwipeReply> createState() => _SwipeReplyState();
+}
+
+class _SwipeReplyState extends State<_SwipeReply> with SingleTickerProviderStateMixin {
+  static const _trigger = 64.0;
+  double _dx = 0;
+  bool _armed = false;
+  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 180))..addListener(() => setState(() => _dx = _from * (1 - _back.value)));
+  double _from = 0;
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onReply == null) return widget.child;
+    final p = (_dx.abs() / _trigger).clamp(0.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      // Doigt seulement : à la souris, glisser sert à sélectionner ; le menu propose « Répondre »
+      supportedDevices: const {PointerDeviceKind.touch, PointerDeviceKind.stylus},
+      onHorizontalDragStart: (_) => _back.stop(),
+      onHorizontalDragUpdate: (d) {
+        setState(() => _dx = (_dx + d.delta.dx).clamp(-_trigger * 1.4, _trigger * 1.4));
+        final armed = _dx.abs() >= _trigger;
+        if (armed && !_armed) HapticFeedback.selectionClick();
+        _armed = armed;
+      },
+      onHorizontalDragEnd: (_) {
+        if (_armed) widget.onReply?.call();
+        _armed = false;
+        _from = _dx;
+        _back.forward(from: 0);
+      },
+      onHorizontalDragCancel: () {
+        _armed = false;
+        _from = _dx;
+        _back.forward(from: 0);
+      },
+      child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+        if (_dx != 0)
+          Positioned(
+            left: _dx > 0 ? 4 : null,
+            right: _dx < 0 ? 4 : null,
+            child: Opacity(
+              opacity: p,
+              child: Transform.scale(
+                scale: .6 + .4 * p,
+                child: CircleAvatar(radius: 16, backgroundColor: YColors.blue.withValues(alpha: .15), child: const Icon(Icons.reply_rounded, size: 18, color: YColors.blue)),
+              ),
+            ),
+          ),
+        Transform.translate(offset: Offset(_dx, 0), child: widget.child),
+      ]),
+    );
+  }
+}
+
+/// Transférer un message ou un fichier vers d'autres conversations (plusieurs à la fois), avec un mot facultatif.
+Future<void> forwardChatMessage(BuildContext context, Map<String, dynamic> m, {String? from}) async {
+  final api = context.read<Session>().api;
+  List<Map<String, dynamic>> convs;
+  try {
+    convs = [for (final c in (asMap(await api.get('discussions/conversations'))['data'] as List? ?? const [])) asMap(c)];
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e), error: true);
+    return;
+  }
+  if (!context.mounted) return;
+  final sel = <String>{};
+  var q = '';
+  final note = TextEditingController();
+  final what = m['kind'] == 'text' ? '« ${'${m['body'] ?? ''}'.length > 60 ? '${'${m['body']}'.substring(0, 60)}…' : m['body']} »' : '« ${m['file_name'] ?? 'fichier'} »';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) {
+        final shown = convs.where((c) => q.isEmpty || '${c['name'] ?? ''}'.toLowerCase().contains(q)).toList()
+          ..sort((a, b) => (b['id'] == from ? 0 : 1).compareTo(a['id'] == from ? 0 : 1));
+        return YAlertDialog(
+          icon: const Icon(Icons.shortcut_rounded),
+          title: Text(tr('Transférer')),
+          subtitle: what,
+          content: SizedBox(
+            width: 440,
+            height: 440,
+            child: Column(children: [
+              TextField(
+                autofocus: true,
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Rechercher une conversation'), isDense: true),
+                onChanged: (v) => set(() => q = v.trim().toLowerCase()),
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: ListView(children: [
+                  for (final c in shown)
+                    CheckboxListTile(
+                      dense: true,
+                      value: sel.contains('${c['id']}'),
+                      onChanged: (v) => set(() => v == true ? sel.add('${c['id']}') : sel.remove('${c['id']}')),
+                      secondary: PersonAvatar(name: '${c['name'] ?? '?'}', url: c['avatar_url'] as String?, radius: 16),
+                      title: Text('${c['name'] ?? tr('Conversation')}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: c['type'] == 'group' ? Text(tr('Groupe')) : null,
+                    ),
+                ]),
+              ),
+              TextField(controller: note, maxLines: 2, minLines: 1, decoration: InputDecoration(labelText: tr('Ajouter un mot (facultatif)'), isDense: true)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Annuler'))),
+            FilledButton.icon(
+              onPressed: sel.isEmpty ? null : () => Navigator.pop(d, true),
+              icon: const Icon(Icons.send_rounded, size: 18),
+              label: Text(tr(sel.length > 1 ? 'Envoyer à ${sel.length}' : 'Envoyer')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  try {
+    final r = asMap(await api.post('discussions/messages/${m['id']}/forward', {'conversation_ids': sel.toList(), if (note.text.trim().isNotEmpty) 'body': note.text.trim()}));
+    if (context.mounted) toast(context, tr('Transféré dans ${r['sent'] ?? sel.length} conversation${(r['sent'] ?? sel.length) == 1 ? '' : 's'}.'));
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e), error: true);
+  }
 }

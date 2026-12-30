@@ -25,6 +25,7 @@ Route::post('conversations/{id}/read', [C::class, 'read'])->whereUuid('id');
 Route::post('conversations/{id}/meet', [C::class, 'meet'])->whereUuid('id')->middleware('throttle:20,1');
 Route::put('messages/{mid}', [C::class, 'edit'])->whereNumber('mid');
 Route::delete('messages/{mid}', [C::class, 'destroy'])->whereNumber('mid');
+Route::post('messages/{mid}/forward', [C::class, 'forward'])->whereNumber('mid')->middleware('throttle:60,1');
 Route::post('messages/{mid}/join', [C::class, 'joinMeet'])->whereNumber('mid');
 
 // Messagerie entre entreprises (plateforme Yomara et installations reliées) : employés ouverts par l'administrateur

@@ -57,4 +57,28 @@ class ChunkedUploadTest extends TestCase
         $this->assertSame(['file', 'Recap FISHERIES EXPO_4.mp4', $size, 'La vidéo'], [$m['kind'], $m['file_name'], $m['file_size'], $m['body']]);
         $api()->postJson("/api/discussions/conversations/$conv/uploads", ['name' => 'x.mp4', 'size' => 3 * 1024 * 1048576])->assertStatus(422);
     }
+
+    public function test_transfert_de_message_et_de_fichier_yochat(): void
+    {
+        Storage::fake('local');
+        [$company, $admin, $token] = $this->makeCompany('Atin Transfert');
+        $api = fn () => $this->api($token);
+        $mk = fn ($n) => \App\Models\User::create(['company_id' => $company->id, 'name' => $n, 'email' => strtolower($n).'@atin.ci', 'password' => 'secret123', 'role_id' => $admin->role_id]);
+        [$bob, $eve, $zoe] = [$mk('Bob'), $mk('Eve'), $mk('Zoe')];
+        $c1 = $api()->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $bob->id])->json('data.id');
+        $c2 = $api()->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $eve->id])->json('data.id');
+        $zoeConv = $this->api($zoe->createToken('t')->plainTextToken)->postJson('/api/discussions/conversations', ['type' => 'direct', 'user_id' => $eve->id])->json('data.id');
+        $txt = $api()->postJson("/api/discussions/conversations/$c1/messages", ['body' => 'Rendez-vous à 15 h'])->json('data.id');
+        $file = $api()->post("/api/discussions/conversations/$c1/messages", ['file' => UploadedFile::fake()->createWithContent('devis.pdf', '%PDF-1.4 devis')])->assertCreated()->json('data.id');
+        // Conversation dont je ne suis pas membre : ignorée
+        $this->assertSame(1, $api()->postJson("/api/discussions/messages/$txt/forward", ['conversation_ids' => [$c2, $zoeConv]])->assertOk()->json('sent'));
+        $this->assertSame(1, $api()->postJson("/api/discussions/messages/$file/forward", ['conversation_ids' => [$c2], 'body' => 'Pour info'])->json('sent'));
+        $msgs = collect($api()->getJson("/api/discussions/conversations/$c2/messages")->json('data'));
+        $this->assertSame(['Rendez-vous à 15 h', 'Pour info', 'devis.pdf'], $msgs->map(fn ($m) => $m['body'] ?? $m['file_name'])->take(-3)->values()->all());
+        $this->assertTrue($msgs->last()['meta']['forwarded']);
+        $this->assertNotNull($msgs->last()['file_url']);
+        // Message d'une conversation où je ne suis pas : introuvable
+        $other = \Illuminate\Support\Facades\DB::table('chat_messages')->insertGetId(['company_id' => $company->id, 'conversation_id' => $zoeConv, 'user_id' => $zoe->id, 'kind' => 'text', 'body' => 'privé', 'created_at' => now(), 'updated_at' => now()]);
+        $api()->postJson("/api/discussions/messages/$other/forward", ['conversation_ids' => [$c2]])->assertNotFound();
+    }
 }
