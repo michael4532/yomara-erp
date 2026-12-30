@@ -26,6 +26,12 @@ class AppNotification extends Model
         }
         if ($rows) {
             static::insert($rows);
+            // Appli ouverte (ordinateur, web, téléphone) : la connexion en attente répond tout de suite, la cloche se met à jour et sonne
+            $ids = array_column($rows, 'user_id');
+            foreach ($ids as $uid) {
+                rescue(fn () => \Illuminate\Support\Facades\Cache::add('notif:rev:'.$uid, 1, now()->addDays(7)) || \Illuminate\Support\Facades\Cache::increment('notif:rev:'.$uid), null, false);
+            }
+            rescue(fn () => app(\App\Modules\Discussions\ChatService::class)->bump($ids), null, false);
             // Même notification sur les téléphones des destinataires (si Firebase est configuré)
             \App\Support\Push::queue(array_column($rows, 'user_id'), $title, $body, ['type' => $type, 'module' => $module, 'ref' => $ref]);
         }

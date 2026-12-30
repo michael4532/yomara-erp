@@ -183,43 +183,30 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final c = widget.color;
     if (widget.compact) {
-      return IconButton(tooltip: widget.tooltip ?? widget.label, onPressed: widget.onTap, icon: Badge(smallSize: 9, backgroundColor: c, child: Icon(widget.icon, color: c)));
+      return IconButton(tooltip: widget.tooltip ?? widget.label, onPressed: widget.onTap, icon: Badge(smallSize: 9, backgroundColor: c, child: Icon(widget.icon == Icons.system_update_alt ? Icons.download_rounded : widget.icon, color: c)));
     }
+    // Bouton rond discret (icône de téléchargement) : le détail est dans l'info-bulle et la fenêtre ouverte au clic
+    final icon = widget.icon == Icons.system_update_alt ? Icons.download_rounded : widget.icon;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Tooltip(
-        message: widget.tooltip ?? widget.label,
+        message: '${tr(widget.label)}${widget.badge != null ? ' ${widget.badge}' : ''}\n${widget.tooltip ?? ''}'.trim(),
         child: AnimatedBuilder(
           animation: _a,
           builder: (context, child) => Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: widget.pulse ? [BoxShadow(color: c.withValues(alpha: .18 + .22 * _a.value), blurRadius: 6 + 10 * _a.value)] : null,
+              shape: BoxShape.circle,
+              boxShadow: widget.pulse ? [BoxShadow(color: c.withValues(alpha: .10 + .16 * _a.value), blurRadius: 3 + 6 * _a.value)] : null,
             ),
             child: child,
           ),
           child: Material(
             color: c,
-            borderRadius: BorderRadius.circular(22),
+            shape: const CircleBorder(),
             child: InkWell(
-              borderRadius: BorderRadius.circular(22),
+              customBorder: const CircleBorder(),
               onTap: widget.onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(widget.icon, size: 17, color: Colors.white),
-                  const SizedBox(width: 6),
-                  Text(tr(widget.label), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
-                  if (widget.badge != null) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .22), borderRadius: BorderRadius.circular(10)),
-                      child: Text(tr(widget.badge!), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-                    ),
-                  ],
-                ]),
-              ),
+              child: SizedBox(width: 32, height: 32, child: Icon(icon, size: 18, color: Colors.white)),
             ),
           ),
         ),

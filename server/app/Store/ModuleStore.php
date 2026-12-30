@@ -131,6 +131,9 @@ class ModuleStore
         if (str_starts_with($key, 'minutes:')) {
             return; // forfaits de minutes : cumulables
         }
+        if (str_starts_with($key, 'mktpl:') && self::ownsTemplate($company->id, substr($key, 6))) {
+            throw new \DomainException('Vous possédez déjà ce modèle : retrouvez-le dans Marketing › Modèles.');
+        }
         $open = ModuleOrder::where('company_id', $company->id)->where('module_key', $key)->whereIn('status', ['pending', 'awaiting_validation'])->latest('id')->get();
         foreach ($open as $o) {
             $gw = $o->gateway_id ? PaymentGateway::find($o->gateway_id) : null;
@@ -181,6 +184,9 @@ class ModuleStore
         }
         if (str_starts_with($key, 'minutes:')) {
             return $this->orderMinutes($company, $user, $key, $gatewayId);
+        }
+        if (str_starts_with($key, 'mktpl:')) {
+            return $this->orderTemplate($company, $user, $key, $gatewayId);
         }
         $m = Module::where('key', $key)->where('is_active', true)->where('in_store', true)->first();
         if (! $m || $m->is_core) {
@@ -269,6 +275,36 @@ class ModuleStore
         ActivityLog::record('store.order.created', $order, ['module' => $key, 'amount' => $order->amount]);
 
         return $this->pay($company, $user, $order, $gw, 'Yomeet — '.number_format((int) $pack['minutes'], 0, ',', ' ').' minutes');
+    }
+
+    /** Modèle premium de campagne (e-mail, SMS, WhatsApp) déjà payé par la société. */
+    public static function ownsTemplate(int $companyId, string $tplKey): bool
+    {
+        return ModuleOrder::where('company_id', $companyId)->where('module_key', 'mktpl:'.$tplKey)->where('status', 'paid')->exists();
+    }
+
+    /** Modèle premium : achat définitif à l'unité, copié dans les modèles de la société une fois payé. */
+    protected function orderTemplate(Company $company, User $user, string $key, int $gatewayId): array
+    {
+        if (! $company->hasModule('marketing')) {
+            throw new \DomainException('Activez d\'abord le module Marketing.');
+        }
+        $tpl = \App\Modules\Marketing\PremiumTemplates::find(substr($key, 6));
+        if (! $tpl) {
+            throw new \DomainException('Modèle introuvable.');
+        }
+        $gw = PaymentGateway::store()->where('enabled', true)->find($gatewayId);
+        if (! $gw) {
+            throw new \DomainException('Moyen de paiement indisponible.');
+        }
+        $order = ModuleOrder::create([
+            'company_id' => $company->id, 'user_id' => $user->id, 'module_key' => $key, 'billing' => 'one_time', 'items' => ['template' => $tpl['key']],
+            'amount' => \App\Modules\Marketing\PremiumTemplates::price(), 'currency' => 'XOF', 'status' => 'pending', 'gateway_id' => $gw->id, 'number' => 'TMP-'.uniqid(),
+        ]);
+        $order->update(['number' => sprintf('MOD-%s-%05d', now()->format('Y'), $order->id)]);
+        ActivityLog::record('store.order.created', $order, ['module' => $key, 'amount' => $order->amount]);
+
+        return $this->pay($company, $user, $order, $gw, $order->label());
     }
 
     /** @return array{0: float, 1: array} montant après remise et champs de la commande */
@@ -436,6 +472,14 @@ class ModuleStore
                     $this->registry->ensureSetup($company->fresh(), $plan->effectiveModules());
                 }
                 ActivityLog::record('store.order.paid', $order, ['plan' => $plan?->code, 'until' => $end->toDateString()]);
+
+                return $order->fresh();
+            }
+            if (str_starts_with((string) $order->module_key, 'mktpl:')) {
+                $order->update(['status' => 'paid', 'paid_at' => now(), 'period_start' => now(), 'period_end' => null, 'validated_by' => $validatedBy]);
+                // Copie dans les modèles de la société (achat définitif), avec une notification qui ouvre le modèle
+                rescue(fn () => \App\Modules\Marketing\PremiumTemplates::install($order->company_id, substr($order->module_key, 6), $order->user_id), null, false);
+                ActivityLog::record('store.order.paid', $order, ['module' => $order->module_key]);
 
                 return $order->fresh();
             }

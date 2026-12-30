@@ -3021,3 +3021,66 @@ Future<void> buyModule(BuildContext context, String key) async {
     if (context.mounted) toast(context, errorText(e), error: true);
   }
 }
+
+/// Achat à l'unité d'un article de la boutique (ex. modèle premium « mktpl:… ») : choix du moyen de paiement,
+/// paiement en ligne ou instructions hors ligne. Renvoie true si la commande est passée (activée ou en attente).
+Future<bool> buyStoreItem(BuildContext context, String key, String name, num price, {Future<void> Function()? onChanged}) async {
+  final api = context.read<Session>().api;
+  Map<String, dynamic> store;
+  try {
+    store = asMap(await api.get('store'));
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e), error: true);
+    return false;
+  }
+  if (!context.mounted) return false;
+  final methods = [for (final g in (store['payment_methods'] as List? ?? const [])) asMap(g)];
+  if (methods.isEmpty) {
+    toast(context, tr('Aucun moyen de paiement n\'est disponible pour le moment : contactez-nous.'), error: true);
+    return false;
+  }
+  int? gw = methods.first['id'] as int?;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => YAlertDialog(
+        icon: const Icon(Icons.workspace_premium_rounded),
+        title: Text(tr('Acheter « $name »')),
+        subtitle: tr('${number(price)} ${store['currency'] ?? 'F CFA'} · achat définitif'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tr('Moyen de paiement'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final g in methods) ChoiceChip(label: Text(tr('${g['label']}')), selected: gw == g['id'], onSelected: (_) => set(() => gw = g['id'] as int?)),
+            ]),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Annuler'))),
+          FilledButton.icon(onPressed: () => Navigator.pop(d, true), icon: const Icon(Icons.lock_outline, size: 18), label: Text(tr('Payer ${number(price)} F'))),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || gw == null || !context.mounted) return false;
+  final changed = onChanged ?? () async {};
+  try {
+    final r = asMap(await api.post('store/orders', {'module': key, 'billing': 'one_time', 'gateway_id': gw}));
+    if (!context.mounted) return true;
+    final order = asMap(r['order']);
+    if (r['activated'] == true) {
+      await changed();
+    } else if (r['payment_url'] != null) {
+      await safeLaunchUrl(Uri.parse('${r['payment_url']}'), mode: LaunchMode.externalApplication);
+      if (context.mounted) await showPendingPayment(context, order, changed);
+    } else {
+      await showOfflineInstructions(context, order, '${r['instructions'] ?? ''}', List.from(store['bank_accounts'] ?? []), changed);
+    }
+    return true;
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e), error: true);
+    return false;
+  }
+}

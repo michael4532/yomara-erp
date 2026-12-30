@@ -13,7 +13,10 @@ return [
 
     'name' => env('ERP_NAME', 'Yomara ERP'),
 
-    'version' => '0.99.152',
+    'version' => '0.99.157',
+
+    // Modèles premium de campagne (e-mail, SMS, WhatsApp) vendus à l'unité dans Marketing › Modèles premium (F CFA)
+    'marketing' => ['premium_price' => (float) env('ERP_MARKETING_PREMIUM_PRICE', 5000)],
 
     // Discussions d'équipe : durée d'attente d'une connexion temps réel (secondes ; 0 = rafraîchissement simple)
     'chat' => ['long_poll' => (int) env('ERP_CHAT_LONG_POLL', 20)],

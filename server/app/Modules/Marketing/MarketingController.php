@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Messaging\MessagingService;
 use App\Messaging\Phone;
 use App\Models\ActivityLog;
+use App\Models\User;
 use App\Modules\Core\Models\Partner;
 use App\Modules\Marketing\Models\Campaign;
 use App\Modules\Marketing\Models\CampaignMessage;
@@ -40,7 +41,9 @@ class MarketingController extends Controller
             'segments' => Segment::orderBy('name')->get(),
             'forms_count' => Form::count(),
             'automations_active' => Automation::where('status', 'active')->count(),
-            'templates' => Template::orderBy('channel')->orderBy('name')->get(),
+            'templates' => ($tc = Campaign::whereNotNull('template_id')->whereIn('status', ['draft', 'scheduled'])->selectRaw('template_id, count(*) n')->groupBy('template_id')->pluck('n', 'template_id'))
+                ? Template::latest('updated_at')->latest('id')->get()->map(fn ($t) => $t->toArray() + ['campaigns_count' => (int) ($tc[$t->id] ?? 0)]) : [],
+            'template_categories' => Template::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
             'campaigns' => Campaign::latest('id')->limit(200)->get()->map(fn ($c) => $c->only(['id', 'name', 'kind', 'channel', 'subject', 'status', 'scheduled_at', 'sent_at', 'stats', 'list_ids', 'created_at'])
                 + ['status_label' => Campaign::STATUSES[$c->status] ?? $c->status, 'kind_label' => Campaign::KINDS[$c->kind] ?? $c->kind]),
             'contacts_total' => Contact::count(),
@@ -420,9 +423,113 @@ class MarketingController extends Controller
         return $d;
     }
 
-    public function template(int $id)
+    public function template(Request $r, int $id)
     {
-        return Template::findOrFail($id);
+        $t = Template::findOrFail($id);
+        $this->canEditTemplate($r, $t, view: true);
+
+        return $t->setAttribute('can_manage', $r->user()->hasPermission('marketing.manage'));
+    }
+
+    /** Gestionnaire du marketing, ou collègue ajouté au modèle (lecture : aussi les lecteurs du marketing). */
+    private function canEditTemplate(Request $r, Template $t, bool $view = false): void
+    {
+        $u = $r->user();
+        abort_unless($u->hasPermission($view ? 'marketing.view|marketing.manage' : 'marketing.manage') || $t->isCollaborator($u), 403,
+            'Ce modèle ne vous a pas été partagé.');
+    }
+
+    /** Collègues ajoutés au modèle et collègues que l'on peut ajouter. */
+    public function templateCollaborators(Request $r, int $id)
+    {
+        $t = Template::findOrFail($id);
+        $ids = array_map('intval', $t->collaborators ?? []);
+        $card = fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email];
+        $users = User::where('company_id', $t->company_id)->where('is_active', true)->where('id', '!=', $r->user()->id)->orderBy('name')->get(['id', 'name', 'email']);
+
+        return ['data' => [
+            'members' => $users->filter(fn ($u) => in_array($u->id, $ids, true))->map($card)->values(),
+            'colleagues' => $users->reject(fn ($u) => in_array($u->id, $ids, true))->map($card)->values(),
+        ]];
+    }
+
+    /** Liste complète des collègues du modèle ; les nouveaux sont prévenus tout de suite (ouvre le modèle). */
+    public function updateTemplateCollaborators(Request $r, int $id)
+    {
+        $t = Template::findOrFail($id);
+        $v = $r->validate(['user_ids' => 'present|array|max:50', 'user_ids.*' => 'integer', 'message' => 'nullable|string|max:500']);
+        $ids = User::where('company_id', $t->company_id)->where('is_active', true)->whereIn('id', $v['user_ids'])->pluck('id')->map(fn ($x) => (int) $x)->values()->all();
+        $before = array_map('intval', $t->collaborators ?? []);
+        $t->collaborators = $ids ?: null;
+        $t->save();
+        $added = array_values(array_diff($ids, $before));
+        if ($added) {
+            $kind = ['email' => 'e-mail', 'sms' => 'SMS', 'whatsapp' => 'WhatsApp'][$t->channel] ?? $t->channel;
+            \App\Models\AppNotification::send($t->company_id, $added, 'marketing', $r->user()->name.' vous a ajouté au modèle '.$kind.' « '.$t->name.' »',
+                trim('Vous pouvez le modifier. '.($v['message'] ?? '')), 'marketing', 'template:'.$t->id, $r->user()->id);
+        }
+
+        return $this->templateCollaborators($r, $id);
+    }
+
+    /** Copie d'un modèle (« … (copie) »), dans la même catégorie. */
+    public function duplicateTemplate(Request $r, int $id)
+    {
+        $t = Template::findOrFail($id);
+        $copy = $t->replicate(['collaborators', 'premium_key', 'deleted_at']);
+        $copy->name = mb_substr($t->name.' (copie)', 0, 190);
+        $copy->save();
+
+        return response()->json($copy, 201);
+    }
+
+    /** Catalogue des modèles premium : aperçu gratuit, prix, déjà achetés. */
+    public function premium(Request $r)
+    {
+        $cid = app('tenant')->id;
+        $owned = \App\Models\ModuleOrder::where('company_id', $cid)->where('module_key', 'like', 'mktpl:%')->where('status', 'paid')->pluck('module_key')->map(fn ($k) => substr($k, 6))->all();
+        $installed = Template::where('company_id', $cid)->whereNotNull('premium_key')->pluck('id', 'premium_key');
+
+        return ['price' => PremiumTemplates::price(), 'currency' => 'XOF', 'data' => collect(PremiumTemplates::all())->map(fn ($p) => [
+            'key' => $p['key'], 'channel' => $p['channel'], 'name' => $p['name'], 'category' => $p['category'], 'description' => $p['description'],
+            'subject' => $p['subject'] ?? null, 'text' => $p['text'] ?? null, 'style' => $p['style'] ?? null,
+            'owned' => in_array($p['key'], $owned, true), 'template_id' => $installed[$p['key']] ?? null,
+        ])->values()];
+    }
+
+    /** Aperçu exact d'un modèle premium (e-mail), marqué « Aperçu » : le contenu ne devient modifiable qu'après achat. */
+    public function premiumPreview(string $key)
+    {
+        $p = PremiumTemplates::find($key);
+        abort_unless($p, 404);
+        if ($p['channel'] !== 'email') {
+            return ['html' => null, 'text' => $p['text']];
+        }
+        $html = (new EmailRenderer(app('tenant')))->render($p['blocks'], null, $p['style'] ?? null,
+            ['prenom' => 'Awa', 'nom' => 'Koné', 'nom_complet' => 'Awa Koné', 'societe' => 'Société exemple', 'email' => 'awa@exemple.ci', 'telephone' => '+225 07 00 00 00 00', 'subject' => $p['subject'] ?? ''], $p['preheader'] ?? null);
+        $mark = '<div style="position:sticky;top:0;z-index:9;background:#0B1B3A;color:#fff;text-align:center;font:bold 12px Arial;letter-spacing:2px;padding:6px;">APERÇU · MODÈLE PREMIUM</div>';
+        $html = preg_replace('/<body([^>]*)>/i', '<body$1>'.$mark, $html, 1);
+
+        return ['html' => $html];
+    }
+
+    /** Modèle déjà payé : (ré)installé dans les modèles de la société. */
+    public function premiumInstall(Request $r, string $key)
+    {
+        abort_unless(\App\Store\ModuleStore::ownsTemplate(app('tenant')->id, $key), 402, 'Achetez d\'abord ce modèle.');
+        $t = PremiumTemplates::install(app('tenant')->id, $key);
+        abort_unless($t, 404);
+
+        return $t;
+    }
+
+    /** Modèles que des collègues m'ont partagés. */
+    public function sharedTemplates(Request $r)
+    {
+        $uid = $r->user()->id;
+
+        return ['data' => Template::whereNotNull('collaborators')->latest('updated_at')->get(['id', 'name', 'channel', 'subject', 'collaborators', 'updated_at'])
+            ->filter(fn ($t) => in_array($uid, array_map('intval', $t->collaborators ?? []), true))->map(fn ($t) => $t->makeHidden('collaborators'))->values()];
     }
 
     public function storeTemplate(Request $r)
@@ -442,9 +549,16 @@ class MarketingController extends Controller
     public function updateTemplate(Request $r, int $id)
     {
         $t = Template::findOrFail($id);
-        $t->update($this->content($r, $this->contentRules()));
+        $this->canEditTemplate($r, $t);
+        $t->update($this->content($r, $this->contentRules() + ['category' => 'nullable|string|max:60']));
+        // Campagnes non envoyées créées depuis ce modèle : mises à jour avec lui
+        $n = 0;
+        foreach (Campaign::where('template_id', $t->id)->whereIn('status', ['draft', 'scheduled'])->get() as $c) {
+            $c->update(collect(Template::CONTENT)->mapWithKeys(fn ($k) => [$k => $t->{$k}])->all());
+            $n++;
+        }
 
-        return $t;
+        return $t->setAttribute('campaigns_updated', $n);
     }
 
     /** Modèle mis à la corbeille (supprimé définitivement après 30 jours). */
@@ -521,9 +635,11 @@ class MarketingController extends Controller
         } elseif (! empty($d['copy_of']) && ($src = Campaign::find($d['copy_of']))) {
             $d += ['wa_template' => $src->wa_template, 'wa_language' => $src->wa_language, 'wa_params' => $src->wa_params, 'channel' => $src->channel, 'subject' => $src->subject, 'preheader' => $src->preheader, 'blocks' => $src->blocks, 'html' => $src->html, 'text' => $src->text, 'style' => $src->style, 'list_ids' => $src->list_ids, 'segment_ids' => $src->segment_ids];
         }
+        $tplId = isset($t) && ! empty($d['template_id']) ? $t->id : null;
         unset($d['template_id'], $d['layout'], $d['copy_of']);
 
-        return response()->json(Campaign::create($d + ['user_id' => $r->user()->id, 'status' => 'draft']), 201);
+        // Campagne liée à son modèle : une modification du modèle s'y reporte tant qu'elle n'est pas envoyée
+        return response()->json(Campaign::create($d + ['user_id' => $r->user()->id, 'status' => 'draft', 'template_id' => $tplId]), 201);
     }
 
     public function updateCampaign(Request $r, int $id)
@@ -537,6 +653,15 @@ class MarketingController extends Controller
             'ab.wait_hours' => 'nullable|integer|min:1|max:72', 'ab.metric' => 'nullable|in:open,click'] + $this->contentRules() + ['wa_template' => 'nullable|string|max:120', 'wa_language' => 'nullable|string|max:12', 'wa_params' => 'nullable|array|max:10', 'wa_params.*' => 'nullable|string|max:300', 'sender_account_id' => 'nullable|integer']);
         if (array_key_exists('sender_account_id', $d) && (int) ($d['sender_account_id'] ?? 0) !== (int) $c->sender_account_id) {
             $this->checkSender($r, $d);
+        }
+        // Contenu de la campagne retouché à la main : elle ne suit plus son modèle (sinon la retouche serait écrasée)
+        if ($c->template_id) {
+            foreach (Template::CONTENT as $k) {
+                if (array_key_exists($k, $d) && json_encode($d[$k]) !== json_encode($c->{$k})) {
+                    $d['template_id'] = null;
+                    break;
+                }
+            }
         }
         $c->update($d);
 
@@ -674,6 +799,14 @@ class MarketingController extends Controller
         Cache::put('mk_preview_'.$key, $html, 3600);
 
         return ['url' => url('/m/preview/'.$key), 'html' => $html];
+    }
+
+    /** Aperçu navigateur depuis un modèle partagé (collègue ajouté sans droit sur le marketing). */
+    public function previewShared(Request $r, int $id)
+    {
+        $this->canEditTemplate($r, Template::findOrFail($id), view: true);
+
+        return $this->preview($r);
     }
 
     public function attach(Request $r, int $id)

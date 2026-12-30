@@ -33,6 +33,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
+; Pas de page « Terminer » : l installation se ferme et le logiciel s ouvre seul
+DisableFinishedPage=yes
 
 [Languages]
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
@@ -51,4 +53,5 @@ Name: "{autoprograms}\Yomara ERP"; Filename: "{app}\yomara_erp.exe"
 Name: "{autodesktop}\Yomara ERP"; Filename: "{app}\yomara_erp.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\yomara_erp.exe"; Description: "{cm:LaunchProgram,Yomara ERP}"; Flags: nowait postinstall skipifsilent
+; Le logiciel s'ouvre tout seul à la fin de l'installation (aussi en installation silencieuse ou par-dessus une version ouverte)
+Filename: "{app}\yomara_erp.exe"; Flags: nowait runasoriginaluser

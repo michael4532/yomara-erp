@@ -13,6 +13,12 @@ import '../screens/restaurant_screen.dart' show openRestaurantOrder;
 import '../screens/production_screen.dart' show openProductionOrder;
 import '../screens/portal_screen.dart';
 import '../screens/tickets_screen.dart';
+import '../screens/activite_docs.dart' show openDocReader;
+import '../screens/ged_screen.dart' show gedOpen;
+import '../screens/marketing/templates.dart' show TemplateScreen;
+import '../../core/sync_engine.dart';
+import '../../core/notif_sound.dart';
+import '../screens/discussions_screen.dart' show ChatLive;
 import '../theme.dart';
 import '../navigation.dart' show ShellNav;
 import 'announcement_dialog.dart';
@@ -35,6 +41,8 @@ class _NotificationBellState extends State<NotificationBell> {
   int _unread = 0;
   List<Map<String, dynamic>> _items = [];
   Timer? _timer;
+  int? _maxId; // dernière notification connue : au-delà, c'est une nouvelle (son)
+  late final Session _session = context.read<Session>();
 
   @override
   void initState() {
@@ -42,7 +50,12 @@ class _NotificationBellState extends State<NotificationBell> {
     _load();
     _timer = Timer.periodic(const Duration(seconds: 60), (_) => _load());
     MailAlerts.items.addListener(_mail);
+    // Temps réel : la connexion en attente de YoChat répond dès qu'une notification arrive
+    ChatLive.acquire(_session);
+    ChatLive.notif.addListener(_live);
   }
+
+  void _live() => _load();
 
   void _mail() {
     if (mounted) setState(() {});
@@ -51,18 +64,33 @@ class _NotificationBellState extends State<NotificationBell> {
   @override
   void dispose() {
     MailAlerts.items.removeListener(_mail);
+    ChatLive.notif.removeListener(_live);
+    ChatLive.release();
     _timer?.cancel();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
-      final r = await context.read<Session>().api.get('notifications');
+      final r = await _session.api.get('notifications');
       NavBadges.take(Map<String, dynamic>.from(r as Map));
       if (!mounted) return;
+      final items = List<Map<String, dynamic>>.from((r['data'] as List).map((e) => Map<String, dynamic>.from(e)));
+      final fresh = [for (final n in items) if (n['read_at'] == null && _maxId != null && toDouble(n['id']).toInt() > _maxId!) n];
+      final top = items.isEmpty ? 0 : items.map((n) => toDouble(n['id']).toInt()).reduce((a, b) => a > b ? a : b);
+      if (_maxId == null || top > _maxId!) _maxId = top;
+      if (fresh.isNotEmpty) {
+        NotifSound.play();
+        final n = fresh.first;
+        NotifSound.systemBanner('${n['title'] ?? 'Yomara'}', n['body'] as String?, () {
+          if (!mounted) return;
+          _session.api.post('notifications/${n['id']}/read').then((_) => _load()).catchError((_) {});
+          openNotification(context, n);
+        });
+      }
       setState(() {
         _unread = (r['unread'] as num?)?.toInt() ?? 0;
-        _items = List<Map<String, dynamic>>.from((r['data'] as List).map((e) => Map<String, dynamic>.from(e)));
+        _items = items;
       });
     } catch (_) {
       // hors ligne : on garde le dernier état
@@ -110,52 +138,7 @@ class _NotificationBellState extends State<NotificationBell> {
       await showAnnouncement(context, picked);
       return;
     }
-    final nav = ShellNav.of(context);
-    final module = '${picked['module'] ?? ''}';
-    final ref = '${picked['ref'] ?? ''}';
-    final uuid = ref.length == 36 ? ref : null;
-    // 1. Fiche précise quand la notification en désigne une
-    final id = int.tryParse(ref);
-    if ((module == 'tickets' || module == 'ticket' || module == 'task') && id != null) {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TicketDetailScreen(ticketId: id)));
-      return;
-    }
-    if (uuid != null) {
-      switch (module) {
-        case 'portail' || 'portal':
-          openPortalPartner(context, uuid);
-          return;
-        case 'ventes' || 'payment' || 'order':
-          if (LocalDb.get('sales_documents', uuid) != null) {
-            openSalesDocument(context, uuid);
-            return;
-          }
-        case 'interventions' || 'intervention':
-          openIntervention(context, uuid);
-          return;
-        case 'rendez_vous' || 'appointment':
-          openAppointment(context, uuid);
-          return;
-        case 'restaurant':
-          openRestaurantOrder(context, uuid);
-          return;
-        case 'production':
-          openProductionOrder(context, uuid);
-          return;
-        case 'achats' || 'purchase':
-          if (LocalDb.get('purchase_requests', uuid) != null) {
-            openPurchaseRequest(context, uuid);
-            return;
-          }
-          if (LocalDb.get('purchase_documents', uuid) != null) {
-            openPurchaseDocument(context, uuid);
-            return;
-          }
-      }
-    }
-    // 2. Sinon, l'écran du module concerné (tous les types de notifications)
-    final screen = notificationScreen(module, '${picked['type'] ?? ''}');
-    if (screen != null && nav != null && (nav.available.isEmpty || nav.available.contains(screen))) nav.go(screen);
+    await openNotification(context, picked);
   }
 
   @override
@@ -474,4 +457,87 @@ String? notificationScreen(String module, [String type = '']) {
     'visio': 'visio', 'mailbox': 'mailbox', 'rh': 'rh', 'paie': 'paie', 'pointage': 'pointage', 'documents': 'ged', 'ged': 'ged',
   };
   return map[module] ?? map[type];
+}
+
+
+/// Notification touchée (cloche, notification du téléphone ou de l'ordinateur) : ouvre la fiche concernée,
+/// sinon l'écran du module. Même comportement sur téléphone, ordinateur et web.
+Future<void> openNotification(BuildContext context, Map data, {bool Function(String screen)? go}) async {
+  final nav = ShellNav.of(context);
+  final module = '${data['module'] ?? ''}';
+  final ref = '${data['ref'] ?? ''}';
+  // 0. Ajout à un modèle, un rapport, un document… : la page précise s'ouvre directement
+  if (module == 'marketing' && ref.startsWith('template:')) {
+    final id = int.tryParse(ref.substring(9));
+    if (id != null) {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TemplateScreen(id: id)));
+      return;
+    }
+  }
+  if (module == 'activite' && ref.startsWith('doc:')) {
+    final id = int.tryParse(ref.substring(4));
+    if (id != null) {
+      await openDocReader(context, id);
+      return;
+    }
+  }
+  if ((module == 'documents' || module == 'ged') && ref.length == 36) {
+    var f = LocalDb.get('dc_files', ref);
+    if (f == null) {
+      // Document tout juste partagé : on récupère d'abord les nouveautés (5 s au plus)
+      try {
+        await context.read<SyncEngine>().syncNow().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+      f = LocalDb.get('dc_files', ref);
+    }
+    if (f != null && context.mounted) {
+      await gedOpen(context, asMap(f));
+      return;
+    }
+  }
+  if (!context.mounted) return;
+  final uuid = ref.length == 36 ? ref : null;
+  // 1. Fiche précise quand la notification en désigne une
+  final id = int.tryParse(ref);
+  if ((module == 'tickets' || module == 'ticket' || module == 'task') && id != null) {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TicketDetailScreen(ticketId: id)));
+    return;
+  }
+  if (uuid != null) {
+    switch (module) {
+      case 'portail' || 'portal':
+        openPortalPartner(context, uuid);
+        return;
+      case 'ventes' || 'payment' || 'order':
+        if (LocalDb.get('sales_documents', uuid) != null) {
+          openSalesDocument(context, uuid);
+          return;
+        }
+      case 'interventions' || 'intervention':
+        openIntervention(context, uuid);
+        return;
+      case 'rendez_vous' || 'appointment':
+        openAppointment(context, uuid);
+        return;
+      case 'restaurant':
+        openRestaurantOrder(context, uuid);
+        return;
+      case 'production':
+        openProductionOrder(context, uuid);
+        return;
+      case 'achats' || 'purchase':
+        if (LocalDb.get('purchase_requests', uuid) != null) {
+          openPurchaseRequest(context, uuid);
+          return;
+        }
+        if (LocalDb.get('purchase_documents', uuid) != null) {
+          openPurchaseDocument(context, uuid);
+          return;
+        }
+    }
+  }
+  // 2. Sinon, l'écran du module concerné (tous les types de notifications)
+  final screen = notificationScreen(module, '${data['type'] ?? ''}');
+  if (screen != null && go != null && go(screen)) return;
+  if (screen != null && nav != null && (nav.available.isEmpty || nav.available.contains(screen))) nav.go(screen);
 }

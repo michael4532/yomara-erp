@@ -197,6 +197,8 @@ class DiscussionsController extends Controller
             'unread' => $changed ? $this->svc->unread($u) : null,
             'typing' => $conv ? $this->svc->typers($conv, $u) : [],
             'wait' => (int) config('erp.chat.long_poll', 20),
+            // Notifications de l'appli : un nouveau numéro = une notification arrivée (la cloche se recharge)
+            'notif' => (int) \Illuminate\Support\Facades\Cache::get('notif:rev:'.$u->id, 0),
         ];
     }
 

@@ -10,6 +10,7 @@ import 'core/app_navigator.dart';
 import 'core/deep_links.dart';
 import 'core/local_db.dart';
 import 'core/perf.dart';
+import 'ui/widgets/mouse_scroll.dart';
 import 'core/secure_store.dart';
 import 'i18n/i18n.dart';
 import 'state/session.dart';
@@ -96,6 +97,8 @@ class YomaraErpApp extends StatelessWidget {
       },
       title: (session.bootstrap?['app']?['name'] as String?) ?? 'Yomara ERP',
       debugShowCheckedModeBanner: false,
+      // Souris sur ordinateur : molette et glissement pour les zones qui défilent de gauche à droite
+      scrollBehavior: const YScrollBehavior(),
       theme: light ? lightMode(buildTheme(Brightness.light)) : buildTheme(Brightness.light),
       darkTheme: light ? lightMode(buildTheme(Brightness.dark)) : buildTheme(Brightness.dark),
       themeMode: themeMode,

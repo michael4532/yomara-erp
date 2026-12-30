@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/notif_sound.dart';
 import 'package:flutter/services.dart';
 
 import 'mail_templates_screen.dart';
@@ -136,6 +137,20 @@ class SettingsScreen extends StatelessWidget {
               secondary: const Icon(Icons.bolt_outlined),
               title: Text(tr('Mode léger')),
               subtitle: Text(tr('Pour un ordinateur modeste : sans animations, synchronisation toutes les minutes.')),
+            ),
+          ),
+          StatefulBuilder(
+            builder: (context, set) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: NotifSound.enabled,
+              onChanged: (v) {
+                NotifSound.enabled = v;
+                set(() {});
+                if (v) NotifSound.play();
+              },
+              secondary: const Icon(Icons.notifications_active_outlined),
+              title: Text(tr('Son des notifications')),
+              subtitle: Text(tr('Un carillon court quand une notification Yomara arrive, appli ouverte.')),
             ),
           ),
         ],

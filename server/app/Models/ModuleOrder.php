@@ -47,6 +47,9 @@ class ModuleOrder extends Model
         if (str_starts_with((string) $this->module_key, 'minutes:')) {
             return 'Yomeet — '.number_format((int) ($this->items['minutes'] ?? 0), 0, ',', ' ').' minutes';
         }
+        if (str_starts_with((string) $this->module_key, 'mktpl:')) {
+            return 'Modèle premium « '.(\App\Modules\Marketing\PremiumTemplates::find(substr($this->module_key, 6))['name'] ?? substr($this->module_key, 6)).' »';
+        }
         if ($this->isPack()) {
             return \App\Support\PricingGrid::PACKS[substr($this->module_key, 5)]['name'] ?? 'Pack';
         }

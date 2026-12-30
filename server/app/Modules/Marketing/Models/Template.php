@@ -15,10 +15,19 @@ class Template extends Model
 
     protected $table = 'mk_templates';
 
-    protected $fillable = ['name', 'channel', 'subject', 'preheader', 'blocks', 'html', 'text', 'style'];
+    protected $fillable = ['name', 'channel', 'subject', 'preheader', 'blocks', 'html', 'text', 'style', 'category'];
+
+    /** Contenu recopié dans les campagnes liées au modèle */
+    public const CONTENT = ['subject', 'preheader', 'blocks', 'html', 'text', 'style'];
 
     protected function casts(): array
     {
-        return ['blocks' => 'array', 'style' => 'array'];
+        return ['blocks' => 'array', 'style' => 'array', 'collaborators' => 'array'];
+    }
+
+    /** Collègue ajouté au modèle : il peut l'ouvrir et le modifier sans droit sur le module Marketing. */
+    public function isCollaborator(?\App\Models\User $u): bool
+    {
+        return $u !== null && in_array($u->id, array_map('intval', $this->collaborators ?? []), true);
     }
 }

@@ -127,7 +127,7 @@ class StoreController extends Controller
             'use_credit' => 'nullable|boolean',
         ]);
         [$company, $license] = $this->target($request);
-        if ($license && (str_starts_with($data['module'], 'minutes:') || str_starts_with($data['module'], 'plan:'))) {
+        if ($license && (str_starts_with($data['module'], 'minutes:') || str_starts_with($data['module'], 'plan:') || str_starts_with($data['module'], 'mktpl:'))) {
             return $this->fail('Pour une licence, achetez les modules un par un ou en pack.');
         }
         try {

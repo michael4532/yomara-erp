@@ -580,6 +580,10 @@ Future<Map<String, dynamic>?> docSend(BuildContext context, Map<String, dynamic>
 // Rédaction
 // ---------------------------------------------------------------------------
 
+/// Rapport ouvert en lecture (notification « rapport reçu / à valider »).
+Future<void> openDocReader(BuildContext context, int id, {String? title}) =>
+    showFormDialog(context, maxWidth: 920, title: title ?? tr('Rapport'), builder: (_) => DocReader(id: id));
+
 Future<void> openDocEditor(BuildContext context, Map<String, dynamic> doc) => Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => DocEditor(doc: doc)));
 
 class DocEditor extends StatefulWidget {

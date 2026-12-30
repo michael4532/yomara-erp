@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../core/notif_sound.dart';
+
 import '../files/save_file.dart';
 import 'package:flutter/services.dart';
 
@@ -200,6 +202,7 @@ class _AppShellState extends State<AppShell> {
       onForeground: (m) {
         final t = m.notification?.title;
         if (mounted && t != null) toast(context, m.notification?.body != null ? '$t — ${m.notification!.body}' : t);
+        NotifSound.play();
       },
       onOpen: (data) {
         // Notification touchée : écran du module concerné (même correspondance que la cloche)
@@ -208,9 +211,18 @@ class _AppShellState extends State<AppShell> {
         if (m == 'mailbox' && data['account'] != null) MailAlerts.openId.value = int.tryParse('${data['ref'] ?? ''}');
         // Message d'un collègue : la conversation s'ouvre directement
         if (m == 'discussions' && data['ref'] != null) chatOpenRequest.value = '${data['ref']}';
-        final id = notificationScreen(m, '${data['type'] ?? ''}') ?? m;
-        if (!mounted || id.isEmpty) return;
-        if (_items(_session).any((i) => i.id == id)) _go(id);
+        if (!mounted) return;
+        if (m == 'mailbox' || m == 'discussions') {
+          final id = notificationScreen(m, '${data['type'] ?? ''}') ?? m;
+          if (_items(_session).any((i) => i.id == id)) _go(id);
+          return;
+        }
+        // Modèle, rapport, document, ticket, commande… : la page concernée s'ouvre, comme depuis la cloche
+        openNotification(context, data, go: (id) {
+          if (!_items(_session).any((i) => i.id == id)) return false;
+          _go(id);
+          return true;
+        });
       },
     );
   }

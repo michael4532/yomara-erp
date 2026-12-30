@@ -16,7 +16,7 @@ class Campaign extends Model
 
     protected $table = 'mk_campaigns';
 
-    protected $fillable = ['name', 'kind', 'channel', 'subject', 'preheader', 'blocks', 'html', 'text', 'style', 'list_ids', 'attachments', 'status', 'scheduled_at', 'started_at', 'sent_at', 'stats', 'user_id', 'segment_ids', 'ab', 'wa_template', 'wa_language', 'wa_params', 'sender_account_id', 'resume_at'];
+    protected $fillable = ['name', 'kind', 'channel', 'subject', 'preheader', 'blocks', 'html', 'text', 'style', 'list_ids', 'attachments', 'status', 'scheduled_at', 'started_at', 'sent_at', 'stats', 'user_id', 'segment_ids', 'ab', 'wa_template', 'wa_language', 'wa_params', 'sender_account_id', 'resume_at', 'template_id'];
 
     public const KINDS = ['newsletter' => 'Newsletter', 'proposal' => 'Proposition commerciale', 'promotion' => 'Promotion', 'event' => 'Invitation / événement', 'reminder' => 'Relance', 'other' => 'Autre'];
 

@@ -190,10 +190,12 @@ class _WallDialogState extends State<_WallDialog> {
       if (mounted) toast(context, tr('Photo trop lourde (10 Mo au plus).'), error: true);
       return;
     }
+    if (!mounted) return;
+    final api = context.read<Session>().api;
     setState(() => _busy = true);
     try {
-      final r = await context.read<Session>().api.uploadForm('discussions/wallpaper', {}, 'photo', bytes, f.name);
-      setState(() => _sel = 'img:${r['url']}');
+      final r = await api.uploadForm('discussions/wallpaper', {}, 'photo', bytes, f.name);
+      if (mounted) setState(() => _sel = 'img:${r['url']}');
     } catch (e) {
       if (mounted) toast(context, errorText(e), error: true);
     } finally {

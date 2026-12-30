@@ -37,6 +37,9 @@ final chatUnread = ValueNotifier<Map<String, dynamic>>({'total': 0, 'conversatio
 /// ou une saisie concerne l'utilisateur (aucun serveur WebSocket nécessaire, fonctionne en mutualisé).
 class ChatLive {
   static final rev = ValueNotifier<int>(0);
+
+  /// Numéro des notifications de l'appli : change dès qu'une notification arrive (la cloche se recharge et sonne).
+  static final notif = ValueNotifier<int>(0);
   static final typing = ValueNotifier<List<String>>(const []);
   static String? openConv;
   static int _refs = 0;
@@ -69,6 +72,7 @@ class ChatLive {
         }
         if (r['unread'] != null) chatUnread.value = asMap(r['unread']);
         if (r['changed'] == true) rev.value++;
+        if (r['notif'] != null) notif.value = toDouble(r['notif']).toInt();
         if (toDouble(r['wait']).toInt() == 0) await Future.delayed(const Duration(seconds: 4)); // temps réel désactivé sur le serveur
       } catch (_) {
         fails++;
@@ -807,6 +811,9 @@ class _ConversationViewState extends State<_ConversationView> {
   final List<Map<String, dynamic>> _msgs = [];
   final _text = TextEditingController();
   final _scroll = ScrollController();
+
+  /// Historique remonté : bouton rond pour revenir au message le plus récent
+  final _showDown = ValueNotifier<bool>(false);
   final _focus = FocusNode();
   Timer? _poll;
   bool _loading = true, _older = true, _sending = false;
@@ -864,6 +871,7 @@ class _ConversationViewState extends State<_ConversationView> {
     }
     _scroll.addListener(() {
       if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 80 && _older && !_loading) _loadOlder();
+      _showDown.value = _scroll.position.pixels > 400;
     });
   }
 
@@ -1539,6 +1547,33 @@ class _ConversationViewState extends State<_ConversationView> {
               ),
             ),
           ),
+              ),
+              Positioned(
+                right: 16,
+                bottom: 12,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _showDown,
+                  builder: (context, show, _) => AnimatedScale(
+                    scale: show ? 1 : 0,
+                    duration: const Duration(milliseconds: 160),
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      elevation: 3,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: tr('Aller au message le plus récent'),
+                        onPressed: () {
+                          if (!_scroll.hasClients) return;
+                          final far = _scroll.position.pixels > 4000;
+                          // Très loin dans l'historique : saut direct puis courte glissade, sinon glissade
+                          if (far) _scroll.jumpTo(600);
+                          _scroll.animateTo(0, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+                        },
+                        icon: const Icon(Icons.keyboard_double_arrow_down_rounded),
+                      ),
+                    ),
+                  ),
+                ),
               ),
               Positioned.fill(child: YoDropOverlay(visible: _dropHover)),
             ]),
