@@ -136,11 +136,19 @@ class MarketingTest extends TestCase
 
         $this->api($this->token)->postJson('/api/marketing/campaigns/'.$c['id'].'/test', ['to' => 'moi@boutique.ci'])->assertOk();
         $this->assertStringStartsWith('[TEST]', $this->mails->messages()->first()->getOriginalMessage()->getSubject());
+        // Essai d'un modèle sans campagne, avec le contenu en cours d'édition
+        $n = $this->mails->messages()->count();
+        $this->api($this->token)->postJson('/api/marketing/templates/'.$newsletter.'/test', ['to' => 'moi@boutique.ci', 'subject' => 'Objet en cours'])->assertOk();
+        $this->assertSame('[TEST] Objet en cours', $this->mails->messages()->get($n)->getOriginalMessage()->getSubject());
+        // Essai en masse (collègues) et suggestions pendant la saisie
+        $this->assertSame(2, $this->api($this->token)->postJson('/api/marketing/templates/'.$newsletter.'/test', ['to' => 'a@boutique.ci; b@boutique.ci, a@boutique.ci'])->assertOk()->json('sent'));
+        $this->assertContains('awa@mail.ci', array_column($this->api($this->token)->getJson('/api/marketing/test-suggestions?q=awa')->assertOk()->json('data'), 'to'));
+        $this->mails->messages()->pop(2);
 
         $sent = $this->api($this->token)->postJson('/api/marketing/campaigns/'.$c['id'].'/send')->assertOk()->json();
         $this->assertSame('sent', $sent['status']);
         $this->assertSame(2, $sent['stats']['sent']);
-        $this->assertCount(3, $this->mails->messages()); // test + 2
+        $this->assertCount(4, $this->mails->messages()); // 2 essais + 2
 
         $awa = collect($this->mails->messages()->values())->first(fn ($m) => $m->getOriginalMessage()->getTo()[0]->getAddress() === 'awa@mail.ci')->getOriginalMessage();
         $html = $awa->getHtmlBody();

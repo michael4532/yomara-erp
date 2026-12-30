@@ -30,6 +30,9 @@ import 'package:yomara_erp/core/safe_launch.dart';
 class MailboxScreen extends StatefulWidget {
   const MailboxScreen({super.key});
 
+  /// Nouveau message demandé ailleurs (fiche d'un collègue dans YoChat…) : YoMail s'ouvre sur la rédaction, destinataire rempli.
+  static final composeTo = ValueNotifier<List<Map<String, String>>?>(null);
+
   @override
   State<MailboxScreen> createState() => _MailboxScreenState();
 }
@@ -84,6 +87,13 @@ class _MailboxScreenState extends State<MailboxScreen> {
   }
 
   AppLifecycleListener? _life;
+
+  void _composePending() {
+    final to = MailboxScreen.composeTo.value;
+    if (to == null || !mounted) return;
+    MailboxScreen.composeTo.value = null;
+    openComposer(context, _s, to: to);
+  }
 
   /// Carnet d'adresses interne : tous les collaborateurs, la direction et les boîtes partagées, mis à jour automatiquement.
   Future<void> _directory() async {
@@ -166,6 +176,8 @@ class _MailboxScreenState extends State<MailboxScreen> {
     });
     MailAlerts.opener = _alertOpener;
     MailAlerts.openId.addListener(_openPending);
+    MailboxScreen.composeTo.addListener(_composePending);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _composePending());
     WidgetsBinding.instance.addPostFrameCallback((_) => _openPending());
   }
 
@@ -209,6 +221,7 @@ class _MailboxScreenState extends State<MailboxScreen> {
   void dispose() {
     if (MailAlerts.opener == _alertOpener) MailAlerts.opener = null;
     MailAlerts.openId.removeListener(_openPending);
+    MailboxScreen.composeTo.removeListener(_composePending);
     _life?.dispose();
     _s.arrivals.removeListener(_arrived);
     _s.removeListener(_changed);

@@ -869,6 +869,34 @@ class _MyDayPanelState extends State<_MyDayPanel>
   bool _important = false;
   bool _showDone = false;
 
+  /// Filtre des tâches par période : échéance (ou création) des tâches ouvertes, date de fin des tâches terminées
+  String _period = 'all'; // all, today, week, month, overdue, custom
+  DateTimeRange? _range;
+
+  DateTime? _taskDate(Map t) {
+    final raw = t['done'] == true ? t['done_at'] : (t['due_date'] ?? t['created_at']);
+    return raw == null ? null : DateTime.tryParse('$raw')?.toLocal();
+  }
+
+  bool _inPeriod(Map t) {
+    if (_period == 'all') return true;
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (_period == 'overdue') {
+      final d = t['due_date'] == null ? null : DateTime.tryParse('${t['due_date']}');
+      return t['done'] != true && d != null && DateUtils.dateOnly(d).isBefore(today);
+    }
+    final d0 = _taskDate(t);
+    if (d0 == null) return false;
+    final d = DateUtils.dateOnly(d0);
+    final (from, to) = switch (_period) {
+      'today' => (today, today),
+      'week' => (today.subtract(Duration(days: today.weekday - 1)), today.add(Duration(days: 7 - today.weekday))),
+      'month' => (DateTime(today.year, today.month), DateTime(today.year, today.month + 1, 0)),
+      _ => (_range?.start ?? today, _range?.end ?? today),
+    };
+    return !d.isBefore(from) && !d.isAfter(to);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1390,8 +1418,8 @@ class _MyDayPanelState extends State<_MyDayPanel>
   Widget _todos(BuildContext context) {
     final md = context.watch<MyDay>();
     final hint = Theme.of(context).hintColor;
-    final open = md.todos.where((t) => t['done'] != true).toList();
-    final done = md.todos.where((t) => t['done'] == true).toList();
+    final open = md.todos.where((t) => t['done'] != true && _inPeriod(t)).toList();
+    final done = md.todos.where((t) => t['done'] == true && _inPeriod(t)).toList();
     return Column(
       children: [
         Padding(
@@ -1439,6 +1467,40 @@ class _MyDayPanelState extends State<_MyDayPanel>
                 ],
               ),
             ),
+          ),
+        ),
+        // Période : toutes, aujourd'hui, semaine, mois, en retard ou dates choisies
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            children: [
+              for (final (k, l) in [('all', 'Toutes'), ('today', 'Aujourd\'hui'), ('week', 'Cette semaine'), ('month', 'Ce mois'), ('overdue', 'En retard')])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(visualDensity: VisualDensity.compact, label: Text(tr(l)), selected: _period == k, onSelected: (_) => setState(() => _period = k)),
+                ),
+              ChoiceChip(
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.date_range_rounded, size: 16),
+                label: Text(_period == 'custom' && _range != null
+                    ? '${DateFormat('d MMM', I18n.dateLocale).format(_range!.start)} – ${DateFormat('d MMM', I18n.dateLocale).format(_range!.end)}'
+                    : tr('Période…')),
+                selected: _period == 'custom',
+                onSelected: (_) async {
+                  final now = DateTime.now();
+                  final r = await showDateRangePicker(
+                    context: context,
+                    firstDate: DateTime(now.year - 3),
+                    lastDate: DateTime(now.year + 3),
+                    initialDateRange: _range ?? DateTimeRange(start: now.subtract(const Duration(days: 7)), end: now),
+                    helpText: tr('Tâches de la période'),
+                  );
+                  if (r != null) setState(() => (_range = r, _period = 'custom'));
+                },
+              ),
+            ],
           ),
         ),
         if (_due != null)

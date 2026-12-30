@@ -6,6 +6,8 @@ import '../../core/json.dart';
 import '../../core/safe_launch.dart';
 import '../../i18n/i18n.dart';
 import '../theme.dart';
+import '../navigation.dart' show ShellNav;
+import '../screens/mailbox/mailbox_screen.dart' show MailboxScreen;
 import 'my_profile.dart' show PersonAvatar, socialNetworks;
 
 /// Identité visuelle des messageries Yomara (YoChat, WhatsApp Business, WhatsApp Web) :
@@ -496,14 +498,32 @@ Future<void> showPersonCard(BuildContext context, Map<String, dynamic> p, {VoidC
         final socials = asMap(p['socials']);
         final email = '${p['contact_email'] ?? ''}'.trim().isNotEmpty ? '${p['contact_email']}' : '${p['email'] ?? ''}';
         final phone = '${p['phone'] ?? ''}'.replaceAll('null', '').trim();
-        Widget action(IconData i, String label, VoidCallback onTap) => Expanded(
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(color: YoChatColors.glass, borderRadius: BorderRadius.circular(14), border: Border.all(color: YoChatColors.glassLine)),
-                  child: Column(children: [Icon(i, color: YoChatColors.yellow), const SizedBox(height: 4), Text(tr(label), style: const TextStyle(color: Colors.white, fontSize: 12))]),
+        // Actions en tuiles : pastille d'icône en dégradé coloré (message, e-mail, appel), libellé dessous
+        Widget action(IconData i, String label, VoidCallback onTap, {Color color = YoChatColors.yellow}) => Expanded(
+              child: Material(
+                color: YoChatColors.glass,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: YoChatColors.glassLine)),
+                    child: Column(children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(colors: [color, Color.lerp(color, Colors.black, .35)!], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                          boxShadow: [BoxShadow(color: color.withValues(alpha: .45), blurRadius: 14, offset: const Offset(0, 4))],
+                        ),
+                        child: Icon(i, color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(tr(label), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    ]),
+                  ),
                 ),
               ),
             );
@@ -539,11 +559,26 @@ Future<void> showPersonCard(BuildContext context, Map<String, dynamic> p, {VoidC
                     action(Icons.chat_bubble_rounded, 'Message', () {
                       Navigator.pop(ctx);
                       onMessage();
-                    }),
+                    }, color: const Color(0xFFFBBF24)),
                     const SizedBox(width: 8),
                   ],
-                  if (email.isNotEmpty) ...[action(Icons.alternate_email, 'E-mail', () => safeLaunchUrl(Uri(scheme: 'mailto', path: email))), const SizedBox(width: 8)],
-                  if (phone.isNotEmpty) action(Icons.call_rounded, 'Appeler', () => safeLaunchUrl(Uri(scheme: 'tel', path: phone.replaceAll(' ', '')))),
+                  if (email.isNotEmpty) ...[
+                    action(Icons.mail_rounded, 'E-mail', () {
+                      // YoMail de l'appli (rédaction ouverte, destinataire rempli) ; sinon la messagerie de l'appareil
+                      final nav = ShellNav.of(context);
+                      if (nav != null && (nav.available.isEmpty || nav.available.contains('mailbox'))) {
+                        Navigator.pop(ctx);
+                        MailboxScreen.composeTo.value = [
+                          {'email': email, 'name': '${p['name'] ?? ''}'},
+                        ];
+                        nav.go('mailbox');
+                      } else {
+                        safeLaunchUrl(Uri.parse('mailto:${Uri.encodeComponent(email).replaceAll('%40', '@')}'), mode: LaunchMode.externalApplication);
+                      }
+                    }, color: const Color(0xFF60A5FA)),
+                    const SizedBox(width: 8),
+                  ],
+                  if (phone.isNotEmpty) action(Icons.call_rounded, 'Appeler', () => safeLaunchUrl(Uri(scheme: 'tel', path: phone.replaceAll(' ', ''))), color: const Color(0xFF34D399)),
                 ]),
                 if (email.isNotEmpty || phone.isNotEmpty) ...[
                   const SizedBox(height: 12),

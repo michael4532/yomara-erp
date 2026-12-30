@@ -143,9 +143,12 @@ class AutomationEngine
         return $n;
     }
 
+    /** Automatisations actives, lues une fois par traitement (import de milliers de contacts) */
+    protected $activeCache = null;
+
     protected function active()
     {
-        return Automation::where('status', 'active')->get();
+        return $this->activeCache ??= Automation::where('status', 'active')->get();
     }
 
     public function enroll(Automation $a, Contact $c, bool $force = false): ?AutomationRun

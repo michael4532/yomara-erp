@@ -19,6 +19,7 @@ use App\Modules\Marketing\Models\Automation;
 use App\Modules\Marketing\Models\Click;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -44,7 +45,10 @@ class MarketingController extends Controller
             'templates' => ($tc = Campaign::whereNotNull('template_id')->whereIn('status', ['draft', 'scheduled'])->selectRaw('template_id, count(*) n')->groupBy('template_id')->pluck('n', 'template_id'))
                 ? Template::latest('updated_at')->latest('id')->get()->map(fn ($t) => $t->toArray() + ['campaigns_count' => (int) ($tc[$t->id] ?? 0)]) : [],
             'template_categories' => Template::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
-            'campaigns' => Campaign::latest('id')->limit(200)->get()->map(fn ($c) => $c->only(['id', 'name', 'kind', 'channel', 'subject', 'status', 'scheduled_at', 'sent_at', 'stats', 'list_ids', 'created_at'])
+            // Contenu inclus pour l'affichage en grille (vignette du modèle utilisé) ; HTML très lourd omis
+            // (audit : aperçu limité aux 60 plus récentes et HTML ≤ 80 Ko, pour garder la page légère sur téléphone)
+            'campaigns' => Campaign::latest('id')->limit(200)->get()->values()->map(fn ($c, $i) => $c->only(['id', 'name', 'kind', 'channel', 'subject', 'status', 'scheduled_at', 'sent_at', 'stats', 'list_ids', 'created_at', 'text', 'template_id'])
+                + ($i < 60 ? ['blocks' => $c->blocks, 'style' => $c->style, 'html' => strlen((string) $c->html) <= 80000 ? $c->html : null] : [])
                 + ['status_label' => Campaign::STATUSES[$c->status] ?? $c->status, 'kind_label' => Campaign::KINDS[$c->kind] ?? $c->kind]),
             'contacts_total' => Contact::count(),
             // Contacts joignables par canal (adresse présente, non désinscrits, canal autorisé)
@@ -86,7 +90,12 @@ class MarketingController extends Controller
     public function updateList(Request $r, int $id)
     {
         $l = MkList::findOrFail($id);
-        $l->update($r->validate(['name' => 'sometimes|string|max:120', 'description' => 'nullable|string|max:255', 'channel' => 'nullable|in:email,sms,whatsapp']));
+        $d = $r->validate(['name' => 'sometimes|string|max:120', 'description' => 'nullable|string|max:255', 'channel' => 'nullable|in:email,sms,whatsapp', 'contact_ids' => 'nullable|array|max:20000', 'contact_ids.*' => 'integer']);
+        $l->update(collect($d)->except('contact_ids')->all());
+        // Contacts existants choisis par recherche : ajoutés à la liste (les autres membres restent)
+        if (! empty($d['contact_ids'])) {
+            $l->contacts()->syncWithoutDetaching(Contact::whereIn('id', $d['contact_ids'])->pluck('id')->all());
+        }
 
         return $l;
     }
@@ -193,7 +202,12 @@ class MarketingController extends Controller
     protected function find(?string $email, ?string $phone): ?Contact
     {
         if ($email) {
-            if ($c = Contact::where('email', mb_strtolower(trim($email)))->first()) {
+            $e = mb_strtolower(trim($email));
+            if ($this->emailIndex !== null) {
+                if (isset($this->emailIndex[$e])) {
+                    return $this->emailIndex[$e];
+                }
+            } elseif ($c = Contact::where('email', $e)->first()) {
                 return $c;
             }
         }
@@ -210,6 +224,9 @@ class MarketingController extends Controller
 
     /** Import en nombre : index téléphone → contact, construit une fois (au lieu de relire tous les contacts par ligne). */
     protected ?array $phoneIndex = null;
+
+    /** Import en nombre : index e-mail → contact. */
+    protected ?array $emailIndex = null;
 
     /** Colonnes d'un fichier Excel / CSV reconnues d'après leur en-tête. */
     public const FILE_FIELDS = ['first_name', 'last_name', 'company_name', 'email', 'phone', 'city', 'tags'];
@@ -352,6 +369,8 @@ class MarketingController extends Controller
             }
         }
         $added = $updated = $skipped = 0;
+        // Gros fichier (2 000 contacts…) : index e-mail et téléphone construits une fois, appartenance à la liste en un lot,
+        // au lieu de 4 à 5 requêtes par ligne (l'import dépassait le temps permis par l'hébergeur et rien n'était ajouté)
         if (count($rows) > 50) {
             $this->phoneIndex = [];
             foreach (Contact::whereNotNull('phone')->get() as $c) {
@@ -359,8 +378,16 @@ class MarketingController extends Controller
                     $this->phoneIndex[$dg] ??= $c;
                 }
             }
+            $this->emailIndex = [];
+            foreach (array_chunk(array_values(array_unique(array_map(fn ($e) => mb_strtolower(trim((string) $e)), array_filter(array_column($rows, 'email'))))), 800) as $chunk) {
+                foreach (Contact::whereIn('email', $chunk)->get() as $c) {
+                    $this->emailIndex[mb_strtolower($c->email)] ??= $c;
+                }
+            }
         }
         @set_time_limit(600);
+        $members = array_flip(DB::table('mk_list_contact')->where('list_id', $list->id)->pluck('contact_id')->map(fn ($x) => (int) $x)->all());
+        $joined = [];
         foreach ($rows as $row) {
             // Import « SMS / WhatsApp uniquement » : l'e-mail n'est pas repris ; « e-mail uniquement » : le téléphone non plus
             if ($only) {
@@ -387,11 +414,22 @@ class MarketingController extends Controller
                 if ($this->phoneIndex !== null && ! empty($row['phone']) && ($dg = Phone::digits($row['phone']))) {
                     $this->phoneIndex[$dg] ??= $c;
                 }
+                if ($this->emailIndex !== null && ! empty($row['email'])) {
+                    $this->emailIndex[mb_strtolower($row['email'])] ??= $c;
+                }
             }
-            $was = $c->lists()->where('mk_lists.id', $list->id)->exists();
-            $c->lists()->syncWithoutDetaching([$list->id]);
-            if (! $was && $r->boolean('trigger_automations', true)) {
-                app(AutomationEngine::class)->listJoined($c, [$list->id]);
+            if (! isset($members[$c->id])) {
+                $members[$c->id] = true;
+                $joined[$c->id] = $c;
+            }
+        }
+        foreach (array_chunk(array_keys($joined), 500) as $ids) {
+            DB::table('mk_list_contact')->insertOrIgnore(array_map(fn ($id) => ['list_id' => $list->id, 'contact_id' => $id], $ids));
+        }
+        if ($joined && $r->boolean('trigger_automations', true)) {
+            $engine = app(AutomationEngine::class);
+            foreach ($joined as $c) {
+                $engine->listJoined($c, [$list->id]);
             }
         }
         ActivityLog::record('marketing.import', $list, compact('added', 'updated', 'skipped'));
@@ -534,7 +572,7 @@ class MarketingController extends Controller
 
     public function storeTemplate(Request $r)
     {
-        $d = $this->content($r, ['name' => 'required|string|max:190', 'layout' => 'nullable|string|max:40'] + $this->contentRules());
+        $d = $this->content($r, ['name' => 'required|string|max:190', 'layout' => 'nullable|string|max:40', 'category' => 'nullable|string|max:60'] + $this->contentRules());
         if (! empty($d['layout']) && ($l = EmailLayouts::find($d['layout']))) {
             $d += ['subject' => $l['subject'], 'preheader' => $l['preheader'], 'blocks' => $l['blocks'], 'style' => $l['style']];
         } elseif (! empty($d['layout']) && ($t = EmailLayouts::findText($d['layout']))) {
@@ -779,14 +817,68 @@ class MarketingController extends Controller
     public function test(Request $r, int $id)
     {
         $c = Campaign::findOrFail($id);
-        $d = $r->validate(['to' => 'required|string|max:190']);
-        try {
-            $res = $this->campaigns->test($c, $d['to']);
-        } catch (\DomainException $e) {
-            return $this->fail($e->getMessage());
+        $d = $r->validate(['to' => 'required|string|max:4000']);
+
+        return $this->sendTests($c, $d['to']);
+    }
+
+    /** Essai vers une ou plusieurs adresses / numéros (séparés par virgule, point-virgule ou retour à la ligne ; 20 au plus). */
+    protected function sendTests(Campaign $c, string $to)
+    {
+        $list = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\n]+/', $to)))));
+        if (! $list) {
+            return $this->fail('Indiquez au moins un destinataire.');
+        }
+        if (count($list) > 20) {
+            return $this->fail('20 destinataires au plus pour un essai.');
+        }
+        $ok = 0;
+        $errors = [];
+        foreach ($list as $one) {
+            try {
+                $res = $this->campaigns->test($c, $one);
+                $res->ok ? $ok++ : $errors[] = $one.' : '.$res->error;
+            } catch (\DomainException $e) {
+                $errors[] = $one.' : '.$e->getMessage();
+            }
+        }
+        if ($ok === 0) {
+            return $this->fail('Échec : '.implode(' · ', $errors));
         }
 
-        return $res->ok ? ['ok' => true] : $this->fail('Échec : '.$res->error);
+        return ['ok' => true, 'sent' => $ok, 'failed' => $errors];
+    }
+
+    /** Envoi d'essai d'un modèle (contenu en cours d'édition), sans créer de campagne. */
+    public function testTemplate(Request $r, int $id)
+    {
+        $t = Template::findOrFail($id);
+        $this->canEditTemplate($r, $t);
+        $d = $r->validate(['to' => 'required|string|max:4000']) + $this->content($r, $this->contentRules());
+        $c = new Campaign(['name' => $t->name, 'channel' => $t->channel]);
+        foreach (Template::CONTENT as $k) {
+            $c->{$k} = array_key_exists($k, $d) ? $d[$k] : $t->{$k};
+        }
+        $c->id = 0;
+
+        return $this->sendTests($c, $d['to']);
+    }
+
+    /** Suggestions de destinataires d'essai : collègues et contacts dont l'e-mail, le nom ou le numéro commence par la saisie. */
+    public function testSuggestions(Request $r)
+    {
+        $q = trim((string) $r->query('q', ''));
+        $phone = $r->query('channel') && $r->query('channel') !== 'email';
+        $col = $phone ? 'phone' : 'email';
+        $users = User::where('company_id', app('tenant')->id)->where('is_active', true)->whereNotNull($col)
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', "%$q%")->orWhere($col, 'like', "%$q%")))
+            ->orderBy('name')->limit(30)->get(['id', 'name', $col])->map(fn ($u) => ['name' => $u->name, 'to' => $u->{$col}, 'colleague' => true]);
+        // Contacts marketing : seulement pour qui a accès au marketing (un collaborateur de modèle ne voit que ses collègues)
+        $contacts = $q === '' || ! $r->user()->hasPermission('marketing.view|marketing.manage') ? collect() : Contact::whereNotNull($col)
+            ->where(fn ($x) => $x->where($col, 'like', "%$q%")->orWhere('first_name', 'like', "%$q%")->orWhere('last_name', 'like', "%$q%")->orWhere('company_name', 'like', "%$q%"))
+            ->limit(15)->get()->map(fn ($c) => ['name' => trim($c->first_name.' '.$c->last_name) ?: $c->company_name, 'to' => $c->{$col}, 'colleague' => false]);
+
+        return ['data' => $users->concat($contacts)->unique('to')->values()];
     }
 
     /** Aperçu dans le navigateur (lien valable 1 h). */

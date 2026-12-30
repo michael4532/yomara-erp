@@ -146,10 +146,30 @@ class _ContactsTabState extends State<ContactsTab> {
     final name = TextEditingController(text: '${l?['name'] ?? ''}');
     final desc = TextEditingController(text: '${l?['description'] ?? ''}');
     var channel = (l?['channel'] as String?) ?? '';
+    // Contacts déjà enregistrés, choisis par la recherche (nom, e-mail, téléphone) au lieu d'être ressaisis
+    final picked = <int, Map<String, dynamic>>{};
+    var found = <Map<String, dynamic>>[];
+    var searching = false;
+    Timer? deb;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => YAlertDialog(
+        builder: (c, set) {
+          void search(String q) {
+            deb?.cancel();
+            if (q.trim().length < 2) return set(() => found = []);
+            deb = Timer(const Duration(milliseconds: 280), () async {
+              set(() => searching = true);
+              try {
+                final r = mkMap(await _api.get('marketing/contacts', query: {'q': q.trim()}));
+                set(() => found = mkList(r['data']).take(30).toList());
+              } catch (_) {}
+              set(() => searching = false);
+            });
+          }
+
+          final hint = Theme.of(c).hintColor;
+          return YAlertDialog(
           title: Text(tr(l == null ? 'Nouvelle liste' : 'Modifier la liste')),
           content: SizedBox(
             width: 440,
@@ -178,6 +198,47 @@ class _ContactsTabState extends State<ContactsTab> {
                   selected: {channel},
                   onSelectionChanged: (v) => set(() => channel = v.first),
                 ),
+                const SizedBox(height: 16),
+                Text(tr(l == null ? 'Ajouter des contacts existants (facultatif)' : 'Ajouter des contacts existants'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                TextField(
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.person_search_outlined),
+                    hintText: tr('Rechercher par nom, e-mail ou téléphone'),
+                    isDense: true,
+                    suffixIcon: searching ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))) : null,
+                  ),
+                  onChanged: search,
+                ),
+                if (found.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    constraints: const BoxConstraints(maxHeight: 230),
+                    decoration: BoxDecoration(border: Border.all(color: Theme.of(c).dividerColor), borderRadius: BorderRadius.circular(12)),
+                    child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
+                      for (final ct in found)
+                        CheckboxListTile(
+                          dense: true,
+                          value: picked.containsKey(ct['id']),
+                          onChanged: (v) => set(() => v == true ? picked[ct['id'] as int] = ct : picked.remove(ct['id'])),
+                          title: Text('${ct['full_name'] ?? ''}'.trim().isEmpty ? '${ct['email'] ?? ct['phone'] ?? ''}' : '${ct['full_name']}'),
+                          subtitle: Text([ct['email'], ct['phone']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
+                        ),
+                    ]),
+                  ),
+                if (picked.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final ct in picked.values)
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('${ct['email'] ?? ct['phone'] ?? ct['full_name']}'),
+                        onDeleted: () => set(() => picked.remove(ct['id'])),
+                      ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(tr('${picked.length} contact${picked.length > 1 ? 's' : ''} sera${picked.length > 1 ? 'ont' : ''} ajouté${picked.length > 1 ? 's' : ''} à la liste.'), style: TextStyle(fontSize: 12, color: hint)),
+                ],
               ],
             ),
           ),
@@ -195,16 +256,18 @@ class _ContactsTabState extends State<ContactsTab> {
             SaveButton(
               onPressed: () async {
                 if (name.text.trim().isEmpty) return;
-                final body = {'name': name.text.trim(), 'description': desc.text.trim(), 'channel': channel.isEmpty ? null : channel};
+                final body = {'name': name.text.trim(), 'description': desc.text.trim(), 'channel': channel.isEmpty ? null : channel, if (picked.isNotEmpty) 'contact_ids': picked.keys.toList()};
                 l == null ? await _api.post('marketing/lists', body) : await _api.put('marketing/lists/${l['id']}', body);
                 if (c.mounted) Navigator.pop(c, true);
               },
               child: Text(tr('Enregistrer')),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
+    deb?.cancel();
     if (ok == true) {
       if (l != null && _listId == l['id']) _filter = 'all';
       _refreshAll();

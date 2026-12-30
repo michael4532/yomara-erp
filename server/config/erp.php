@@ -13,7 +13,7 @@ return [
 
     'name' => env('ERP_NAME', 'Yomara ERP'),
 
-    'version' => '0.99.160',
+    'version' => '0.99.161',
 
     // Modèles premium de campagne (e-mail, SMS, WhatsApp) vendus à l'unité dans Marketing › Modèles premium (F CFA)
     // Programmes du serveur (vides : recherche dans /usr/bin, /usr/local/bin…). Lus ici pour rester valables avec « config:cache ».

@@ -163,6 +163,10 @@ class ShellNav extends InheritedWidget {
 
   static ShellNav? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellNav>();
 
+  /// Vrai pendant l'ouverture d'un écran depuis une notification : l'écran ouvert par la notification
+  /// précédente est remplacé au lieu d'être empilé dans l'historique « Retour ».
+  static bool fromNotification = false;
+
   @override
   bool updateShouldNotify(ShellNav old) => old.available.length != available.length;
 }

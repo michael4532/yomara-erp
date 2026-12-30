@@ -566,10 +566,16 @@ class _AppShellState extends State<AppShell> {
     _go(prev, record: false);
   }
 
+  /// Écran courant ouvert depuis une notification (remplacé par la suivante, pas empilé)
+  bool _viaNotif = false;
+
   void _go(String id, {bool record = true}) {
     rememberScreen(id);
     NavBadges.seen(_session.api, id);
+    final notif = ShellNav.fromNotification;
+    if (notif && _viaNotif) record = false;
     setState(() {
+      _viaNotif = notif && (id != _current || _viaNotif);
       if (record && id != _current) {
         _history.remove(id);
         _history.add(_current);

@@ -463,6 +463,9 @@ String? notificationScreen(String module, [String type = '']) {
 /// Notification touchée (cloche, notification du téléphone ou de l'ordinateur) : ouvre la fiche concernée,
 /// sinon l'écran du module. Même comportement sur téléphone, ordinateur et web.
 Future<void> openNotification(BuildContext context, Map data, {bool Function(String screen)? go}) async {
+  // Une notification remplace la page ouverte par la précédente : les pages ne s'empilent plus
+  // (un seul « Retour » pour revenir à l'appli, même après 20 notifications ouvertes)
+  Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
   final nav = ShellNav.of(context);
   final module = '${data['module'] ?? ''}';
   final ref = '${data['ref'] ?? ''}';
@@ -538,6 +541,11 @@ Future<void> openNotification(BuildContext context, Map data, {bool Function(Str
   }
   // 2. Sinon, l'écran du module concerné (tous les types de notifications)
   final screen = notificationScreen(module, '${data['type'] ?? ''}');
-  if (screen != null && go != null && go(screen)) return;
-  if (screen != null && nav != null && (nav.available.isEmpty || nav.available.contains(screen))) nav.go(screen);
+  ShellNav.fromNotification = true;
+  try {
+    if (screen != null && go != null && go(screen)) return;
+    if (screen != null && nav != null && (nav.available.isEmpty || nav.available.contains(screen))) nav.go(screen);
+  } finally {
+    ShellNav.fromNotification = false;
+  }
 }

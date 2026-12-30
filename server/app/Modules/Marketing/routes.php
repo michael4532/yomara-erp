@@ -9,6 +9,8 @@ Route::get('templates/shared', [MarketingController::class, 'sharedTemplates']);
 Route::get('templates/{id}', [MarketingController::class, 'template'])->whereNumber('id');
 Route::put('templates/{id}', [MarketingController::class, 'updateTemplate'])->whereNumber('id');
 Route::post('templates/{id}/preview', [MarketingController::class, 'previewShared'])->whereNumber('id');
+Route::post('templates/{id}/test', [MarketingController::class, 'testTemplate'])->whereNumber('id')->middleware('throttle:20,1');
+Route::get('test-suggestions', [MarketingController::class, 'testSuggestions'])->middleware('throttle:240,1');
 
 Route::middleware('perm:marketing.view,marketing.manage')->group(function () {
     Route::get('overview', [MarketingController::class, 'overview']);
@@ -51,7 +53,7 @@ Route::middleware('perm:marketing.manage')->group(function () {
     Route::post('campaigns/{id}/duplicate', [MarketingController::class, 'duplicate']);
     Route::post('campaigns/{id}/send', [MarketingController::class, 'send']);
     Route::post('campaigns/{id}/cancel', [MarketingController::class, 'cancel']);
-    Route::post('campaigns/{id}/test', [MarketingController::class, 'test']);
+    Route::post('campaigns/{id}/test', [MarketingController::class, 'test'])->middleware('throttle:20,1');
     Route::post('campaigns/{id}/attachments', [MarketingController::class, 'attach']);
     Route::delete('campaigns/{id}/attachments', [MarketingController::class, 'detach']);
     Route::post('images', [MarketingController::class, 'image']);

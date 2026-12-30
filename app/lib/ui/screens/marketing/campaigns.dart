@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../../../core/api_client.dart';
+import '../../../core/local_db.dart';
 import '../../../state/session.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
@@ -33,6 +35,9 @@ class _CampaignsTabState extends State<CampaignsTab> {
   String _view = 'all'; // all, draft, scheduled, sent, trash
   String? _channel;
   String _q = '';
+
+  /// Affichage en grille (vignette du contenu) ou en liste, mémorisé sur l'appareil
+  bool _grid = LocalDb.meta.get('mk_campaigns_grid') == true;
 
   ApiClient get _api => context.read<Session>().api;
 
@@ -127,6 +132,20 @@ class _CampaignsTabState extends State<CampaignsTab> {
               selected: _channel == ch,
               onSelected: (v) => setState(() => _channel = v ? ch : null),
             ),
+          if (_view != 'trash')
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                ButtonSegment(value: false, icon: const Icon(Icons.view_agenda_outlined, size: 18), tooltip: tr('Liste')),
+                ButtonSegment(value: true, icon: const Icon(Icons.grid_view_rounded, size: 18), tooltip: tr('Grille avec aperçus')),
+              ],
+              selected: {_grid},
+              onSelectionChanged: (v) {
+                setState(() => _grid = v.first);
+                LocalDb.meta.put('mk_campaigns_grid', _grid);
+              },
+            ),
         ]),
         const SizedBox(height: 12),
         if (_view == 'trash')
@@ -146,6 +165,14 @@ class _CampaignsTabState extends State<CampaignsTab> {
             title: tr(switch (_view) { 'trash' => 'La corbeille est vide', 'draft' => 'Aucun brouillon', 'scheduled' => 'Aucune campagne programmée', 'sent' => 'Aucune campagne publiée', _ => campaigns.isEmpty ? 'Aucune campagne' : 'Aucune campagne ne correspond' }),
             message: campaigns.isEmpty && _view == 'all' ? tr('Créez votre première newsletter, promotion ou relance WhatsApp.') : null,
           )
+        else if (_grid && _view != 'trash')
+          LayoutBuilder(builder: (context, box) {
+            final cols = (box.maxWidth / 250).floor().clamp(1, 6);
+            final w = (box.maxWidth - (cols - 1) * 14) / cols;
+            return Wrap(spacing: 14, runSpacing: 14, children: [
+              for (final c in shown) SizedBox(width: w, child: _CampaignGridCard(c: c, canManage: widget.canManage, onOpen: () => _open(c), onAction: (a) => _act(a, c))),
+            ]);
+          })
         else
           for (final c in shown) _CampaignCard(c: c, trash: _view == 'trash', canManage: widget.canManage, onOpen: _view == 'trash' ? null : () => _open(c), onAction: (a) => _act(a, c)),
         if (_view == 'trash' && trashT.isNotEmpty) ...[
@@ -227,6 +254,79 @@ class _CampaignCard extends StatelessWidget {
   }
 }
 
+/// Campagne en vignette : aperçu du contenu (modèle utilisé), canal, statut et résultats.
+class _CampaignGridCard extends StatelessWidget {
+  const _CampaignGridCard({required this.c, required this.canManage, required this.onOpen, required this.onAction});
+
+  final Map<String, dynamic> c;
+  final bool canManage;
+  final VoidCallback onOpen;
+  final void Function(String) onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = mkMap(c['stats']);
+    final hint = Theme.of(context).hintColor;
+    final email = c['channel'] == 'email';
+    final when = c['sent_at'] != null ? 'Publiée le ${dateFr('${c['sent_at']}'.split(' ').first.split('T').first)}' : c['status'] == 'scheduled' ? 'Programmée le ${dateTimeFr(c['scheduled_at'])}' : 'Créée le ${dateFr(c['created_at'])}';
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .6))),
+      child: InkWell(
+        onTap: onOpen,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            height: 190,
+            child: Stack(children: [
+              Positioned.fill(
+                child: email
+                    ? LayoutThumbnail(content: c)
+                    : Container(
+                        color: const Color(0xFFECE5DD),
+                        padding: const EdgeInsets.all(12),
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(color: c['channel'] == 'whatsapp' ? const Color(0xFFDCF8C6) : Colors.white, borderRadius: BorderRadius.circular(10)),
+                          child: Text('${c['text'] ?? ''}', maxLines: 7, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF111B21))),
+                        ),
+                      ),
+              ),
+              Positioned(top: 8, left: 8, child: MkChannelAvatar(c['channel'] as String?)),
+              Positioned(top: 10, right: 10, child: StatusChip('${c['status_label']}', color: mkStatusColors[c['status']] ?? YColors.muted)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr('${c['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(tr(st['sent'] != null ? '$when · ${st['sent']} envoyés${email && st['open_rate'] != null ? ' · ${st['open_rate']} % ouverts' : ''}' : '${c['kind_label'] ?? ''} · $when'),
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: hint)),
+                ]),
+              ),
+              if (canManage)
+                PopupMenuButton<String>(
+                  tooltip: tr('Actions'),
+                  onSelected: onAction,
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'duplicate', child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.content_copy), title: Text(tr('Dupliquer')))),
+                    if (c['status'] != 'sending')
+                      PopupMenuItem(value: 'trash', child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.delete_outline, color: YColors.danger), title: Text(tr('Mettre à la corbeille')))),
+                  ],
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class _Mini extends StatelessWidget {
   const _Mini(this.label, this.value);
 
@@ -269,6 +369,7 @@ Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Fu
   var start = 'layout';
   Map<String, dynamic>? layout;
   int? template;
+  var tplQ = '';
   int? copyOf;
   final templates = mkList(overview['templates']);
   final campaigns = mkList(overview['campaigns']);
@@ -333,11 +434,77 @@ Future<void> newCampaign(BuildContext context, Map<String, dynamic> overview, Fu
               ),
             ),
           if (start == 'template')
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final t in templates.where((t) => t['channel'] == channel))
-                ChoiceChip(label: Text(tr('${t['name']}')), selected: template == t['id'], onSelected: (_) => set(() => template = t['id'] as int)),
-              if (templates.where((t) => t['channel'] == channel).isEmpty) Text(tr('Aucun modèle pour ce canal.')),
-            ]),
+            Builder(builder: (_) {
+              final list = templates.where((t) => t['channel'] == channel && (tplQ.isEmpty || '${t['name']} ${t['category'] ?? ''}'.toLowerCase().contains(tplQ))).toList();
+              final count = templates.where((t) => t['channel'] == channel).length;
+              if (count == 0) return Text(tr('Aucun modèle pour ce canal.'), style: TextStyle(color: Theme.of(c).hintColor));
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (count > 4)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: TextField(
+                      decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded), hintText: tr('Rechercher parmi $count modèles'), isDense: true),
+                      onChanged: (v) => set(() => tplQ = v.trim().toLowerCase()),
+                    ),
+                  ),
+                // Modèles en vignettes (les plus récents d'abord), comme dans l'onglet Modèles
+                SizedBox(
+                  height: 214,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, i) {
+                      final t = list[i];
+                      final on = template == t['id'];
+                      return InkWell(
+                        onTap: () => set(() => template = t['id'] as int),
+                        borderRadius: BorderRadius.circular(14),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          width: 158,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: on ? YColors.blue : Theme.of(c).dividerColor, width: on ? 2.5 : 1),
+                            boxShadow: on ? [BoxShadow(color: YColors.blue.withValues(alpha: .18), blurRadius: 12)] : null,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Expanded(
+                              child: Stack(children: [
+                                Positioned.fill(
+                                  child: channel == 'email'
+                                      ? IgnorePointer(child: LayoutThumbnail(content: t))
+                                      : Container(
+                                          color: const Color(0xFFECE5DD),
+                                          padding: const EdgeInsets.all(8),
+                                          alignment: Alignment.topLeft,
+                                          child: Container(
+                                            padding: const EdgeInsets.all(6),
+                                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                                            child: Text('${t['text'] ?? ''}', maxLines: 7, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFF111B21))),
+                                          ),
+                                        ),
+                                ),
+                                if (on) const Positioned(top: 6, right: 6, child: CircleAvatar(radius: 11, backgroundColor: YColors.blue, child: Icon(Icons.check_rounded, size: 15, color: Colors.white))),
+                                if (t['premium_key'] != null) const Positioned(top: 6, left: 6, child: Icon(Icons.workspace_premium_rounded, size: 18, color: Color(0xFFFFB703))),
+                              ]),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(tr('${t['name']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: on ? YColors.blue : null)),
+                                Text(tr('${t['category'] ?? t['subject'] ?? mkChannelLabels[channel]}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Theme.of(c).hintColor)),
+                              ]),
+                            ),
+                          ]),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ]);
+            }),
           if (start == 'copy')
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final cp in campaigns.where((x) => x['channel'] == channel).take(12))
@@ -483,20 +650,12 @@ class _CampaignScreenState extends State<CampaignScreen> {
 
   Future<void> _test() async {
     if (!await _save(quiet: true) || !mounted) return;
-    final to = TextEditingController(text: _c!['channel'] == 'email' ? context.read<Session>().user['email'] ?? '' : '');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => YAlertDialog(
-        title: Text(tr('Envoyer un test')),
-        content: TextField(controller: to, autofocus: true, decoration: InputDecoration(labelText: trn(_c!['channel'] == 'email' ? 'Adresse e-mail' : 'Numéro'))),
-        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Annuler'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Envoyer')))],
-      ),
-    );
-    if (ok != true || !mounted) return;
+    final to = await pickTestRecipients(context, channel: '${_c!['channel']}');
+    if (to == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      await _api.post('marketing/campaigns/${widget.id}/test', {'to': to.text.trim()});
-      if (mounted) toast(context, tr('Test envoyé à ${to.text.trim()}.'));
+      final r = mkMap(await _api.post('marketing/campaigns/${widget.id}/test', {'to': to}));
+      if (mounted) toast(context, testSentMessage(r, to));
     } catch (e) {
       if (mounted) toast(context, errorText(e), error: true);
     } finally {
@@ -551,7 +710,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
     final content = _editor.currentState?.value ?? _c!;
     try {
       final r = mkMap(await _api.post('marketing/preview', content));
-      await safeLaunchUrl(Uri.parse('${r['url']}'));
+      await safeLaunchUrl(Uri.parse('${r['url']}'), mode: LaunchMode.externalApplication, webOnlyWindowName: '_blank');
     } catch (e) {
       if (mounted) toast(context, errorText(e), error: true);
     }
