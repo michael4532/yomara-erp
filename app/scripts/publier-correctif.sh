@@ -58,6 +58,16 @@ if veut ios && [ "$(uname)" = Darwin ]; then
   if [ -n "$TEAM" ]; then
     sb_export_ios "$ROOT/build/ExportOptions.plist" "$TEAM"
     etape "iPhone" shorebird patch ios --release-version="$V" --track=stable --export-options-plist="$ROOT/build/ExportOptions.plist" -- $(sb_icones mobile)
+    # Base de compilation Xcode abîmée (« accessing build database … disk I/O error ») : le cache de compilation
+    # du projet est mis à la Corbeille puis l'iPhone est relancé une fois (Xcode le reconstruit tout seul)
+    if [[ " ${ko[*]-} " == *" iPhone "* ]] && grep -qE "build database|disk I/O error|database is locked" "$LOGS/iphone.log" 2>/dev/null; then
+      echo "Cache Xcode abîmé : mis à la Corbeille, nouvel essai de l'iPhone…"
+      for d in "$HOME"/Library/Developer/Xcode/DerivedData/Runner-*; do
+        [ -d "$d" ] && mv "$d" "$HOME/.Trash/$(basename "$d")-$(date +%s)" 2>/dev/null
+      done
+      reste=(); for x in "${ko[@]}"; do [ "$x" = iPhone ] || reste+=("$x"); done; ko=("${reste[@]+"${reste[@]}"}")
+      etape "iPhone" shorebird patch ios --release-version="$V" --track=stable --export-options-plist="$ROOT/build/ExportOptions.plist" -- $(sb_icones mobile)
+    fi
   else
     ko+=("iPhone (Team ID Apple inconnu : lancez une fois Construire-iphone-signe)")
   fi
