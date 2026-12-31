@@ -43,6 +43,17 @@ const defaultBlocks = <Map<String, dynamic>>[
   {'type': 'footer_note'},
 ];
 
+/// Blocs des modèles « Cadre » : cachet et signature posés librement en bas à droite, pied de page légal et bancaire.
+const cadreBlocks = <Map<String, dynamic>>[
+  {'type': 'header'},
+  {'type': 'parties'},
+  {'type': 'lines'},
+  {'type': 'totals'},
+  {'type': 'notes'},
+  {'type': 'fne'},
+  {'type': 'stamps'},
+];
+
 /// Styles d'en-tête et de tableau proposés dans le studio.
 const headerStyles = {
   'box': 'Cartouche',
@@ -440,6 +451,66 @@ const builtinTemplates = <DocTemplate>[
     module: 'modele_signature',
     price: 15000,
     tags: ['Facture', 'Proforma', 'Premium'],
+  ),
+  DocTemplate(
+    id: 'cadre',
+    family: 'Corporate',
+    name: 'Cadre',
+    description: 'Le modèle de facture des entreprises de services : logo et titre en tête, cadre « Émetteur » gris et cadre « Adressé à », tableau quadrillé, total TTC grisé, pied de page légal et bancaire, cachet et signature en bas à droite.',
+    style: {'layout': 'cadre', 'box': '#E6E6E6', 'ink': '#1F2A5C', 'rule': '#555555', 'primary': '#1F2A5C', 'accent': '#1F2A5C', 'font': 'inter', 'title_font': 'lora', 'radius': 0},
+    blocks: cadreBlocks,
+    module: 'modele_cadre',
+    price: 15000,
+    titles: {'quote': 'Devis', 'proforma': 'Proforma', 'invoice': 'Facture', 'order': 'Commande', 'deposit': 'Facture d\'acompte', 'credit_note': 'Avoir'},
+    tags: ['Facture', 'Proforma', 'Devis', 'Premium'],
+  ),
+  DocTemplate(
+    id: 'cadre_azur',
+    family: 'Corporate',
+    name: 'Cadre Azur',
+    description: 'Variante bleu azur du modèle Cadre : cadre émetteur et total teintés de bleu, filets bleu acier.',
+    style: {'layout': 'cadre', 'box': '#E3EEFB', 'ink': '#0B4A8B', 'rule': '#6B8FB8', 'primary': '#0B4A8B', 'accent': '#2F80ED', 'font': 'inter', 'title_font': 'lora', 'radius': 0},
+    blocks: cadreBlocks,
+    module: 'modele_cadre_azur',
+    price: 15000,
+    titles: {'quote': 'Devis', 'proforma': 'Proforma', 'invoice': 'Facture', 'order': 'Commande', 'deposit': 'Facture d\'acompte', 'credit_note': 'Avoir'},
+    tags: ['Facture', 'Proforma', 'Devis', 'Premium'],
+  ),
+  DocTemplate(
+    id: 'cadre_emeraude',
+    family: 'Corporate',
+    name: 'Cadre Émeraude',
+    description: 'Variante émeraude du modèle Cadre : vert profond et filets verts, pour l\'agriculture, l\'environnement, la pêche.',
+    style: {'layout': 'cadre', 'box': '#E3F4EC', 'ink': '#0F5B3E', 'rule': '#5E8F7A', 'primary': '#0F5B3E', 'accent': '#16A34A', 'font': 'inter', 'title_font': 'lora', 'radius': 0},
+    blocks: cadreBlocks,
+    module: 'modele_cadre_emeraude',
+    price: 15000,
+    titles: {'quote': 'Devis', 'proforma': 'Proforma', 'invoice': 'Facture', 'order': 'Commande', 'deposit': 'Facture d\'acompte', 'credit_note': 'Avoir'},
+    tags: ['Facture', 'Proforma', 'Devis', 'Premium'],
+  ),
+  DocTemplate(
+    id: 'cadre_ardoise',
+    family: 'Corporate',
+    name: 'Cadre Ardoise',
+    description: 'Variante ardoise du modèle Cadre : gris anthracite, filets clairs, typographie entièrement sans empattement.',
+    style: {'layout': 'cadre', 'box': '#ECEFF3', 'ink': '#1F2937', 'rule': '#9AA3AE', 'primary': '#1F2937', 'accent': '#475569', 'font': 'inter', 'title_font': 'inter', 'radius': 0},
+    blocks: cadreBlocks,
+    module: 'modele_cadre_ardoise',
+    price: 15000,
+    titles: {'quote': 'Devis', 'proforma': 'Proforma', 'invoice': 'Facture', 'order': 'Commande', 'deposit': 'Facture d\'acompte', 'credit_note': 'Avoir'},
+    tags: ['Facture', 'Proforma', 'Devis', 'Premium'],
+  ),
+  DocTemplate(
+    id: 'cadre_bordeaux',
+    family: 'Corporate',
+    name: 'Cadre Bordeaux',
+    description: 'Variante bordeaux du modèle Cadre : rouge profond et filets rosés, pour les cabinets, l\'immobilier, l\'événementiel.',
+    style: {'layout': 'cadre', 'box': '#F6E9EA', 'ink': '#6B1F2A', 'rule': '#9C6B70', 'primary': '#6B1F2A', 'accent': '#9F1239', 'font': 'inter', 'title_font': 'lora', 'radius': 0},
+    blocks: cadreBlocks,
+    module: 'modele_cadre_bordeaux',
+    price: 15000,
+    titles: {'quote': 'Devis', 'proforma': 'Proforma', 'invoice': 'Facture', 'order': 'Commande', 'deposit': 'Facture d\'acompte', 'credit_note': 'Avoir'},
+    tags: ['Facture', 'Proforma', 'Devis', 'Premium'],
   ),
 ];
 

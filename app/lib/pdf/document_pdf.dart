@@ -926,13 +926,234 @@ Future<Uint8List> buildDocumentPdf({
     ];
   }
 
+  // ---------- Mise en page « Cadre » (en-tête logo / titre, cadres Émetteur et Adressé à, tableau quadrillé) ----------
+  final cadre = style['layout'] == 'cadre';
+  final boxFill = _hex(style['box'], '#E6E6E6');
+  final rule = _hex(style['rule'], '#555555');
+  final ink = _hex(style['ink'], '#1F2A5C');
+  String plain(double v) => number(v, decimals: v == v.roundToDouble() ? 0 : 2);
+  String q2(num? v) {
+    final d = toDouble(v);
+    return d == d.roundToDouble() && d >= 0 && d < 10 ? '0${d.toInt()}' : qty(v);
+  }
+
+  final currencyWords = switch (currency) {
+    'XOF' => 'Francs CFA BCEAO',
+    'XAF' => 'Francs CFA BEAC',
+    'EUR' => 'euros',
+    'USD' => 'dollars US',
+    _ => currency,
+  };
+
+  List<pw.Widget> cadreHeader() {
+    final t = '${titles[doc['type']] ?? config.types[doc['type']] ?? 'Document'}';
+    final invoiceLike = ['invoice', 'deposit', 'credit_note'].contains(doc['type']);
+    final meta = <String>[
+      if (invoiceLike) 'Date facturation : ${dateFr(doc['date'])}' else 'Date : ${dateFr(doc['date'])}',
+      if (doc['due_date'] != null) invoiceLike ? 'Date échéance : ${dateFr(doc['due_date'])}' : (offer ? 'Date de fin de validité : ${dateFr(doc['due_date'])}' : 'Échéance : ${dateFr(doc['due_date'])}'),
+      if (offer && '${partner?['code'] ?? ''}'.isNotEmpty) 'Code client : ${partner!['code']}',
+      if (doc['reference'] != null && '${doc['reference']}'.isNotEmpty) 'Réf. : ${doc['reference']}',
+    ];
+    return [
+      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        if (logo != null) pw.Padding(padding: const pw.EdgeInsets.only(top: 14), child: logoW(42)) else pw.Text(tr(companyName), style: titleStyle(size: 16, color: ink)),
+        pw.Spacer(),
+        pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Text(tr('$t $docNumber'), style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#1A1A1A'))),
+          pw.SizedBox(height: 4),
+          for (final m in meta) pw.Text(tr(m), style: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#333333'))),
+        ]),
+      ]),
+    ];
+  }
+
+  List<pw.Widget> cadreParties() {
+    final small = pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#222222'));
+    final web = company['website'] ?? settings['website'];
+    return [
+      pw.SizedBox(height: 34),
+      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Expanded(
+          flex: 9,
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text(tr('Émetteur'), style: small),
+            pw.SizedBox(height: 4),
+            pw.Container(
+              height: 128,
+              width: double.infinity,
+              padding: const pw.EdgeInsets.fromLTRB(9, 10, 9, 9),
+              color: boxFill,
+              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                pw.Text(tr(companyName), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5, color: ink)),
+                if (company['address'] != null) pw.Text(tr('${company['address']}'), style: pw.TextStyle(fontSize: 9, color: ink)),
+                if (company['city'] != null) pw.Text(tr('${company['city']}'), style: pw.TextStyle(fontSize: 9, color: ink)),
+                pw.SizedBox(height: 8),
+                if (company['phone'] != null) pw.Text(tr('Tél.: ${company['phone']}'), style: pw.TextStyle(fontSize: 9, color: ink)),
+                if (company['email'] != null) pw.Text(tr('Email: ${company['email']}'), style: pw.TextStyle(fontSize: 9, color: ink)),
+                if (web != null && '$web'.isNotEmpty) pw.Text(tr('Web: $web'), style: pw.TextStyle(fontSize: 9, color: ink)),
+              ]),
+            ),
+          ]),
+        ),
+        pw.SizedBox(width: 24),
+        pw.Expanded(
+          flex: 11,
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text(tr('Adressé à'), style: small),
+            pw.SizedBox(height: 4),
+            pw.Container(
+              height: 128,
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(border: pw.Border.all(color: rule, width: .6)),
+              child: pw.Column(mainAxisAlignment: pw.MainAxisAlignment.center, children: [
+                pw.Text(tr('${doc['partner_name'] ?? '—'}'), textAlign: pw.TextAlign.center, style: titleStyle(size: 12.5, color: PdfColors.black)),
+                for (final l in [
+                  partner?['address'],
+                  partner?['city'],
+                  if (partner?['phone'] != null) 'Tél. : ${partner!['phone']}',
+                  if (partner?['email'] != null) '${partner!['email']}',
+                  if (partner?['tax_id'] != null) 'N° CC : ${partner!['tax_id']}',
+                ])
+                  if (l != null && '$l'.isNotEmpty) pw.Text(tr('$l'), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    ];
+  }
+
+  List<pw.Widget> cadreTable() {
+    final disc = lines.any((l) => toDouble(l['discount_percent']) > 0);
+    const cell = pw.TextStyle(fontSize: 9.5);
+    pw.Widget c(String t, {pw.Alignment a = pw.Alignment.center, pw.TextStyle? st}) =>
+        pw.Container(alignment: a, padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4), child: pw.Text(tr(t), style: st ?? cell));
+    final head = pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#111111'));
+    return [
+      pw.SizedBox(height: 46),
+      pw.Align(alignment: pw.Alignment.centerRight, child: pw.Text(tr('Montants exprimés en $currencyWords'), style: pw.TextStyle(fontSize: 8, color: PdfColor.fromHex('#333333')))),
+      pw.SizedBox(height: 3),
+      pw.Table(
+        border: pw.TableBorder.all(color: rule, width: .6),
+        columnWidths: {0: const pw.FlexColumnWidth(5.4), 1: const pw.FlexColumnWidth(.75), 2: const pw.FlexColumnWidth(1.15), 3: const pw.FlexColumnWidth(.75), if (disc) 4: const pw.FlexColumnWidth(.8), (disc ? 5 : 4): const pw.FlexColumnWidth(1.2)},
+        children: [
+          pw.TableRow(children: [
+            c('Désignation', a: pw.Alignment.centerLeft, st: head),
+            if (!noVat) c('TVA', st: head) else c('', st: head),
+            c('P.U. HT', st: head),
+            c('Qté', st: head),
+            if (disc) c('Rem.', st: head),
+            c('Total HT', st: head),
+          ]),
+          for (final l in lines)
+            pw.TableRow(children: [
+              c('${l['description'] ?? ''}', a: pw.Alignment.centerLeft, st: const pw.TextStyle(fontSize: 10)),
+              c(noVat ? '' : '${vatPct(toDouble(l['tax_rate']))}%'),
+              c(plain(toDouble(l['unit_price']))),
+              c(q2(l['quantity'] as num?)),
+              if (disc) c(toDouble(l['discount_percent']) > 0 ? '${number(toDouble(l['discount_percent']))} %' : ''),
+              c(plain(toDouble(l['quantity']) * toDouble(l['unit_price']) * (1 - toDouble(l['discount_percent']) / 100))),
+            ]),
+        ],
+      ),
+    ];
+  }
+
+  List<pw.Widget> cadreTotals() {
+    pw.Widget row(String k, String v, {bool fill = false, bool strong = false}) => pw.Container(
+          color: fill ? boxFill : null,
+          padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+          child: pw.Row(children: [
+            pw.SizedBox(width: 30),
+            pw.Expanded(child: pw.Text(tr(k), style: pw.TextStyle(fontSize: 10, fontWeight: strong ? pw.FontWeight.bold : null))),
+            pw.Text(tr(v), style: pw.TextStyle(fontSize: 10, fontWeight: strong ? pw.FontWeight.bold : null)),
+            pw.SizedBox(width: 12),
+          ]),
+        );
+    final payable = config.payableTypes.contains(doc['type']) && toDouble(doc['amount_paid']) > 0;
+    return [
+      pw.SizedBox(height: 4),
+      pw.Row(children: [
+        pw.Spacer(),
+        pw.SizedBox(
+          width: 250,
+          child: pw.Column(children: [
+            row('Total HT', plain(toDouble(doc['subtotal']))),
+            if (!noVat)
+              for (final e in (vatByRate.entries.toList()..sort((a, b) => b.key.compareTo(a.key)))) row('Total TVA ${vatPct(e.key)} %', plain(e.value)),
+            pw.SizedBox(height: 6),
+            row(noVat ? 'Total' : 'Total TTC', plain(toDouble(doc['total'])), fill: true),
+            if (payable) ...[
+              row('Déjà réglé', plain(toDouble(doc['amount_paid']))),
+              row('Reste à payer', plain(toDouble(doc['total']) - toDouble(doc['amount_paid'])), strong: true),
+            ],
+            if (noVat) pw.Align(alignment: pw.Alignment.centerRight, child: pw.Text(tr('TVA non applicable'), style: pw.TextStyle(fontSize: 8, color: grey))),
+          ]),
+        ),
+      ]),
+    ];
+  }
+
+  /// Cachets et signatures posés librement en bas à droite (sans case), comme sur un document tamponné à la main.
+  List<pw.Widget> bareStamps() {
+    if (stamps.isEmpty) return const [];
+    stampsShown = true;
+    final signs = stamps.where((x) => x['kind'] == 'signature').toList();
+    final seals = stamps.where((x) => x['kind'] != 'signature').toList();
+    return [
+      pw.SizedBox(height: 40),
+      pw.Row(children: [
+        pw.Spacer(),
+        pw.SizedBox(
+          width: 210,
+          height: 120,
+          child: pw.Stack(alignment: pw.Alignment.center, children: [
+            for (final x in seals)
+              if (stampImage(x) case final img?) pw.Image(img, height: 92, fit: pw.BoxFit.contain),
+            for (final x in signs)
+              if (stampImage(x) case final img?) pw.Positioned(bottom: 2, left: 20, child: pw.Image(img, height: 52, fit: pw.BoxFit.contain)),
+          ]),
+        ),
+      ]),
+    ];
+  }
+
+  List<String> cadreFooter() {
+    final b = firstBank;
+    final cap = capital > 0 ? 'Capital : ${plain(capital)}' : null;
+    return [
+      ['Siège social: $companyName', [company['address'], company['city'], company['country'] == 'CI' ? 'Côte d\'Ivoire' : company['country']].where((e) => e != null && '$e'.isNotEmpty).join(', ')]
+          .where((e) => e.isNotEmpty).join(' - '),
+      [
+        if (company['phone'] != null) 'Téléphone: ${company['phone']}',
+        company['website'] ?? settings['website'],
+        company['email'],
+        if (company['trade_register'] != null) 'RCCM ${company['trade_register']}',
+        if (company['tax_id'] != null) 'N° CC : ${company['tax_id']}',
+        if (settings['legal_form'] != null) '${settings['legal_form']}',
+        cap,
+      ].where((e) => e != null && '$e'.isNotEmpty).join(' - '),
+      if (b != null)
+        [
+          'Domiciliation : ${b['bank'] ?? ''}',
+          if (b['holder'] != null) 'Titulaire : ${b['holder']}',
+          if (b['account'] != null) 'Numéro de compte : ${b['account']}',
+          if (b['iban'] != null) 'IBAN : ${b['iban']}',
+          if (b['swift'] != null) 'SWIFT (BIC) : ${b['swift']}',
+        ].join(' - '),
+      if ('${settings['invoice_footer'] ?? ''}'.trim().isNotEmpty) '${settings['invoice_footer']}'.trim(),
+    ];
+  }
+
   List<pw.Widget> render(Map<String, dynamic> b) => switch ('${b['type']}') {
         'qr' => qrBlock(b),
-        'header' => header(),
-        'parties' => parties(b),
+        'header' => cadre ? cadreHeader() : header(),
+        'parties' => cadre ? cadreParties() : parties(b),
+        'stamps' => bareStamps(),
         'info' => info(),
-        'lines' => lineTable(),
-        'totals' => [...totals(), ...verifyStrip()],
+        'lines' => cadre ? cadreTable() : lineTable(),
+        'totals' => [...(cadre ? cadreTotals() : totals()), ...verifyStrip()],
         'words' => wordsBlock(),
         'notes' => notes(),
         'payment' => payment(),
@@ -1016,7 +1237,13 @@ Future<Uint8List> buildDocumentPdf({
         ]),
       ),
     ),
-    footer: (ctx) => pw.Column(children: [
+    footer: (ctx) => cadre
+        ? pw.Column(children: [
+            pw.Divider(color: PdfColors.grey300, thickness: .5),
+            for (final l in cadreFooter()) pw.Text(tr(l), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 6.8, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#222222'))),
+            if (ctx.pagesCount > 1) pw.Text(tr('Page ${ctx.pageNumber}/${ctx.pagesCount}'), style: pw.TextStyle(fontSize: 7, color: grey)),
+          ])
+        : pw.Column(children: [
       pw.Divider(color: _tint(primary, .7)),
       // Pied de page : identité légale, coordonnées et banque de la société
       pw.Text(
@@ -1046,6 +1273,7 @@ Future<Uint8List> buildDocumentPdf({
     build: (ctx) => [
       for (final b in blocks) ...render(b),
       // Document cacheté / signé dont le modèle n'a pas de case « société » : la case est ajoutée à la fin
+      if (stamps.isNotEmpty && !stampsShown && cadre) ...bareStamps(),
       if (stamps.isNotEmpty && !stampsShown) ...[
         pw.SizedBox(height: 20),
         pw.Row(children: [pw.Spacer(), pw.SizedBox(width: 250, child: pw.Row(children: [companySign('Pour $companyName', 'Signature et cachet')]))]),
