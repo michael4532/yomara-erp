@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/local_db.dart';
 import '../../state/session.dart';
+import 'sales_stamps.dart';
 import '../theme.dart';
 import '../../core/approvals.dart';
 import '../widgets/contact_projects.dart';
@@ -49,6 +50,10 @@ class DocConfig {
   final String paymentPerm;
 
   static DocConfig of(DocDirection d) => d == DocDirection.sale ? sale : purchase;
+
+  /// Droit de créer / modifier ce type : gestion des ventes, ou rôle « devis » pour les devis et proformas.
+  bool canManage(Session s, String? type) =>
+      s.can(managePerm) || (entity == 'sales_documents' && (type == 'quote' || type == 'proforma') && s.can('ventes.quotes'));
 
   static final sale = DocConfig(
     entity: 'sales_documents',
@@ -182,7 +187,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
-    final canEdit = session.can(cfg.managePerm);
+    final canEdit = cfg.canManage(session, _type);
     final pad = MediaQuery.of(context).size.width < 700 ? 16.0 : 24.0;
 
     return Column(
@@ -198,6 +203,18 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProjectSalesScreen())),
                 icon: const Icon(Icons.insights_outlined),
                 label: Text(tr('Par projet')),
+              ),
+            if (widget.direction == DocDirection.sale && (session.can('ventes.delete') || session.can('ventes.stamps') || session.can('ventes.validate')))
+              PopupMenuButton<String>(
+                tooltip: tr('Plus'),
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (v) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => v == 'trash' ? const SalesTrashScreen() : const SalesStampsScreen())),
+                itemBuilder: (_) => [
+                  if (session.can('ventes.stamps') || session.can('ventes.validate'))
+                    PopupMenuItem(value: 'stamps', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.approval_outlined), title: Text(tr('Cachets et signatures')))),
+                  if (session.can('ventes.delete'))
+                    PopupMenuItem(value: 'trash', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.delete_outline), title: Text(tr('Corbeille')))),
+                ],
               ),
             if (canEdit) FilledButton.icon(onPressed: () => _open(), icon: const Icon(Icons.add), label: Text(tr(newLabels[_type] ?? 'Nouveau'))),
           ],

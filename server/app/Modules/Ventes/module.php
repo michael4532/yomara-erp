@@ -12,6 +12,8 @@ return [
     'permissions' => [
         'ventes.view' => 'Voir les ventes',
         'ventes.manage' => 'Créer et modifier des devis, commandes, factures',
+        'ventes.quotes' => 'Créer et modifier des devis et proformas (sans factures)',
+        'ventes.stamps' => 'Gérer les cachets et signatures de la société',
         'ventes.validate' => 'Valider les devis, commandes et factures',
         'ventes.delete' => 'Supprimer ou annuler des documents de vente',
         'ventes.payments.manage' => 'Enregistrer des encaissements',

@@ -54,6 +54,7 @@ abstract class TradeDocument extends Model
             'date' => 'date:Y-m-d',
             'due_date' => 'date:Y-m-d',
             'schedule' => 'array',
+            'stamps' => 'array',
             'subtotal' => 'float',
             'discount_total' => 'float',
             'tax_total' => 'float',

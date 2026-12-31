@@ -25,7 +25,7 @@ class SalesDocument extends TradeDocument
     public static string $viewPermission = 'ventes.view';
 
     /** Un caissier (pos.use) ne peut écrire que des tickets de caisse. */
-    public static string $managePermission = 'ventes.manage|pos.use';
+    public static string $managePermission = 'ventes.manage|ventes.quotes|pos.use';
 
     /** Brouillon préparé par un autre module (intervention…) pour un utilisateur sans droit de vente. */
     public static bool $systemWrite = false;
@@ -108,8 +108,12 @@ class SalesDocument extends TradeDocument
             }
         }
         $type = $data['type'] ?? $this->type;
-        if ($user && ! static::$systemWrite && ! $user->hasPermission('ventes.manage') && $type !== 'receipt') {
-            throw new \DomainException('Votre rôle permet seulement d\'enregistrer des tickets de caisse.');
+        // Rôle « devis » : seulement des devis et proformas (pas de factures, commandes ni avoirs)
+        if ($user && ! static::$systemWrite && ! $user->hasPermission('ventes.manage') && $type !== 'receipt'
+            && ! (in_array($type, ['quote', 'proforma'], true) && $user->hasPermission('ventes.quotes'))) {
+            throw new \DomainException($user->hasPermission('ventes.quotes')
+                ? 'Votre rôle permet seulement de créer des devis et des proformas.'
+                : 'Votre rôle permet seulement d\'enregistrer des tickets de caisse.');
         }
         // Validation réservée aux personnes désignées (droit « Valider les devis, commandes et factures »)
         $status = $data['status'] ?? null;

@@ -15,6 +15,7 @@ import '../widgets/add_to_report.dart';
 import '../widgets/common.dart';
 import '../widgets/mobile_money_collect.dart';
 import 'documents_screen.dart';
+import 'sales_stamps.dart';
 import 'messaging_settings_screen.dart';
 import 'achats_screen.dart' show PurchaseOrderPanel, purchaseApprovalLimit;
 import 'logistique_screen.dart' show editDelivery;
@@ -264,7 +265,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
     );
   }
 
-  bool _editable(Session s) => _doc['status'] == 'draft' && s.can(cfg.managePerm);
+  bool _editable(Session s) => _doc['status'] == 'draft' && cfg.canManage(s, _doc['type'] as String?);
 
   Map<String, double> get _totals => _totalsOf(_lines, decimalsFor(_cur));
 
@@ -384,10 +385,20 @@ class _DocumentEditorState extends State<DocumentEditor> {
   }
 
   /// Valider puis enchaîner sans quitter l'écran : encaisser tout de suite (client qui paie sur place) ou envoyer au client.
+  /// Après validation d'un document de vente : propose de le cacheter et de le signer (cachets par défaut cochés).
+  Future<void> _offerStamps() async {
+    if (!mounted || cfg.entity != 'sales_documents' || _doc['status'] != 'validated') return;
+    if (await applyDocStamps(context, _doc, afterValidation: true) && mounted) {
+      setState(() => _doc = LocalDb.get(cfg.entity, _doc['id']) ?? _doc);
+    }
+  }
+
   Future<void> _validateThen(String next) async {
     final session = context.read<Session>();
     if (!await _save(status: 'validated') || !mounted) return;
     if (_doc['status'] != 'validated') return; // parti en approbation : la suite se fera après accord
+    await _offerStamps();
+    if (!mounted) return;
     if (next == 'pay') {
       await _addPayment(session);
     } else if (next == 'send') {
@@ -1020,7 +1031,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
               child: AnalyticField(
                 value: _doc['analytic'],
                 showBudget: cfg.entity == 'purchase_documents',
-                enabled: editable || (_doc['status'] == 'validated' && session.can(cfg.managePerm)),
+                enabled: editable || (_doc['status'] == 'validated' && cfg.canManage(session, _doc['type'] as String?)),
                 hint: tr('S\'applique aux lignes sans ventilation propre ; les règles automatiques complètent les axes non renseignés.'),
                 onChanged: (v) async {
                   setState(() {
@@ -1058,7 +1069,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
                         child: Row(children: [CircleAvatar(radius: 5, backgroundColor: projectColor(p)), const SizedBox(width: 8), Flexible(child: Text(tr('${p['name']}'), overflow: TextOverflow.ellipsis))]),
                       ),
                 ],
-                onChanged: (editable || (_doc['status'] == 'validated' && session.can(cfg.managePerm)))
+                onChanged: (editable || (_doc['status'] == 'validated' && cfg.canManage(session, _doc['type'] as String?)))
                     ? (v) async {
                         setState(() {
                           _doc['ct_project_id'] = v;
@@ -1085,7 +1096,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
               label: tr('Projet'),
               child: ProjectDropdown(
                 value: _doc['project_id'] as String?,
-                enabled: editable || (_doc['status'] == 'validated' && session.can(cfg.managePerm)),
+                enabled: editable || (_doc['status'] == 'validated' && cfg.canManage(session, _doc['type'] as String?)),
                 onChanged: (v) async {
                   setState(() {
                     _doc['project_id'] = v;
@@ -1216,7 +1227,9 @@ class _DocumentEditorState extends State<DocumentEditor> {
           _SplitAction(
             label: 'Valider',
             icon: Icons.check,
-            onPressed: () => _save(status: 'validated'),
+            onPressed: () async {
+              if (await _save(status: 'validated')) await _offerStamps();
+            },
             options: [
               if (cfg.payableTypes.contains(_doc['type']) && session.can(cfg.paymentPerm)) ('pay', Icons.payments_outlined, cfg.entity == 'sales_documents' ? 'Valider et encaisser' : 'Valider et régler'),
               if (cfg.entity == 'sales_documents') ('send', Icons.send_outlined, 'Valider et envoyer au client'),
@@ -1281,6 +1294,18 @@ class _DocumentEditorState extends State<DocumentEditor> {
           if (v == 'paylink') _payLink();
           if (v == 'recurring') _makeRecurring();
           if (v == 'sign') _sign(session, payments);
+          if (v == 'stamps') {
+            applyDocStamps(context, _doc).then((ok) {
+              if (ok && mounted) setState(() => _doc = LocalDb.get(cfg.entity, _doc['id']) ?? _doc);
+            });
+          }
+          if (v == 'duplicate') {
+            final nav = Navigator.of(context);
+            duplicateSalesDoc(context, {..._doc, ..._payload(), 'id': _doc['id'], 'type': _doc['type'], 'number': _doc['number']}).then((copy) {
+              if (copy == null || !mounted) return;
+              nav.pushReplacement(MaterialPageRoute(builder: (_) => DocumentEditor(config: cfg, document: copy, initialType: '${copy['type']}')));
+            });
+          }
           if (v == 'assets') assetsFromInvoice(context, {..._doc, ..._payload(), 'id': _doc['id']});
           if (v == 'delivery') editDelivery(context, fromDocument: {..._doc, ..._payload(), 'id': _doc['id'], 'type': _doc['type'], 'number': _doc['number'], 'amount_paid': _doc['amount_paid'], 'total': _doc['total']});
         },
@@ -1291,6 +1316,13 @@ class _DocumentEditorState extends State<DocumentEditor> {
             PopupMenuItem(value: 'recurring', child: Text(tr('Rendre récurrente (facturer chaque mois…)'))),
           if (cfg.entity == 'sales_documents' && _doc['type'] == 'invoice' && _doc['status'] == 'validated' && _doc['number'] != null && _doc['payment_status'] != 'paid')
             PopupMenuItem(value: 'paylink', child: Text(tr('Lien « Payer en ligne »'))),
+          if (cfg.entity == 'sales_documents' && _doc['status'] == 'validated' && session.can('ventes.validate'))
+            PopupMenuItem(
+              value: 'stamps',
+              child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.verified_outlined), title: Text(tr((_doc['stamps'] as List?)?.isNotEmpty == true ? 'Cachet et signature (modifier)' : 'Cacheter et signer'))),
+            ),
+          if (cfg.entity == 'sales_documents' && !_isNew && _doc['_local'] != true && cfg.canManage(session, _doc['type'] as String?))
+            PopupMenuItem(value: 'duplicate', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.copy_all_outlined), title: Text(tr('Dupliquer (autre client…)')))),
           if (cfg.entity == 'sales_documents' && _doc['status'] == 'validated' && _doc['number'] != null && session.hasModule('signature') && session.can('signature.manage'))
             PopupMenuItem(value: 'sign', child: Text(tr(_doc['type'] == 'quote' ? 'Faire signer le devis en ligne' : 'Faire signer en ligne'))),
           if (cfg.entity == 'purchase_documents' && _doc['type'] == 'supplier_invoice' && _doc['status'] == 'validated' && session.hasModule('immobilisations') && session.can('immobilisations.manage'))
@@ -1357,7 +1389,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
                     entity: cfg.entity,
                     values: _custom,
                     creating: _isNew,
-                    readOnly: !editable && !session.can(cfg.managePerm),
+                    readOnly: !editable && !cfg.canManage(session, _doc['type'] as String?),
                     onChanged: () => setState(() => editable ? _dirty = true : _customDirty = true),
                   ),
                   if (!editable && _customDirty)

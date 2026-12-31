@@ -46,3 +46,21 @@ Illuminate\Support\Facades\Route::middleware('perm:ventes.manage')->group(functi
         return app(\App\Modules\Ventes\OrderNotifier::class)->notify(app('tenant'), $doc, $kind, null, true);
     })->whereUuid('id')->middleware('throttle:20,1');
 });
+
+// Cachets et signatures, corbeille, duplication, modèle préféré de chaque personne
+use App\Modules\Ventes\StampsController as St;
+use Illuminate\Support\Facades\Route as R;
+
+R::get('stamps', [St::class, 'index'])->middleware('perm:ventes.view,ventes.manage,ventes.quotes,ventes.validate,ventes.stamps');
+R::get('stamps/images', [St::class, 'images'])->middleware('perm:ventes.view,ventes.manage,ventes.quotes');
+R::get('stamps/history', [St::class, 'history'])->middleware('perm:ventes.validate,ventes.stamps');
+R::middleware('perm:ventes.stamps')->group(function () {
+    R::post('stamps', [St::class, 'store']);
+    R::put('stamps/{id}', [St::class, 'update'])->whereNumber('id');
+    R::delete('stamps/{id}', [St::class, 'destroy'])->whereNumber('id');
+});
+R::post('documents/{id}/stamps', [St::class, 'apply'])->whereUuid('id')->middleware('perm:ventes.validate');
+R::get('documents-trash', [St::class, 'trash'])->middleware('perm:ventes.delete');
+R::post('documents/{id}/restore', [St::class, 'restore'])->whereUuid('id')->middleware('perm:ventes.delete');
+R::post('documents/{id}/duplicate', [St::class, 'duplicate'])->whereUuid('id')->middleware('perm:ventes.manage,ventes.quotes');
+R::put('my-template', [St::class, 'myTemplate'])->middleware('perm:ventes.manage,ventes.quotes');

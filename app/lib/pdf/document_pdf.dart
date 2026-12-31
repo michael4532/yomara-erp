@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle, Uint8List;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -276,6 +277,28 @@ const _darkTopDecors = {'band', 'wave', 'diagonal', 'arc'};
 
 /// PDF du document (impression, envoi par e-mail ou WhatsApp).
 /// [template] : spécification imposée (aperçu du studio) ; sinon modèle du document ou par défaut.
+/// Images des cachets / signatures apposés (référencées par empreinte) : en cache sur l'appareil, sinon demandées
+/// au serveur (le PDF reste disponible hors ligne une fois le document ouvert en ligne).
+Future<Map<String, String>> _stampImages(Session session, Map<String, dynamic> doc) async {
+  final shas = [for (final x in (doc['stamps'] as List? ?? const [])) if (x is Map && x['image_sha'] is String) '${x['image_sha']}'];
+  final out = <String, String>{};
+  final missing = <String>[];
+  for (final sha in shas) {
+    final c = LocalDb.state().get('stamp_img_$sha');
+    c is String ? out[sha] = c : missing.add(sha);
+  }
+  if (missing.isNotEmpty) {
+    try {
+      final r = asMap(await session.api.get('ventes/stamps/images', query: {'sha[]': missing}));
+      asMap(r['data']).forEach((k, v) {
+        out[k] = '$v';
+        LocalDb.state().put('stamp_img_$k', '$v');
+      });
+    } catch (_) {}
+  }
+  return out;
+}
+
 Future<Uint8List> buildDocumentPdf({
   required Session session,
   required DocConfig config,
@@ -284,6 +307,7 @@ Future<Uint8List> buildDocumentPdf({
   Map<String, dynamic>? template,
 }) async {
   final spec = template ?? resolveTemplate(session, doc, config.entity);
+  final stampImages = await _stampImages(session, doc);
   final style = asMap(spec['style']);
   final blocks = [for (final b in (spec['blocks'] as List? ?? defaultBlocks)) if (b is Map && b['hidden'] != true) Map<String, dynamic>.from(b)];
   final titles = asMap(spec['titles']);
@@ -782,6 +806,53 @@ Future<Uint8List> buildDocumentPdf({
 
   final companyName = '${company['name'] ?? 'la société'}';
 
+  // Cachets et signatures apposés à la validation (copie figée sur le document)
+  final stamps = [
+    for (final x in (doc['stamps'] as List? ?? const []))
+      if (x is Map && (stampImages[x['image_sha']] ?? x['image']) is String) {...Map<String, dynamic>.from(x), 'image': stampImages[x['image_sha']] ?? x['image']},
+  ];
+  var stampsShown = false;
+
+  pw.ImageProvider? stampImage(Map<String, dynamic> st) {
+    try {
+      return pw.MemoryImage(base64Decode('${st['image']}'.split(',').last));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Case de la société : signatures et cachets choisis à la validation, nom et fonction du signataire.
+  pw.Widget companySign(String title, String hint) {
+    if (stamps.isEmpty) return signBox(title, hint);
+    stampsShown = true;
+    final signs = stamps.where((x) => x['kind'] == 'signature').toList();
+    final seals = stamps.where((x) => x['kind'] != 'signature').toList();
+    final who = [for (final x in signs) [x['signer_name'], x['signer_title']].where((v) => v != null && '$v'.isNotEmpty).join(', ')].where((v) => v.isNotEmpty).join(' · ');
+    return pw.Expanded(
+      child: pw.Container(
+        height: 118,
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400), borderRadius: pw.BorderRadius.circular(radius.clamp(0, 6))),
+        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Text(tr(title), style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: primary)),
+          pw.Expanded(
+            child: pw.Stack(alignment: pw.Alignment.center, children: [
+              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly, children: [
+                for (final x in seals)
+                  if (stampImage(x) case final img?) pw.Opacity(opacity: .92, child: pw.Image(img, height: 74, fit: pw.BoxFit.contain)),
+              ]),
+              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly, children: [
+                for (final x in signs)
+                  if (stampImage(x) case final img?) pw.Image(img, height: 46, fit: pw.BoxFit.contain),
+              ]),
+            ]),
+          ),
+          if (who.isNotEmpty) pw.Text(who, style: pw.TextStyle(fontSize: 8, color: grey)),
+        ]),
+      ),
+    );
+  }
+
   /// Bloc « Code QR » : paiement en ligne s'il existe, sinon vérification FNE, sinon lien choisi dans le studio,
   /// sinon carte de visite de la société (le client enregistre vos coordonnées en scannant).
   List<pw.Widget> qrBlock(Map<String, dynamic> b) {
@@ -874,7 +945,7 @@ Future<Uint8List> buildDocumentPdf({
                 pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
                   signBox('Pour décharge — le client', 'Nom, date, signature et cachet', bottom: 'Reçu le : ____ / ____ / ________'),
                   pw.SizedBox(width: 16),
-                  signBox('Pour $companyName', 'Signature et cachet'),
+                  companySign('Pour $companyName', 'Signature et cachet'),
                 ]),
               ],
         // « Bon pour accord » : devis, offres et proformas
@@ -885,14 +956,14 @@ Future<Uint8List> buildDocumentPdf({
                 pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
                   signBox('Bon pour accord — le client', 'Date, nom, signature et cachet, précédés de la mention « Bon pour accord »', bottom: 'Le : ____ / ____ / ________'),
                   pw.SizedBox(width: 16),
-                  signBox('Pour $companyName', 'Signature et cachet'),
+                  companySign('Pour $companyName', 'Signature et cachet'),
                 ]),
               ],
         'signature' => [
             pw.SizedBox(height: 20),
             pw.Row(children: [
               if (b['align'] != 'left') pw.Spacer(),
-              pw.SizedBox(width: 230, child: pw.Row(children: [signBox('${b['label'] ?? 'Pour $companyName'}', '${b['hint'] ?? 'Signature et cachet'}')])),
+              pw.SizedBox(width: 230, child: pw.Row(children: [companySign('${b['label'] ?? 'Pour $companyName'}', '${b['hint'] ?? 'Signature et cachet'}')])),
               if (b['align'] == 'left') pw.Spacer(),
             ]),
           ],
@@ -972,7 +1043,14 @@ Future<Uint8List> buildDocumentPdf({
       pw.SizedBox(height: 2),
       pw.Text(tr('Page ${ctx.pageNumber}/${ctx.pagesCount}'), style: pw.TextStyle(fontSize: 8, color: grey)),
     ]),
-    build: (ctx) => [for (final b in blocks) ...render(b)],
+    build: (ctx) => [
+      for (final b in blocks) ...render(b),
+      // Document cacheté / signé dont le modèle n'a pas de case « société » : la case est ajoutée à la fin
+      if (stamps.isNotEmpty && !stampsShown) ...[
+        pw.SizedBox(height: 20),
+        pw.Row(children: [pw.Spacer(), pw.SizedBox(width: 250, child: pw.Row(children: [companySign('Pour $companyName', 'Signature et cachet')]))]),
+      ],
+    ],
   ));
 
   return pdf.save();

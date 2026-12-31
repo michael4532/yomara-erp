@@ -151,6 +151,21 @@ class _DocTemplatesScreenState extends State<DocTemplatesScreen> {
     if (mounted) toast(context, tr(everywhere ? 'Modèle appliqué à tous les documents.' : 'Modèle par défaut des ${_docKinds[_kind]!.$3.toLowerCase()}.'));
   }
 
+  /// Modèle de la personne pour ce type de document (prioritaire sur celui de la société, pour elle seulement).
+  Future<void> _useForMe(String? id) async {
+    final session = context.read<Session>();
+    try {
+      await session.api.put('ventes/my-template', {'key': _defaultKey(_kind), 'template': id});
+      await session.refreshBootstrap();
+      if (mounted) {
+        setState(() {});
+        toast(context, tr(id == null ? 'Vous utilisez de nouveau le modèle de la société.' : 'Votre modèle pour les ${_docKinds[_kind]!.$3.toLowerCase()} : il s\'appliquera à chaque nouveau document.'));
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e), error: true);
+    }
+  }
+
   Future<void> _preview(Map<String, dynamic> spec) async {
     final bytes = await templatePdf(context.read<Session>(), spec, _kind);
     await previewPdf(name: '${spec['name']} — ${_docKinds[_kind]!.$3}.pdf', onLayout: (_) async => bytes);
@@ -250,6 +265,11 @@ class _DocTemplatesScreenState extends State<DocTemplatesScreen> {
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 6, children: [
             if (unlocked && manage && !isDefault) FilledButton.tonal(onPressed: () => _useAsDefault(id), child: Text(tr('Utiliser'))),
+            // Chaque personne habilitée aux devis choisit son modèle (devis, proformas…), sans changer celui de la société
+            if (unlocked && _docKinds[_kind]!.$1 == 'sales_documents' && (session.can('ventes.manage') || session.can('ventes.quotes')))
+              myTemplateId(session, _docKinds[_kind]!.$1, _docKinds[_kind]!.$2) == id
+                  ? OutlinedButton.icon(onPressed: () => _useForMe(null), icon: const Icon(Icons.person, size: 16), label: Text(tr('Mon modèle')))
+                  : TextButton(onPressed: () => _useForMe(id), child: Text(tr('Pour moi'))),
             if (!unlocked && builtin?.module != null) FilledButton.icon(onPressed: () => buyModule(context, builtin!.module!), icon: const Icon(Icons.lock_open, size: 16), label: Text(tr('Débloquer'))),
             IconButton(tooltip: tr('Aperçu'), onPressed: () => _preview(spec), icon: const Icon(Icons.visibility_outlined)),
             if (manage)

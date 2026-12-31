@@ -477,9 +477,15 @@ Map<String, dynamic>? templateSpec(Session s, String? id) {
 
 /// Modèle par défaut d'un type de document (« sales_documents.invoice ») ; sinon défaut général ; sinon Classique.
 String defaultTemplateId(Session s, String entity, String? type) {
+  // Modèle préféré de la personne (devis, proformas…), puis celui de la société
+  final mine = Map<String, dynamic>.from((s.companySettings['doc_template_user_defaults'] as Map?)?['${s.user['id']}'] as Map? ?? const {});
   final d = Map<String, dynamic>.from(s.companySettings['doc_template_defaults'] as Map? ?? const {});
-  return '${d['$entity.$type'] ?? d['*'] ?? 'classique'}';
+  return '${mine['$entity.$type'] ?? d['$entity.$type'] ?? d['*'] ?? 'classique'}';
 }
+
+/// Modèle préféré de la personne pour ce type (null : celui de la société).
+String? myTemplateId(Session s, String entity, String? type) =>
+    ((s.companySettings['doc_template_user_defaults'] as Map?)?['${s.user['id']}'] as Map?)?['$entity.$type'] as String?;
 
 /// Modèle appliqué à un document : choisi sur le document, sinon défaut du type ; un premium non acheté retombe sur Classique.
 Map<String, dynamic> resolveTemplate(Session s, Map<String, dynamic> doc, String entity) {
