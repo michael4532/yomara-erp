@@ -22,7 +22,19 @@ for _ in $(seq 1 30); do
 done
 [ -n "$RUN" ] && [ "$RUN" != "$AVANT" ] || { echo "La construction n'a pas démarré sur GitHub." >&2; exit 1; }
 echo "Suivi : https://github.com/$SB_REPO/actions/runs/$RUN (15 à 30 minutes)"
-gh run watch "$RUN" -R "$SB_REPO" --exit-status --interval 30 >/dev/null || { echo "Échec sur GitHub : voir le lien ci-dessus." >&2; exit 1; }
+# GitHub manque parfois de machines Mac (« job was not acquired ») : le job en échec est relancé tout seul (2 fois au plus).
+# En cas d'échec, on indique quelles plateformes ont réussi : leur correctif est déjà publié.
+ok=0
+for essai in 1 2 3; do
+  if gh run watch "$RUN" -R "$SB_REPO" --exit-status --interval 30 >/dev/null; then ok=1; break; fi
+  etat="$(gh run view "$RUN" -R "$SB_REPO" --json jobs -q '.jobs[] | "\(.name)=\(.conclusion)"' 2>/dev/null | tr '\n' ' ')"
+  echo "GitHub : $etat"
+  [ "$essai" -lt 3 ] || break
+  echo "Relance des plateformes en échec (essai $((essai + 1)) sur 3)…"
+  gh run rerun "$RUN" -R "$SB_REPO" --failed >/dev/null 2>&1 || break
+  sleep 20
+done
+[ "$ok" = 1 ] || { echo "Échec sur GitHub : voir le lien ci-dessus. Les plateformes marquées « success » ont bien reçu leur correctif." >&2; exit 1; }
 if [ "$MODE" = version ] && [ -n "$OUT" ]; then
   mkdir -p "$OUT"
   gh run download "$RUN" -R "$SB_REPO" -n msix -D "$OUT" 2>/dev/null && echo "Paquet Microsoft Store : $(ls "$OUT"/*.msix | head -1)"
