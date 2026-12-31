@@ -127,7 +127,6 @@ class DocumentsTest extends TestCase
 
         // Corbeille : suppression, restauration, suppression définitive réservée à l'administrateur
         $del = fn ($client, string $entity, string $id) => $client()->postJson('/api/sync/push', ['mutations' => [['id' => $this->uuid(), 'entity' => $entity, 'op' => 'delete', 'record_id' => $id]]])->json('results.0');
-        $this->assertSame('rejected', $del($compta, 'dc_folders', $cpt)['status']); // dossier non vide
         $this->assertSame('applied', $del($compta, 'dc_files', $doc['id'])['status']);
         $this->assertSame([$doc['id']], array_column($compta()->getJson('/api/documents/trash')->json('data'), 'id'));
         $this->assertSame([], $commercial()->getJson('/api/documents/trash')->json('data'));
@@ -138,6 +137,16 @@ class DocumentsTest extends TestCase
         $api()->deleteJson("/api/documents/files/{$doc['id']}/purge")->assertOk();
         $this->assertNull(DocFile::withoutGlobalScopes()->withTrashed()->find($doc['id']));
         Storage::disk('local')->assertMissing('documents/'.$company->id.'/'.$doc['id']);
+
+        // Dossier non vide supprimé : son contenu (sous-dossiers compris) part à la corbeille, restaurable à la racine
+        [$tmp, $sub] = [$this->uuid(), $this->uuid()];
+        $push($compta, [['entity' => 'dc_folders', 'record_id' => $tmp, 'data' => ['name' => 'Brouillons 2026']]]);
+        $push($compta, [['entity' => 'dc_folders', 'record_id' => $sub, 'data' => ['name' => 'Anciens', 'parent_id' => $tmp]]]);
+        $f1 = $upload($compta, 'note.pdf', $this->pdf('note'), ['folder_id' => $sub])->assertCreated()->json('data.id');
+        $this->assertSame('applied', $del($compta, 'dc_folders', $tmp)['status']);
+        $this->assertNull(\App\Modules\Documents\Models\Folder::find($sub));
+        $this->assertContains($f1, array_column($compta()->getJson('/api/documents/trash')->json('data'), 'id'));
+        $compta()->postJson("/api/documents/files/$f1/restore")->assertOk()->assertJsonPath('data.folder_id', null);
 
         // Lien de partage : mot de passe, nombre de téléchargements, révocation ; partage de dossier
         $sh = $compta()->postJson('/api/documents/shares', ['file_id' => $inv['id'], 'password' => 'akwaba26', 'max_downloads' => 1, 'expires_days' => 7])->assertCreated()->json('data');

@@ -110,8 +110,29 @@ class Folder extends Model
         if (! DocumentAccess::canSee(auth()->user(), $this->id)) {
             throw new \DomainException('Dossier inaccessible.');
         }
-        if (static::where('parent_id', $this->id)->exists() || DocFile::where('folder_id', $this->id)->exists()) {
-            throw new \DomainException('Le dossier n\'est pas vide : déplacez ou supprimez d\'abord son contenu.');
+        // Comme sur Google Drive : le contenu part à la corbeille avec le dossier (fichiers restaurables 30 jours,
+        // à la racine si le dossier n'existe plus). Avant, un dossier non vide refusait d'être supprimé.
+        $user = auth()->user();
+        $ids = [$this->id];
+        for ($level = [$this->id]; $level; ) {
+            $level = static::whereIn('parent_id', $level)->pluck('id')->all();
+            $ids = array_merge($ids, $level);
+        }
+        if (static::whereIn('id', $ids)->whereNotNull('system_key')->exists()) {
+            throw new \DomainException('Ce dossier contient un dossier géré par l\'application : déplacez-le d\'abord.');
+        }
+        foreach (DocFile::whereIn('folder_id', $ids)->get() as $f) {
+            if (! $f->canEdit($user)) {
+                throw new \DomainException('« '.$f->name.' » est verrouillé : déverrouillez-le ou déplacez-le avant de supprimer le dossier.');
+            }
+        }
+        foreach (DocFile::whereIn('folder_id', $ids)->get() as $f) {
+            $f->deleted_by = $user?->id;
+            $f->saveQuietly();
+            $f->delete(); // corbeille (suppression douce, synchronisée vers les appareils)
+        }
+        foreach (array_reverse(array_slice($ids, 1)) as $sub) {
+            static::find($sub)?->delete();
         }
     }
 }

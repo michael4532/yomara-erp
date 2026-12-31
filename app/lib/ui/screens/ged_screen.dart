@@ -390,15 +390,37 @@ class _GedScreenState extends State<GedScreen> {
   Map<String, dynamic>? _usage;
   bool _searching = false;
 
+  // Liste rafraîchie dès qu'un fichier ou un dossier change sur l'appareil (suppression, dépôt, synchronisation) :
+  // avant, un élément supprimé restait affiché jusqu'au prochain changement d'écran
+  final _boxes = <Listenable>[];
+  Timer? _liveTimer;
+
+  void _changed() {
+    _liveTimer?.cancel();
+    _liveTimer = Timer(const Duration(milliseconds: 120), () {
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _loadUsage();
+    for (final e in ['dc_files', 'dc_folders']) {
+      if (!LocalDb.hasEntity(e)) continue;
+      try {
+        _boxes.add(LocalDb.listen(e)..addListener(_changed));
+      } catch (_) {}
+    }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _liveTimer?.cancel();
+    for (final b in _boxes) {
+      b.removeListener(_changed);
+    }
     super.dispose();
   }
 
@@ -1304,7 +1326,7 @@ class _FolderMenu extends StatelessWidget {
         if (v == 'edit') await editFolder(context, folder: folder);
         if (v == 'share' && context.mounted) await showShareDialog(context, folder: folder);
         if (v == 'note' && context.mounted) await editFolderNote(context, folder);
-        if (v == 'delete' && context.mounted && await confirm(context, tr('Supprimer le dossier ?'), tr('Le dossier doit être vide.'), danger: true) && context.mounted) {
+        if (v == 'delete' && context.mounted && await confirm(context, tr('Supprimer le dossier « ${folder['name']} » ?'), tr('Ses fichiers et sous-dossiers partent avec lui à la corbeille : fichiers restaurables 30 jours.'), danger: true, ok: tr('Supprimer')) && context.mounted) {
           await context.read<SyncEngine>().remove('dc_folders', '${folder['id']}');
           onDeleted();
         }
